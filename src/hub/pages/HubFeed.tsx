@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import SearchBox from "../../components/SearchBox";
 import { WifiOff, X } from "lucide-react";
 import Spinner from "../../components/Spinner";
 import { useFeed } from "../feed";
@@ -12,6 +13,7 @@ import { getSites, updateSite, useSites } from "../sites";
 export default function HubFeed() {
   const all = useSites().filter((s) => !s.signedOut);
   const [params] = useSearchParams();
+  const navigate = useNavigate();
   const only = params.get("site");
   const sites = only ? all.filter((s) => s.url === only) : all;
   const feed = useFeed(sites);
@@ -48,6 +50,8 @@ export default function HubFeed() {
           <Link to="/" className="btn-ghost px-2" aria-label="Show all sites"><X size={18} /></Link>
         </div>
       )}
+
+      <SearchBox placeholder="Search all your sites" onSubmit={(q) => navigate(q ? `/search?q=${encodeURIComponent(q)}` : "/search")} />
 
       <HubComposer key={only ?? "all"} sites={sites} onPosted={(s) => void feed.refresh(s)} />
 

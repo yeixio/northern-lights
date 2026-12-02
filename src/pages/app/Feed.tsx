@@ -1,3 +1,5 @@
+import { useNavigate } from "react-router-dom";
+import SearchBox from "../../components/SearchBox";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../../lib/api";
 import { useLive } from "../../lib/live";
@@ -60,9 +62,11 @@ export function MorePosts({ hasMore, loadMore, count }: { hasMore: boolean; load
 }
 
 export default function Feed() {
+  const navigate = useNavigate();
   const { posts, reload, hasMore, loadMore } = usePosts();
   return (
     <div className="mx-auto max-w-2xl space-y-4">
+      <SearchBox placeholder="Search posts, people, albums and events" onSubmit={(q) => navigate(q ? `/app/search?q=${encodeURIComponent(q)}` : "/app/search")} />
       <PostComposer onPosted={reload} />
       {!posts && <Spinner full />}
       {posts?.length === 0 && <p className="py-12 text-center text-ink-500">No posts yet. Say hello!</p>}

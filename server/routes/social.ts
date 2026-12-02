@@ -14,7 +14,7 @@ import { notify } from "../notify.js";
 import { siteUrl } from "../url.js";
 
 
-function postQuery(db: DB, viewerId: string) {
+export function postQuery(db: DB, viewerId: string) {
   return db
     .selectFrom("posts")
     .innerJoin("users", "users.id", "posts.user_id")
@@ -57,7 +57,7 @@ export const serializePost = (p: PostRow) => {
 };
 
 /** Adds how many of each reaction every post has, and which one the viewer gave. */
-async function withReactions(db: DB, viewerId: string, rows: PostRow[]) {
+export async function withReactions(db: DB, viewerId: string, rows: PostRow[]) {
   const posts = rows.map(serializePost);
   if (posts.length === 0) return posts;
   const all = await db.selectFrom("reactions").select(["post_id", "type", "user_id"])

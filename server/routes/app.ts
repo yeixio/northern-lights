@@ -18,7 +18,7 @@ import { acceptInvite, acceptSchema, checkLogin, loginSchema } from "./auth.js";
 
 /** Bump when the app-facing API changes in a way the app has to know about. */
 export const APP_API_VERSION = 1;
-const FEATURES = ["device-tokens", "pairing", "signed-files", "summary", "feed-cursor", "moderation", "account-deletion", "notifications", "conversations", "reactions", "replies", "mentions", "group-chats", "message-photos", "invite-links", "events", "birthdays"];
+const FEATURES = ["device-tokens", "pairing", "signed-files", "summary", "feed-cursor", "moderation", "account-deletion", "notifications", "conversations", "reactions", "replies", "mentions", "group-chats", "message-photos", "invite-links", "events", "birthdays", "search"];
 const PAIRING_MINUTES = 5;
 
 const deviceName = z.string().trim().min(1).max(100).default("Northern Lights app");

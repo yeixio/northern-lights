@@ -155,6 +155,14 @@ export interface Invitation {
   created_at: string;
 }
 
+/** What a search found. Events come without who is going. */
+export interface SearchResults {
+  posts: Post[];
+  people: Profile[];
+  albums: Album[];
+  events: Pick<CalendarEvent, "id" | "title" | "location" | "starts_at" | "ends_at" | "all_day" | "created_by">[];
+}
+
 export type Rsvp = "going" | "maybe" | "no";
 
 /** Something with a date that members say they will or won't come to. */

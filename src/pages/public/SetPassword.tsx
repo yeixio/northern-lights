@@ -5,6 +5,7 @@ import { useAuth } from "../../auth/AuthProvider";
 import Spinner from "../../components/Spinner";
 import SiteLogo from "../../components/SiteLogo";
 import type { InviteInfo } from "../../lib/types";
+import { t, tn } from "../../lib/i18n";
 
 /**
  * Three account forms that share a layout:
@@ -39,40 +40,40 @@ export default function SetPassword({ mode }: { mode: "setup" | "welcome" | "res
     return (
       <div className="mx-auto max-w-sm px-4 py-24 text-center">
         <SiteLogo className="mx-auto mb-6 h-12 w-12 drop-shadow-lg" />
-        <h1 className="text-xl font-semibold">Your site is back</h1>
+        <h1 className="text-xl font-semibold">{t("Your site is back")}</h1>
         <p className="mt-2 text-ink-600">
-          Restored {restored.members} {restored.members === 1 ? "member" : "members"}, {restored.posts} {restored.posts === 1 ? "post" : "posts"} and {restored.files} {restored.files === 1 ? "file" : "files"}.
-          Everyone signs in with the email and password they had before.
+          {t("Restored: {0}.", [[tn(restored.members, "1 member", "{n} members"), tn(restored.posts, "1 post", "{n} posts"), tn(restored.files, "1 file", "{n} files")].join(", ")])}{" "}
+          {t("Everyone signs in with the email and password they had before.")}
         </p>
-        <a className="btn-primary mt-6" href="/login">Sign in</a>
+        <a className="btn-primary mt-6" href="/login">{t("Sign in")}</a>
       </div>
     );
   }
   if (mode === "setup" && !needsSetup) {
-    return <p className="p-12 text-center text-ink-500">This site is already set up. <a className="underline" href="/login">Sign in</a>.</p>;
+    return <p className="p-12 text-center text-ink-500">{t("This site is already set up.")} <a className="underline" href="/login">{t("Sign in")}</a>.</p>;
   }
   if (mode === "setup" && setupNeedsLink && !token) {
-    return <p className="p-12 text-center text-ink-500">This site is waiting for its owner. Open the setup link from your welcome email.</p>;
+    return <p className="p-12 text-center text-ink-500">{t("This site is waiting for its owner. Open the setup link from your welcome email.")}</p>;
   }
   if (mode === "welcome" && !invite) {
-    return <p className="p-12 text-center text-ink-500">This invite has expired or was already used. Ask for a new one.</p>;
+    return <p className="p-12 text-center text-ink-500">{t("This invite has expired or was already used. Ask for a new one.")}</p>;
   }
   if (waiting) {
     return (
       <div className="mx-auto max-w-sm px-4 py-24 text-center">
         <SiteLogo className="mx-auto mb-6 h-12 w-12 drop-shadow-lg" />
-        <h1 className="text-xl font-semibold">Thanks, {first}!</h1>
-        <p className="mt-2 text-ink-600">An admin will look at your request to join. Once they approve it, sign in with the email and password you just chose.</p>
+        <h1 className="text-xl font-semibold">{t("Thanks, {0}!", [first])}</h1>
+        <p className="mt-2 text-ink-600">{t("An admin will look at your request to join. Once they approve it, sign in with the email and password you just chose.")}</p>
       </div>
     );
   }
   if (mode === "reset" && !token) {
-    return <p className="p-12 text-center text-ink-500">This reset link is incomplete. Ask for a new one.</p>;
+    return <p className="p-12 text-center text-ink-500">{t("This reset link is incomplete. Ask for a new one.")}</p>;
   }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (password.length < 8) return setError("Use at least 8 characters.");
+    if (password.length < 8) return setError(t("Use at least 8 characters."));
     setBusy(true);
     setError(null);
     try {
@@ -104,7 +105,7 @@ export default function SetPassword({ mode }: { mode: "setup" | "welcome" | "res
         method: "POST", body: file, headers: { "Content-Type": "application/gzip" },
       });
       const data = await res.json().catch(() => null);
-      if (!res.ok) throw new Error(data?.error ?? `Could not restore (${res.status})`);
+      if (!res.ok) throw new Error(data?.error ?? t("Could not restore ({0})", [res.status]));
       setRestored(data);
     } catch (err) {
       setError(errorText(err));
@@ -114,9 +115,9 @@ export default function SetPassword({ mode }: { mode: "setup" | "welcome" | "res
   }
 
   const title = {
-    setup: "Set up your site",
-    welcome: "Welcome! Create your account",
-    reset: "Choose a new password",
+    setup: t("Set up your site"),
+    welcome: t("Welcome! Create your account"),
+    reset: t("Choose a new password"),
   }[mode];
 
   return (
@@ -126,29 +127,29 @@ export default function SetPassword({ mode }: { mode: "setup" | "welcome" | "res
       <form onSubmit={submit} className="card space-y-4 p-7 shadow-xl">
         <div>
           <h1 className="text-xl font-semibold">{title}</h1>
-          {mode === "setup" && <p className="mt-1 text-sm text-ink-500">This first account is the site admin.</p>}
-          {mode === "welcome" && invite!.email && <p className="mt-1 text-sm text-ink-500">Joining as {invite!.email}</p>}
-          {mode === "welcome" && invite!.needs_approval && <p className="mt-1 text-sm text-ink-500">An admin approves each new member before they can sign in.</p>}
+          {mode === "setup" && <p className="mt-1 text-sm text-ink-500">{t("This first account is the site admin.")}</p>}
+          {mode === "welcome" && invite!.email && <p className="mt-1 text-sm text-ink-500">{t("Joining as {0}", [invite!.email])}</p>}
+          {mode === "welcome" && invite!.needs_approval && <p className="mt-1 text-sm text-ink-500">{t("An admin approves each new member before they can sign in.")}</p>}
           {invite?.message && <p className="mt-3 rounded-lg bg-ink-100 p-3 text-sm italic">“{invite.message}”</p>}
         </div>
         {(mode === "setup" || invite?.shared) && (
-          <input className="input" type="email" required placeholder="Email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+          <input className="input" type="email" required placeholder={t("Email")} autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
         )}
         {mode !== "reset" && (
           <div className="grid grid-cols-2 gap-2">
-            <input className="input" required placeholder="First name" value={first} onChange={(e) => setFirst(e.target.value)} />
-            <input className="input" required placeholder="Last name" value={last} onChange={(e) => setLast(e.target.value)} />
+            <input className="input" required placeholder={t("First name")} value={first} onChange={(e) => setFirst(e.target.value)} />
+            <input className="input" required placeholder={t("Last name")} value={last} onChange={(e) => setLast(e.target.value)} />
           </div>
         )}
-        <input className="input" type="password" required minLength={8} placeholder="Password (8+ characters)" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+        <input className="input" type="password" required minLength={8} placeholder={t("Password (8+ characters)")} autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
         {error && <p className="text-sm text-rose-600">{error}</p>}
-        <button className="btn-primary w-full" disabled={busy || restoring}>Continue</button>
+        <button className="btn-primary w-full" disabled={busy || restoring}>{t("Continue")}</button>
       </form>
       {mode === "setup" && (
         <div className="mt-6 text-center text-sm text-ink-500">
-          <p>Moving a site, or bringing one back?</p>
+          <p>{t("Moving a site, or bringing one back?")}</p>
           <label className={`mt-1 inline-block cursor-pointer font-medium text-primary-700 underline ${restoring ? "pointer-events-none opacity-60" : ""}`}>
-            {restoring ? "Restoring. Keep this page open…" : "Restore from a backup"}
+            {restoring ? t("Restoring. Keep this page open…") : t("Restore from a backup")}
             <input type="file" accept=".gz,.tgz,application/gzip" className="sr-only" disabled={restoring} onChange={(e) => void restore(e.target.files?.[0])} />
           </label>
         </div>

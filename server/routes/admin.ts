@@ -52,6 +52,7 @@ export const adminRoutes = (storage: Storage) => new Hono<AppEnv>()
       logo_url: fileUrl.nullable().optional(),
       contact_email: text(320),
       footer_text: text(500),
+      language: z.string().regex(/^[a-z]{2}$/).or(z.literal("")).nullable().optional(),
       show_credit: z.boolean().optional(),
     }).parse(await c.req.json());
     const { show_credit, ...fields } = body;

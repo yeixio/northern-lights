@@ -118,6 +118,8 @@ export interface SiteSettingsTable {
   about: string | null;
   hero_image_url: string | null;
   contact_email: string | null;
+  /** The language the site shows in, like "de". Null follows each visitor's browser. */
+  language: string | null;
   theme: string | null; // JSON, see server/appearance.ts
   home: string | null; // JSON home page sections
   logo_url: string | null;

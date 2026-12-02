@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { msg } from "./i18n";
 import { api } from "./api";
 import { useLive } from "./live";
 import type { Notification, NotificationList } from "./types";
@@ -15,18 +16,18 @@ export function useUnreadNotifications() {
 }
 
 const WHAT: Record<Notification["kind"], string> = {
-  comment: "commented on your post",
-  also_commented: "also commented on a post you commented on",
-  reply: "replied to your comment",
-  mention: "mentioned you",
-  like: "reacted to your post",
-  joined: "accepted your invitation and joined",
-  join_request: "asked to join and waits for your approval",
-  event: "added an event",
-  event_reminder: "has an event coming up that you said you'd join",
-  birthday: "has a birthday today",
-  report: "sent a report for admins to review",
+  comment: msg("<0/> commented on your post"),
+  also_commented: msg("<0/> also commented on a post you commented on"),
+  reply: msg("<0/> replied to your comment"),
+  mention: msg("<0/> mentioned you"),
+  like: msg("<0/> reacted to your post"),
+  joined: msg("<0/> accepted your invitation and joined"),
+  join_request: msg("<0/> asked to join and waits for your approval"),
+  event: msg("<0/> added an event"),
+  event_reminder: msg("<0/> has an event coming up that you said you'd join"),
+  birthday: msg("<0/> has a birthday today"),
+  report: msg("<0/> sent a report for admins to review"),
 };
 
-/** "commented on your post", for the sentence after the person's name. */
-export const notificationText = (n: Notification) => WHAT[n.kind] ?? "did something new";
+/** "<0/> commented on your post": the sentence, with the person's name where <0/> is. Show it with rich(). */
+export const notificationText = (n: Notification) => WHAT[n.kind] ?? msg("<0/> did something new");

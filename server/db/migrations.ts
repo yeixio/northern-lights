@@ -421,6 +421,13 @@ export const migrations: Record<string, Migration> = {
       await db.schema.alterTable("users").addColumn("known_devices", "text").execute();
     },
   },
+
+  "2026_12_02_014_language": {
+    async up(db: Kysely<any>) {
+      // The language the site shows in ("de"); empty follows each visitor's browser.
+      await db.schema.alterTable("site_settings").addColumn("language", "text").execute();
+    },
+  },
 };
 
 export const migrationProvider: MigrationProvider = {

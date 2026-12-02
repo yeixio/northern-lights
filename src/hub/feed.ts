@@ -3,6 +3,7 @@ import type { Post } from "../lib/types";
 import { lanesToLoad, visible, withFirstPage, type Lane } from "./merge";
 import { useSiteEvents } from "./live";
 import { abs, call, withSiteAuthor, type Site } from "./sites";
+import { t } from "../lib/i18n";
 
 /** A post from one of the sites, with links made absolute. */
 export interface FeedPost extends Post {
@@ -28,7 +29,7 @@ export function fromSite(site: Site, p: Post): FeedPost {
 
 async function page(site: Site, before?: FeedPost) {
   const cursor = before ? `?before=${encodeURIComponent(`${before.created_at},${before.id}`)}` : "";
-  const timeout = new Promise<never>((_, fail) => setTimeout(() => fail(new Error(`${site.info.name} is taking too long`)), 8000));
+  const timeout = new Promise<never>((_, fail) => setTimeout(() => fail(new Error(t("{0} is taking too long", [site.info.name]))), 8000));
   const rows = await Promise.race([call<Post[]>(site, "GET", `/api/posts${cursor}`), timeout]);
   return rows.map((p) => fromSite(site, p));
 }

@@ -1,5 +1,6 @@
 import { api, ApiError } from "./api";
 import type { ImportItem, ImportPlan } from "./facebook";
+import { t } from "./i18n";
 
 export interface ImportProgress {
   done: number;
@@ -27,7 +28,7 @@ export async function runImport(
 ) {
   const all = new Map<string, ImportItem>();
   for (const a of plan.albums) for (const it of a.items) all.set(it.key, it);
-  const progress: ImportProgress = { done: 0, total: all.size, step: "Checking what's already here…", skipped: [], albums: 0, posts: 0 };
+  const progress: ImportProgress = { done: 0, total: all.size, step: t("Checking what's already here…"), skipped: [], albums: 0, posts: 0 };
   const report = () => opts.onProgress({ ...progress, skipped: [...progress.skipped] });
   report();
 
@@ -94,7 +95,7 @@ export async function runImport(
   }
 
   if (opts.posts && plan.posts.length > 0) {
-    progress.step = "Posts";
+    progress.step = t("Posts");
     report();
     for (const batch of chunks(plan.posts, BATCH)) {
       opts.signal.throwIfAborted();
@@ -111,7 +112,7 @@ export async function runImport(
     }
   }
 
-  progress.step = "Done";
+  progress.step = t("Done");
   report();
   return progress;
 }

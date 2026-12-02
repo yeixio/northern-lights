@@ -4,6 +4,7 @@ import { History, X } from "lucide-react";
 import { api } from "../lib/api";
 import { sized } from "../lib/media";
 import type { Media, Post } from "../lib/types";
+import { t, tn } from "../lib/i18n";
 
 interface Day {
   date: string;
@@ -37,7 +38,7 @@ export default function Memories() {
   const year = Number(day.date.slice(0, 4));
   const ago = (iso: string) => {
     const n = year - Number(iso.slice(0, 4));
-    return n === 1 ? "1 year ago" : `${n} years ago`;
+    return tn(n, "1 year ago", "{n} years ago");
   };
 
   function hide() {
@@ -53,8 +54,8 @@ export default function Memories() {
     <section className="card space-y-3 p-4">
       <div className="flex items-center gap-2">
         <History size={18} className="text-primary-700" />
-        <h2 className="flex-1 font-semibold">On this day</h2>
-        <button className="btn-ghost -mr-2 px-2" onClick={hide} aria-label="Hide for today" title="Hide for today"><X size={16} /></button>
+        <h2 className="flex-1 font-semibold">{t("On this day")}</h2>
+        <button className="btn-ghost -mr-2 px-2" onClick={hide} aria-label={t("Hide for today")} title={t("Hide for today")}><X size={16} /></button>
       </div>
       {day.posts.map((p) => {
         const photos = p.media_urls.filter((u) => !isVideo(u)).slice(0, 4);

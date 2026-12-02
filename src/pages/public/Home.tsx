@@ -12,6 +12,7 @@ import { HomeDataContext, SectionView } from "../../components/home/sections";
 import { AddSectionDialog, InsertPoint, SectionFrame, SectionSettings } from "../../components/home/editor";
 import ThemePanel from "../../components/ThemePanel";
 import { Drawer } from "../../components/ui";
+import { t } from "../../lib/i18n";
 
 type Panel = { kind: "theme" } | { kind: "section"; id: string } | null;
 
@@ -84,7 +85,7 @@ export default function Home() {
   }
 
   function stopEditing() {
-    if (dirty && !confirm("Discard your changes?")) return;
+    if (dirty && !confirm(t("Discard your changes?"))) return;
     setDraft(null);
     setThemeDraft(null);
     previewTheme(null);
@@ -130,20 +131,20 @@ export default function Home() {
                   <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary-500 opacity-60" />
                   <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-primary-600" />
                 </span>
-                <span className="font-medium">Editing home page</span>
-                <span className="hidden text-ink-500 sm:inline">· click any text to change it</span>
+                <span className="font-medium">{t("Editing home page")}</span>
+                <span className="hidden text-ink-500 sm:inline">{t("· click any text to change it")}</span>
               </div>
-              <button className="btn-ghost" onClick={() => setAdding(draft!.length)}><Plus size={16} /> Section</button>
-              <button className="btn-ghost" onClick={() => setPanel({ kind: "theme" })}><Palette size={16} /> Theme</button>
+              <button className="btn-ghost" onClick={() => setAdding(draft!.length)}><Plus size={16} /> {t("Section")}</button>
+              <button className="btn-ghost" onClick={() => setPanel({ kind: "theme" })}><Palette size={16} /> {t("Theme")}</button>
               <button
                 className="btn-ghost"
-                title="Start over from the starter layout"
-                onClick={() => confirm("Replace this page with the starter layout?") && change(() => starterSections(settings))}
+                title={t("Start over from the starter layout")}
+                onClick={() => confirm(t("Replace this page with the starter layout?")) && change(() => starterSections(settings))}
               >
-                <RotateCcw size={16} /> <span className="hidden sm:inline">Starter layout</span>
+                <RotateCcw size={16} /> <span className="hidden sm:inline">{t("Starter layout")}</span>
               </button>
-              <button className="btn-secondary" onClick={stopEditing}>Cancel</button>
-              <button className="btn-primary" onClick={save} disabled={saving}>{saving ? "Saving…" : dirty ? "Save changes" : "Done"}</button>
+              <button className="btn-secondary" onClick={stopEditing}>{t("Cancel")}</button>
+              <button className="btn-primary" onClick={save} disabled={saving}>{saving ? t("Saving…") : dirty ? t("Save changes") : t("Done")}</button>
             </div>
             {error && <p className="mx-auto max-w-6xl px-6 pb-2 text-sm text-rose-600">{error}</p>}
           </div>
@@ -160,7 +161,7 @@ export default function Home() {
               onSettings={() => setPanel({ kind: "section", id: s.id })}
               onDuplicate={() => change((all) => [...all.slice(0, i + 1), { ...structuredClone(s), id: newId() }, ...all.slice(i + 1)])}
               onToggle={() => update(s.id, { hidden: !s.hidden })}
-              onDelete={() => confirm(`Delete this ${SECTION_INFO[s.type].name.toLowerCase()} section?`) && change((all) => all.filter((x) => x.id !== s.id))}
+              onDelete={() => confirm(t("Delete this {0} section?", [SECTION_INFO[s.type].name.toLowerCase()])) && change((all) => all.filter((x) => x.id !== s.id))}
             >
               <SectionView s={s} set={(patch) => update(s.id, patch)} />
             </SectionFrame>
@@ -171,12 +172,12 @@ export default function Home() {
 
         {editing && <InsertPoint always onClick={() => setAdding(sections.length)} />}
         {!editing && sections.length === 0 && (
-          <div className="px-4 py-32 text-center text-ink-500">Nothing here yet.</div>
+          <div className="px-4 py-32 text-center text-ink-500">{t("Nothing here yet.")}</div>
         )}
 
         {isAdmin && !editing && (
           <button onClick={() => startEditing()} className="btn-primary fixed right-5 bottom-5 z-40 rounded-full px-5 py-3 shadow-xl">
-            <PenLine size={16} /> Edit page
+            <PenLine size={16} /> {t("Edit page")}
           </button>
         )}
 
@@ -192,13 +193,13 @@ export default function Home() {
           />
         )}
         {panel?.kind === "theme" && (
-          <Drawer title="Theme" onClose={() => setPanel(null)}>
+          <Drawer title={t("Theme")} onClose={() => setPanel(null)}>
             <ThemePanel value={themeDraft ?? theme} onChange={setTheme} />
-            <p className="text-xs text-ink-500">Changes show on the page right away. Members can still pick their own colors for the private area.</p>
+            <p className="text-xs text-ink-500">{t("Changes show on the page right away. Members can still pick their own colors for the private area.")}</p>
           </Drawer>
         )}
         {panelSection && (
-          <Drawer title={`${SECTION_INFO[panelSection.type].name} settings`} onClose={() => setPanel(null)}>
+          <Drawer title={t("{0} settings", [SECTION_INFO[panelSection.type].name])} onClose={() => setPanel(null)}>
             <SectionSettings s={panelSection} set={(patch) => update(panelSection.id, patch)} />
           </Drawer>
         )}
@@ -212,8 +213,8 @@ function SetupBanner() {
     <div className="border-b border-primary-200 bg-primary-50">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-3 px-4 py-3 text-sm sm:px-6">
         <Sparkles size={18} className="text-primary-600" />
-        <p className="mr-auto"><strong>Your new site is running.</strong> Create the admin account to start making it yours.</p>
-        <Link to="/setup" className="btn-primary py-1.5">Set up site</Link>
+        <p className="mr-auto"><strong>{t("Your new site is running.")}</strong> {t("Create the admin account to start making it yours.")}</p>
+        <Link to="/setup" className="btn-primary py-1.5">{t("Set up site")}</Link>
       </div>
     </div>
   );
@@ -240,25 +241,25 @@ function GettingStarted({ onEdit }: { onEdit: (openTheme?: boolean) => void }) {
     }
   };
   const steps = [
-    { icon: Settings2, title: "Name it and add a logo", body: "Your site's name, logo, footer, and email for invitations.", action: <Link className="btn-secondary py-1.5" to="/app/admin/site">Site settings</Link> },
-    { icon: LayoutTemplate, title: "Make the home page yours", body: "Change the words, add photos, and arrange sections.", action: <button className="btn-primary py-1.5" onClick={() => onEdit()}>Edit page</button> },
-    { icon: Palette, title: "Pick your colors", body: "Choose a palette, light or dark, and a typeface.", action: <button className="btn-secondary py-1.5" onClick={() => onEdit(true)}>Choose theme</button> },
-    { icon: Images, title: "Share some photos", body: "Albums you make public appear here and in the gallery.", action: <Link className="btn-secondary py-1.5" to="/app/albums">Albums</Link> },
-    { icon: UserPlus, title: "Invite your people", body: "Family and friends get a private feed and messages.", action: <Link className="btn-secondary py-1.5" to="/app/invite">Invite</Link> },
+    { icon: Settings2, title: t("Name it and add a logo"), body: t("Your site's name, logo, footer, and email for invitations."), action: <Link className="btn-secondary py-1.5" to="/app/admin/site">{t("Site settings")}</Link> },
+    { icon: LayoutTemplate, title: t("Make the home page yours"), body: t("Change the words, add photos, and arrange sections."), action: <button className="btn-primary py-1.5" onClick={() => onEdit()}>{t("Edit page")}</button> },
+    { icon: Palette, title: t("Pick your colors"), body: t("Choose a palette, light or dark, and a typeface."), action: <button className="btn-secondary py-1.5" onClick={() => onEdit(true)}>{t("Choose theme")}</button> },
+    { icon: Images, title: t("Share some photos"), body: t("Albums you make public appear here and in the gallery."), action: <Link className="btn-secondary py-1.5" to="/app/albums">{t("Albums")}</Link> },
+    { icon: UserPlus, title: t("Invite your people"), body: t("Family and friends get a private feed and messages."), action: <Link className="btn-secondary py-1.5" to="/app/invite">{t("Invite")}</Link> },
   ];
   return (
     <div className="border-b border-ink-200 bg-surface">
       <div className="relative mx-auto max-w-6xl px-4 py-8 sm:px-6">
-        <button onClick={dismiss} className="btn-ghost absolute top-4 right-2 px-2 sm:right-4" aria-label="Dismiss"><X size={18} /></button>
-        <p className="text-sm font-semibold tracking-wider text-primary-600 uppercase">Getting started</p>
-        <h2 className="mt-1 text-2xl font-semibold tracking-tight">Welcome! Here's how to set up your site.</h2>
-        <p className="mt-1 text-ink-500">This is the starter page your visitors see. Only admins see this box.</p>
+        <button onClick={dismiss} className="btn-ghost absolute top-4 right-2 px-2 sm:right-4" aria-label={t("Dismiss")}><X size={18} /></button>
+        <p className="text-sm font-semibold tracking-wider text-primary-600 uppercase">{t("Getting started")}</p>
+        <h2 className="mt-1 text-2xl font-semibold tracking-tight">{t("Welcome! Here's how to set up your site.")}</h2>
+        <p className="mt-1 text-ink-500">{t("This is the starter page your visitors see. Only admins see this box.")}</p>
         <ol className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
           {steps.map(({ icon: Icon, title, body, action }, i) => (
             <li key={title} className="flex flex-col rounded-xl border border-ink-200 bg-ink-50 p-4">
               <div className="flex items-center gap-2 text-sm text-ink-500">
                 <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary-100 text-primary-700"><Icon size={16} /></span>
-                Step {i + 1}
+                {t("Step {0}", [i + 1])}
               </div>
               <h3 className="mt-3 font-semibold">{title}</h3>
               <p className="mt-1 mb-4 flex-1 text-sm text-ink-500">{body}</p>

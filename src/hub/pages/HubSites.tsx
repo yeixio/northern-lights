@@ -7,8 +7,9 @@ import { call, forgetSite, removeSite, useSites, type Site } from "../sites";
 import DeleteAccount from "../../components/DeleteAccount";
 import { Modal } from "../../components/ui";
 import { displayName } from "../../lib/types";
+import { applyLanguage, language, LANGUAGES, t, tn } from "../../lib/i18n";
+import { rich } from "../../lib/rich";
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** The sites in the app: what's new on each, and adding or removing them. */
 export default function HubSites() {
@@ -25,23 +26,23 @@ export default function HubSites() {
   return (
     <div className="mx-auto max-w-2xl space-y-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Your sites</h1>
-        <Link to="/add" className="btn-primary"><Plus size={16} /> Add a site</Link>
+        <h1 className="text-2xl font-semibold">{t("Your sites")}</h1>
+        <Link to="/add" className="btn-primary"><Plus size={16} /> {t("Add a site")}</Link>
       </div>
       <nav className="grid grid-cols-3 gap-2 md:hidden">
-        {([["/search", "Search", Search], ["/people", "People", Users], ["/albums", "Albums", Images]] as const).map(([to, label, Icon]) => (
+        {([["/search", t("Search"), Search], ["/people", t("People"), Users], ["/albums", t("Albums"), Images]] as const).map(([to, label, Icon]) => (
           <Link key={to} to={to} className="card flex flex-col items-center gap-1 p-3 text-sm font-medium hover:bg-ink-50"><Icon size={20} className="text-primary-700" /> {label}</Link>
         ))}
       </nav>
-      {sites.length === 0 && <p className="text-ink-500">No sites yet.</p>}
+      {sites.length === 0 && <p className="text-ink-500">{t("No sites yet.")}</p>}
       <section className="card divide-y divide-ink-100">
         {sites.map((site) => {
           const s = summaries[site.url];
           const news = s && [
-            s.new_posts && plural(s.new_posts, "new post"),
-            s.unread_messages && plural(s.unread_messages, "unread message"),
-            s.new_comments_on_my_posts && plural(s.new_comments_on_my_posts, "new comment"),
-            s.new_likes_on_my_posts && plural(s.new_likes_on_my_posts, "new like"),
+            s.new_posts && tn(s.new_posts, "1 new post", "{n} new posts"),
+            s.unread_messages && tn(s.unread_messages, "1 unread message", "{n} unread messages"),
+            s.new_comments_on_my_posts && tn(s.new_comments_on_my_posts, "1 new comment", "{n} new comments"),
+            s.new_likes_on_my_posts && tn(s.new_likes_on_my_posts, "1 new like", "{n} new likes"),
           ].filter(Boolean).join(", ");
           return (
             <div key={site.url} className="flex items-center gap-3 p-4">
@@ -52,28 +53,34 @@ export default function HubSites() {
                   {new URL(site.url).host} · {displayName(site.user)}
                 </div>
                 {site.signedOut
-                  ? <div className="text-sm text-rose-600">Signed out. <Link className="font-medium underline" to={`/add?site=${encodeURIComponent(site.url)}`}>Sign in again</Link></div>
+                  ? <div className="text-sm text-rose-600">{rich("Signed out. <0>Sign in again</0>", [(text) => <Link className="font-medium underline" to={`/add?site=${encodeURIComponent(site.url)}`}>{text}</Link>])}</div>
                   : news && <div className="text-sm text-primary-700">{news}</div>}
                 {!site.signedOut && (
-                  <button className="text-xs text-ink-500 underline hover:text-rose-600" onClick={() => setDeleting(site)}>Delete my account on this site</button>
+                  <button className="text-xs text-ink-500 underline hover:text-rose-600" onClick={() => setDeleting(site)}>{t("Delete my account on this site")}</button>
                 )}
                 {site.info.contact_email && (
-                  <div className="truncate text-xs text-ink-500">Run by <a className="underline" href={`mailto:${site.info.contact_email}`}>{site.info.contact_email}</a></div>
+                  <div className="truncate text-xs text-ink-500">{rich("Run by <0/>", [() => <a className="underline" href={`mailto:${site.info.contact_email}`}>{site.info.contact_email}</a>])}</div>
                 )}
               </div>
-              <a className="btn-ghost hidden sm:inline-flex" href={site.url} target="_blank" rel="noreferrer">Website</a>
+              <a className="btn-ghost hidden sm:inline-flex" href={site.url} target="_blank" rel="noreferrer">{t("Website")}</a>
               <button
                 className="btn-ghost text-rose-600"
-                onClick={() => confirm(`Remove ${site.info.name} from the app? You can add it again any time.`) && void removeSite(site)}
+                onClick={() => confirm(t("Remove {0} from the app? You can add it again any time.", [site.info.name])) && void removeSite(site)}
               >
-                Remove
+                {t("Remove")}
               </button>
             </div>
           );
         })}
       </section>
+      <label className="flex items-center gap-2 text-sm text-ink-600">
+        {t("Language")}
+        <select className="input w-auto py-1.5" value={language()} onChange={(e) => applyLanguage(e.target.value)}>
+          {LANGUAGES.map((l) => <option key={l.code} value={l.code}>{l.name}</option>)}
+        </select>
+      </label>
       {deleting && (
-        <Modal title={`Delete your account on ${deleting.info.name}`} onClose={() => setDeleting(null)}>
+        <Modal title={t("Delete your account on {0}", [deleting.info.name])} onClose={() => setDeleting(null)}>
           <DeleteAccount siteName={deleting.info.name} onCancel={() => setDeleting(null)} onDelete={(password, keep) => deleteAccount(deleting, password, keep)} />
         </Modal>
       )}

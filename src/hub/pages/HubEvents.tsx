@@ -6,6 +6,7 @@ import type { CalendarEvent, Profile } from "../../lib/types";
 import { useSiteEvents } from "../live";
 import SiteBadge from "../SiteBadge";
 import { call, SiteError, useSites, withSiteAuthor, type Site } from "../sites";
+import { t } from "../../lib/i18n";
 
 type Loaded = { events: CalendarEvent[]; people: Profile[] };
 
@@ -46,15 +47,15 @@ export default function HubEvents() {
   return (
     <div className="mx-auto max-w-2xl space-y-4">
       <div className="flex items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold">Events</h1>
+        <h1 className="text-2xl font-semibold">{t("Events")}</h1>
         {withEvents.length > 0 && (
-          <button className="btn-primary" onClick={() => setEditing({ site: withEvents[0] })}><CalendarPlus size={16} /> New event</button>
+          <button className="btn-primary" onClick={() => setEditing({ site: withEvents[0] })}><CalendarPlus size={16} /> {t("New event")}</button>
         )}
       </div>
       <Birthdays people={everyone} />
       {loading && rows.length === 0 && <div className="flex justify-center p-6"><Spinner /></div>}
       {!loading && rows.length === 0 && (
-        <p className="py-10 text-center text-ink-500">{withEvents.length ? "Nothing planned yet." : "None of your sites has events yet."}</p>
+        <p className="py-10 text-center text-ink-500">{withEvents.length ? t("Nothing planned yet.") : t("None of your sites has events yet.")}</p>
       )}
       {rows.map(({ site, event }) => (
         <EventCard
@@ -67,7 +68,7 @@ export default function HubEvents() {
           onRsvp={(status) => void call(site, "PUT", `/api/events/${event.id}/rsvp`, { status }).then(() => load(site))}
           onEdit={() => setEditing({ site, event })}
           onDelete={() => {
-            if (confirm(`Remove “${event.title}”?`)) void call(site, "DELETE", `/api/events/${event.id}`).then(() => load(site));
+            if (confirm(t("Remove “{0}”?", [event.title]))) void call(site, "DELETE", `/api/events/${event.id}`).then(() => load(site));
           }}
         />
       ))}
@@ -78,7 +79,7 @@ export default function HubEvents() {
           onClose={() => setEditing(null)}
           header={!editing.event && withEvents.length > 1 && (
             <label className="block text-sm">
-              <span className="mb-1 block text-ink-500">On which site?</span>
+              <span className="mb-1 block text-ink-500">{t("On which site?")}</span>
               <select className="input" value={editing.site.url} onChange={(e) => setEditing({ site: withEvents.find((s) => s.url === e.target.value)! })}>
                 {withEvents.map((s) => <option key={s.url} value={s.url}>{s.info.name}</option>)}
               </select>

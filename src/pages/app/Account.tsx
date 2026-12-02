@@ -6,12 +6,13 @@ import { useAuth } from "../../auth/AuthProvider";
 import { useSite } from "../../lib/site";
 import DeleteAccount from "../../components/DeleteAccount";
 import TwoStep from "../../components/TwoStep";
+import { t } from "../../lib/i18n";
 
 /** A member's own account: password, a copy of their data, and deleting the account. */
 export default function Account() {
   const { user, refresh } = useAuth();
   const { settings } = useSite();
-  const siteName = settings?.site_name ?? "this site";
+  const siteName = settings?.site_name ?? t("this site");
   const [form, setForm] = useState({ current: "", password: "" });
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -21,7 +22,7 @@ export default function Account() {
     try {
       await api.post("/api/auth/password", form);
       setForm({ current: "", password: "" });
-      setNote({ ok: true, text: "Your password is changed." });
+      setNote({ ok: true, text: t("Your password is changed.") });
     } catch (err) {
       setNote({ ok: false, text: errorText(err) });
     }
@@ -36,35 +37,35 @@ export default function Account() {
   return (
     <div className="max-w-xl space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Account</h1>
-        <p className="mt-1 text-ink-500">Signed in as {user?.email}.</p>
+        <h1 className="text-2xl font-semibold tracking-tight">{t("Account")}</h1>
+        <p className="mt-1 text-ink-500">{t("Signed in as {0}.", [user?.email])}</p>
       </div>
 
       <section className="card space-y-3 p-6">
-        <h2 className="font-semibold">Change password</h2>
+        <h2 className="font-semibold">{t("Change password")}</h2>
         <form onSubmit={changePassword} className="space-y-2">
-          <input className="input" type="password" required autoComplete="current-password" placeholder="Current password" value={form.current} onChange={(e) => setForm({ ...form, current: e.target.value })} />
-          <input className="input" type="password" required minLength={8} autoComplete="new-password" placeholder="New password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
+          <input className="input" type="password" required autoComplete="current-password" placeholder={t("Current password")} value={form.current} onChange={(e) => setForm({ ...form, current: e.target.value })} />
+          <input className="input" type="password" required minLength={8} autoComplete="new-password" placeholder={t("New password")} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
           {note && <p className={`text-sm ${note.ok ? "text-primary-700" : "text-rose-600"}`}>{note.text}</p>}
-          <button className="btn-primary">Change password</button>
+          <button className="btn-primary">{t("Change password")}</button>
         </form>
       </section>
 
       <section className="card space-y-3 p-6">
-        <h2 className="font-semibold">Two-step sign-in</h2>
+        <h2 className="font-semibold">{t("Two-step sign-in")}</h2>
         <TwoStep on={Boolean(user?.two_step)} onChange={refresh} />
       </section>
 
       <section className="card space-y-3 p-6">
-        <h2 className="font-semibold">Download my data</h2>
+        <h2 className="font-semibold">{t("Download my data")}</h2>
         <p className="text-sm text-ink-600">
-          A file with your profile, posts, comments, messages and albums, and links to your photos and videos.
+          {t("A file with your profile, posts, comments, messages and albums, and links to your photos and videos.")}
         </p>
-        <a className="btn-secondary" href="/api/me/export" download><Download size={16} /> Download</a>
+        <a className="btn-secondary" href="/api/me/export" download><Download size={16} /> {t("Download")}</a>
       </section>
 
       <section className="card space-y-3 border-rose-200 p-6">
-        <h2 className="font-semibold text-rose-700">Delete my account</h2>
+        <h2 className="font-semibold text-rose-700">{t("Delete my account")}</h2>
         <DeleteAccount siteName={siteName} onDelete={deleteAccount} />
       </section>
     </div>

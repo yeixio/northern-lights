@@ -3,6 +3,7 @@ import { displayName, type Circle, type Profile } from "../lib/types";
 import Avatar from "./Avatar";
 import type { Request } from "./ContentMenu";
 import { Modal } from "./ui";
+import { t, tn } from "../lib/i18n";
 
 /**
  * Makes a circle (no `circle`) or shows one: who is in it, and for the person
@@ -42,7 +43,7 @@ export default function CircleModal({ circle, people, me, request, onClose, onDo
   const toggle = (id: string) => setPicked(picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id]);
   const choose = (
     <div className="max-h-56 divide-y divide-ink-100 overflow-y-auto rounded-lg border border-ink-200">
-      {others.length === 0 && <p className="p-3 text-sm text-ink-500">Everyone is already in it.</p>}
+      {others.length === 0 && <p className="p-3 text-sm text-ink-500">{t("Everyone is already in it.")}</p>}
       {others.map((p) => (
         <label key={p.id} className="flex cursor-pointer items-center gap-3 px-3 py-2 hover:bg-ink-50">
           <input type="checkbox" checked={picked.includes(p.id)} onChange={() => toggle(p.id)} />
@@ -55,7 +56,7 @@ export default function CircleModal({ circle, people, me, request, onClose, onDo
 
   if (!circle) {
     return (
-      <Modal title="New circle" onClose={onClose}>
+      <Modal title={t("New circle")} onClose={onClose}>
         <form
           className="space-y-3"
           onSubmit={(e) => {
@@ -63,14 +64,14 @@ export default function CircleModal({ circle, people, me, request, onClose, onDo
             void run(async () => ((await request("POST", base, { name, member_ids: picked })) as { id: string }).id);
           }}
         >
-          <p className="text-sm text-ink-500">A circle is a few of the members, like close family or a committee. A post for a circle is seen only by the people in it.</p>
-          <input className="input" autoFocus placeholder="Name, like “Close family”" maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />
-          <p className="text-sm text-ink-500">Who is in it?</p>
+          <p className="text-sm text-ink-500">{t("A circle is a few of the members, like close family or a committee. A post for a circle is seen only by the people in it.")}</p>
+          <input className="input" autoFocus placeholder={t("Name, like “Close family”")} maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />
+          <p className="text-sm text-ink-500">{t("Who is in it?")}</p>
           {choose}
           {error && <p className="text-sm text-rose-600">{error}</p>}
           <div className="flex justify-end gap-2">
-            <button type="button" className="btn-secondary" onClick={onClose}>Cancel</button>
-            <button className="btn-primary" disabled={busy || !name.trim() || picked.length === 0}>Make circle</button>
+            <button type="button" className="btn-secondary" onClick={onClose}>{t("Cancel")}</button>
+            <button className="btn-primary" disabled={busy || !name.trim() || picked.length === 0}>{t("Make circle")}</button>
           </div>
         </form>
       </Modal>
@@ -78,7 +79,7 @@ export default function CircleModal({ circle, people, me, request, onClose, onDo
   }
 
   return (
-    <Modal title={mine ? "Circle" : circle.name} onClose={onClose}>
+    <Modal title={mine ? t("Circle") : circle.name} onClose={onClose}>
       <div className="space-y-4">
         {mine && (
           <form
@@ -91,19 +92,19 @@ export default function CircleModal({ circle, people, me, request, onClose, onDo
               });
             }}
           >
-            <input className="input" aria-label="Circle name" maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />
-            <button className="btn-secondary" disabled={busy || !name.trim() || name.trim() === circle.name}>Rename</button>
+            <input className="input" aria-label={t("Circle name")} maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />
+            <button className="btn-secondary" disabled={busy || !name.trim() || name.trim() === circle.name}>{t("Rename")}</button>
           </form>
         )}
 
         <div>
-          <p className="mb-1 text-sm font-medium">{members.length} {members.length === 1 ? "person" : "people"}</p>
+          <p className="mb-1 text-sm font-medium">{tn(members.length, "1 person", "{n} people")}</p>
           <div className="max-h-48 divide-y divide-ink-100 overflow-y-auto rounded-lg border border-ink-200">
             {members.map((p) => (
               <div key={p.id} className="flex items-center gap-3 px-3 py-2">
                 <Avatar profile={p} size="sm" />
                 <span className="min-w-0 flex-1 truncate text-sm">
-                  {displayName(p)}{p.id === me.id ? " (you)" : ""}{p.id === circle.created_by && p.id !== me.id ? " (made it)" : ""}
+                  {displayName(p)}{p.id === me.id ? ` (${t("you")})` : ""}{p.id === circle.created_by && p.id !== me.id ? ` (${t("made it")})` : ""}
                 </span>
                 {mine && p.id !== me.id && (
                   <button
@@ -114,7 +115,7 @@ export default function CircleModal({ circle, people, me, request, onClose, onDo
                       return circle.id;
                     })}
                   >
-                    Remove
+                    {t("Remove")}
                   </button>
                 )}
               </div>
@@ -124,9 +125,9 @@ export default function CircleModal({ circle, people, me, request, onClose, onDo
 
         {mine && others.length > 0 && (
           <div>
-            <p className="mb-1 text-sm font-medium">Add people</p>
+            <p className="mb-1 text-sm font-medium">{t("Add people")}</p>
             {choose}
-            <p className="mt-1 text-xs text-ink-500">People you add also see what was already posted to this circle.</p>
+            <p className="mt-1 text-xs text-ink-500">{t("People you add also see what was already posted to this circle.")}</p>
             <button
               className="btn-secondary mt-2"
               disabled={busy || picked.length === 0}
@@ -136,7 +137,7 @@ export default function CircleModal({ circle, people, me, request, onClose, onDo
                 return circle.id;
               })}
             >
-              Add to circle
+              {t("Add to circle")}
             </button>
           </div>
         )}
@@ -147,28 +148,28 @@ export default function CircleModal({ circle, people, me, request, onClose, onDo
             className="btn-secondary"
             disabled={busy}
             onClick={() => {
-              if (!window.confirm(`Leave “${circle.name}”? You won't see its posts any more.`)) return;
+              if (!window.confirm(t("Leave “{0}”? You won't see its posts any more.", [circle.name]))) return;
               void run(async () => {
                 await request("DELETE", `${base}/members/${me.id}`);
                 return null;
               });
             }}
           >
-            Leave circle
+            {t("Leave circle")}
           </button>
           {mine && (
             <button
               className="btn-danger"
               disabled={busy}
               onClick={() => {
-                if (!window.confirm(`Remove “${circle.name}” and everything posted to it? This can't be undone.`)) return;
+                if (!window.confirm(t("Remove “{0}” and everything posted to it? This can't be undone.", [circle.name]))) return;
                 void run(async () => {
                   await request("DELETE", base);
                   return null;
                 });
               }}
             >
-              Remove circle and its posts
+              {t("Remove circle and its posts")}
             </button>
           )}
         </div>

@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import type { HomePage } from "./home";
 import type { Preferences, SiteTheme } from "./theme";
 
@@ -29,6 +30,8 @@ export interface SiteSettings {
   /** Visitors can write through a form (there is a contact address and email is set up). */
   contact_form?: boolean;
   footer_text: string | null;
+  /** The language the site shows in. Null follows each visitor's browser. */
+  language?: string | null;
   /** Show "Powered by Northern Lights" in the public footer. */
   show_credit: boolean;
   theme: SiteTheme | null;
@@ -250,6 +253,6 @@ export interface Report {
 }
 
 export function displayName(p?: Pick<Author, "display_name" | "first_name" | "last_name" | "email"> | null) {
-  if (!p) return "Unknown";
+  if (!p) return t("Unknown");
   return p.display_name || `${p.first_name} ${p.last_name}`.trim() || p.email;
 }

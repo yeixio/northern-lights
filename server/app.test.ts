@@ -1374,6 +1374,24 @@ describe("admin", () => {
     assert.equal((await admin.get("/api/auth/session")).data.user.preferences, null);
   });
 
+  test("a site and a member each choose a language", async () => {
+    assert.equal((await anon.get("/api/public/site")).data.language, null);
+    assert.equal((await friend.put("/api/admin/site", { language: "de" })).status, 403);
+    assert.equal((await admin.put("/api/admin/site", { language: "German" })).status, 400);
+    assert.equal((await admin.put("/api/admin/site", { language: "de" })).status, 200);
+    assert.equal((await anon.get("/api/public/site")).data.language, "de");
+
+    // A member's own choice sits with their other preferences.
+    assert.equal((await friend.put("/api/me/preferences", { preset: "ember", mode: "dark", lang: "es" })).status, 200);
+    assert.equal((await friend.get("/api/auth/session")).data.user.preferences.lang, "es");
+    assert.equal((await friend.put("/api/me/preferences", { preset: "ember", mode: "dark", lang: "Spanish" })).status, 400);
+    assert.equal((await friend.put("/api/me/preferences", { preset: "ember", mode: "dark" })).status, 200);
+
+    // Empty goes back to each visitor's browser.
+    assert.equal((await admin.put("/api/admin/site", { language: "" })).status, 200);
+    assert.equal((await anon.get("/api/public/site")).data.language, null);
+  });
+
   test("members cannot promote themselves", async () => {
     assert.equal((await friend.patch(`/api/admin/members/${friendId}`, { is_admin: true })).status, 403);
     const me = await friend.patch("/api/me", { bio: "hello", is_admin: true } as any);

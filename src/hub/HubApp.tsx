@@ -20,6 +20,7 @@ import HubPost from "./pages/HubPost";
 import HubSites from "./pages/HubSites";
 import { SiteLogo } from "./SiteBadge";
 import { useSites } from "./sites";
+import { t } from "../lib/i18n";
 
 /** The app's own look: the default palette, light or dark with the device. */
 function useSystemTheme() {
@@ -65,17 +66,17 @@ function Layout() {
   const { pathname, search } = useLocation();
   useAppLinks();
   const nav = [
-    { to: "/", label: "Feed", icon: Home, end: true },
-    { to: "/messages", label: "Messages", icon: Mail, badge: unreadMessages },
-    { to: "/events", label: "Events", icon: CalendarDays },
-    { to: "/notifications", label: "Notifications", icon: Bell, badge: unreadNotifications },
-    { to: "/sites", label: "Sites", icon: LayoutGrid },
+    { to: "/", label: t("Feed"), icon: Home, end: true },
+    { to: "/messages", label: t("Messages"), icon: Mail, badge: unreadMessages },
+    { to: "/events", label: t("Events"), icon: CalendarDays },
+    { to: "/notifications", label: t("Notifications"), icon: Bell, badge: unreadNotifications },
+    { to: "/sites", label: t("Sites"), icon: LayoutGrid },
   ];
   // The sidebar has room for everything; on a phone these three are reached from the Sites tab.
   const more = [
-    { to: "/search", label: "Search", icon: Search },
-    { to: "/people", label: "People", icon: Users },
-    { to: "/albums", label: "Albums", icon: Images },
+    { to: "/search", label: t("Search"), icon: Search },
+    { to: "/people", label: t("People"), icon: Users },
+    { to: "/albums", label: t("Albums"), icon: Images },
   ];
 
   // With no sites yet, the only thing to do is add one.
@@ -85,7 +86,7 @@ function Layout() {
     <div className="min-h-screen md:flex">
       <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-ink-200 bg-surface pt-[env(safe-area-inset-top)] md:flex">
         <Link to="/" className="flex h-16 items-center gap-2.5 px-5 font-semibold tracking-tight">
-          <img src="/favicon.svg" alt="" className="h-8 w-8" /> Northern Lights
+          <img src="/favicon.svg" alt="" className="h-8 w-8" /> {t("Northern Lights")}
         </Link>
         <nav className="space-y-1 px-3 py-4">
           {nav.map(({ to, label, icon: Icon, end, badge }) => (
@@ -98,20 +99,20 @@ function Layout() {
           ))}
         </nav>
         <div className="flex-1 overflow-y-auto border-t border-ink-200 px-3 py-3">
-          <div className="px-3 pb-2 text-xs font-semibold tracking-wide text-ink-500 uppercase">Your sites</div>
+          <div className="px-3 pb-2 text-xs font-semibold tracking-wide text-ink-500 uppercase">{t("Your sites")}</div>
           {sites.map((s) => (
             <Link key={s.url} to={`/?site=${encodeURIComponent(s.url)}`} className={link({ isActive: search === `?site=${encodeURIComponent(s.url)}` })}>
               <SiteLogo site={s} className="h-6 w-6" /> <span className={`truncate ${s.signedOut ? "text-ink-400 line-through" : ""}`}>{s.info.name}</span>
             </Link>
           ))}
-          <NavLink to="/add" className={link}><Plus size={18} /> Add a site</NavLink>
+          <NavLink to="/add" className={link}><Plus size={18} /> {t("Add a site")}</NavLink>
         </div>
       </aside>
 
       <header className="sticky top-0 z-30 border-b border-ink-200 bg-surface/85 pt-[env(safe-area-inset-top)] backdrop-blur-xl md:hidden">
         <div className="flex h-14 items-center justify-between px-4">
-        <Link to="/" className="flex items-center gap-2 font-semibold"><img src="/favicon.svg" alt="" className="h-7 w-7" /> Northern Lights</Link>
-        <Link to="/add" className="flex h-9 w-9 items-center justify-center rounded-lg text-ink-500 hover:bg-ink-100" aria-label="Add a site"><Plus size={20} /></Link>
+        <Link to="/" className="flex items-center gap-2 font-semibold"><img src="/favicon.svg" alt="" className="h-7 w-7" /> {t("Northern Lights")}</Link>
+        <Link to="/add" className="flex h-9 w-9 items-center justify-center rounded-lg text-ink-500 hover:bg-ink-100" aria-label={t("Add a site")}><Plus size={20} /></Link>
         </div>
       </header>
 

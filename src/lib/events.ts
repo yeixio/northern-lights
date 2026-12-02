@@ -1,3 +1,4 @@
+import { locale } from "./i18n";
 import type { CalendarEvent, Profile } from "./types";
 
 const DAY = 86_400_000;
@@ -6,8 +7,8 @@ const DAY = 86_400_000;
 export function eventWhen(e: Pick<CalendarEvent, "starts_at" | "ends_at" | "all_day">) {
   const start = new Date(e.starts_at);
   const end = e.ends_at ? new Date(e.ends_at) : null;
-  const day = (d: Date) => d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "long", ...(d.getFullYear() !== new Date().getFullYear() && { year: "numeric" }) });
-  const time = (d: Date) => d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  const day = (d: Date) => d.toLocaleDateString(locale(), { weekday: "short", day: "numeric", month: "long", ...(d.getFullYear() !== new Date().getFullYear() && { year: "numeric" }) });
+  const time = (d: Date) => d.toLocaleTimeString(locale(), { hour: "numeric", minute: "2-digit" });
   const sameDay = end && start.toDateString() === end.toDateString();
   if (e.all_day) return end && !sameDay ? `${day(start)} – ${day(end)}` : day(start);
   if (!end) return `${day(start)}, ${time(start)}`;
@@ -25,13 +26,13 @@ export function toLocalInput(iso: string | null | undefined, dateOnly = false) {
 /** The stored time for what the person typed into a date or datetime-local input. */
 export const fromLocalInput = (value: string) => (value ? new Date(value.length === 10 ? `${value}T00:00` : value).toISOString() : null);
 
-const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const MONTHS = Array.from({ length: 12 }, (_, m) => new Date(2001, m, 1).toLocaleDateString(locale(), { month: "long" }));
 export const monthNames = MONTHS;
 
 /** "14 June" for a stored "06-14". */
 export function birthdayText(birthday: string) {
   const [m, d] = birthday.split("-").map(Number);
-  return `${d} ${MONTHS[m - 1]}`;
+  return new Date(2000, m - 1, d).toLocaleDateString(locale(), { day: "numeric", month: "long" });
 }
 
 /** The members with a birthday in the next `days` days, soonest first, with how many days away it is (0 = today). */

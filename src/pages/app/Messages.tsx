@@ -12,6 +12,7 @@ import Avatar from "../../components/Avatar";
 import ContentMenu, { webRequest } from "../../components/ContentMenu";
 import GroupModal from "../../components/GroupModal";
 import { MessageComposer, preview, ThreadMessages } from "../../components/Thread";
+import { t } from "../../lib/i18n";
 
 const GroupIcon = ({ small = false }: { small?: boolean }) => (
   <span className={`flex shrink-0 items-center justify-center rounded-full bg-primary-100 text-primary-700 ${small ? "h-8 w-8" : "h-10 w-10"}`}>
@@ -81,13 +82,13 @@ export default function Messages() {
     <div className="card flex h-[calc(100vh-9rem)] overflow-hidden">
       <aside className={`${target ? "hidden sm:block" : "block"} w-full overflow-y-auto border-r border-ink-200 sm:w-72`}>
         <div className="flex items-center justify-between p-4">
-          <h1 className="text-lg font-semibold">Messages</h1>
-          <button className="btn-secondary px-2 py-1 text-sm" onClick={() => setDialog("new")}><Users size={14} /> New group</button>
+          <h1 className="text-lg font-semibold">{t("Messages")}</h1>
+          <button className="btn-secondary px-2 py-1 text-sm" onClick={() => setDialog("new")}><Users size={14} /> {t("New group")}</button>
         </div>
         {rows.map(({ key, at, thread, group: g }) => {
           const unread = thread?.unread ?? g?.unread ?? 0;
           const last = thread?.last ?? g?.last;
-          const who = g && last && last.sender_id !== me?.id ? `${people[last.sender_id]?.first_name ?? "Someone"}: ` : "";
+          const who = g && last && last.sender_id !== me?.id ? `${people[last.sender_id]?.first_name ?? t("Someone")}: ` : "";
           return (
             <Link key={key} to={g ? `/app/messages/g/${g.id}` : `/app/messages/${key}`} className={`flex gap-3 px-4 py-3 hover:bg-ink-50 ${key === target ? "bg-primary-50" : ""}`}>
               {g ? <GroupIcon /> : <Avatar profile={people[key]} />}
@@ -96,13 +97,13 @@ export default function Messages() {
                   <span className={`truncate ${unread ? "font-bold" : "font-medium"}`}>{g ? g.title : displayName(people[key])}</span>
                   <span className="shrink-0 text-xs text-ink-400">{timeAgo(at)}</span>
                 </div>
-                <p className="truncate text-sm text-ink-500">{last ? `${who}${preview(last)}` : "No messages yet"}</p>
+                <p className="truncate text-sm text-ink-500">{last ? `${who}${preview(last)}` : t("No messages yet")}</p>
               </div>
-              {unread > 0 && <span className="mt-2 h-2.5 w-2.5 shrink-0 rounded-full bg-primary-600" aria-label={`${unread} unread`} />}
+              {unread > 0 && <span className="mt-2 h-2.5 w-2.5 shrink-0 rounded-full bg-primary-600" aria-label={t("{0} unread", [unread])} />}
             </Link>
           );
         })}
-        {newPeople.length > 0 && <p className="px-4 pt-4 pb-1 text-xs font-semibold text-ink-400 uppercase">Start a conversation</p>}
+        {newPeople.length > 0 && <p className="px-4 pt-4 pb-1 text-xs font-semibold text-ink-400 uppercase">{t("Start a conversation")}</p>}
         {newPeople.map((p) => (
           <Link key={p.id} to={`/app/messages/${p.id}`} className="flex items-center gap-3 px-4 py-2 hover:bg-ink-50">
             <Avatar profile={p} size="sm" /> <span className="text-sm">{displayName(p)}</span>
@@ -112,15 +113,15 @@ export default function Messages() {
       {target ? (
         <section className="flex min-w-0 flex-1 flex-col">
           <header className="flex items-center gap-3 border-b border-ink-200 p-3">
-            <Link to="/app/messages" className="text-sm text-ink-500 sm:hidden">Back</Link>
+            <Link to="/app/messages" className="text-sm text-ink-500 sm:hidden">{t("Back")}</Link>
             {groupId ? (
               <>
                 <GroupIcon small />
                 <div className="min-w-0 flex-1">
-                  <div className="truncate font-medium">{group?.title ?? "Group"}</div>
+                  <div className="truncate font-medium">{group?.title ?? t("Group")}</div>
                   {group && <div className="truncate text-xs text-ink-500">{group.member_ids.map((id) => (id === me?.id ? "You" : people[id]?.first_name)).filter(Boolean).join(", ")}</div>}
                 </div>
-                {group && <button className="btn-secondary px-2 py-1 text-sm" onClick={() => setDialog("manage")}>People</button>}
+                {group && <button className="btn-secondary px-2 py-1 text-sm" onClick={() => setDialog("manage")}>{t("People")}</button>}
               </>
             ) : (
               <>
@@ -139,19 +140,19 @@ export default function Messages() {
           </header>
           <div className="flex-1 space-y-2 overflow-y-auto p-4">
             {hasMore && (
-              <div className="flex justify-center"><button className="btn-ghost text-sm" onClick={() => void loadEarlier()}>Show earlier messages</button></div>
+              <div className="flex justify-center"><button className="btn-ghost text-sm" onClick={() => void loadEarlier()}>{t("Show earlier messages")}</button></div>
             )}
             <ThreadMessages messages={conversation} meId={me?.id} request={webRequest} people={groupId ? people : undefined} />
             <div ref={bottom} />
           </div>
           {otherId && blockedIds.includes(otherId) ? (
-            <p className="border-t border-ink-200 p-3 text-sm text-ink-500">You blocked this person. Unblock them from the menu above to write to them.</p>
+            <p className="border-t border-ink-200 p-3 text-sm text-ink-500">{t("You blocked this person. Unblock them from the menu above to write to them.")}</p>
           ) : (
-            <MessageComposer key={target} placeholder="Type a message" upload={upload} onSend={send} />
+            <MessageComposer key={target} placeholder={t("Type a message")} upload={upload} onSend={send} />
           )}
         </section>
       ) : (
-        <section className="hidden flex-1 items-center justify-center text-ink-400 sm:flex">Pick a conversation</section>
+        <section className="hidden flex-1 items-center justify-center text-ink-400 sm:flex">{t("Pick a conversation")}</section>
       )}
       {dialog && me && (dialog === "new" || group) && (
         <GroupModal

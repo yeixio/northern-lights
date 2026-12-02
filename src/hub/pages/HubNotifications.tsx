@@ -5,6 +5,7 @@ import type { Notification, NotificationList } from "../../lib/types";
 import { useSiteEvents } from "../live";
 import SiteBadge from "../SiteBadge";
 import { call, useSites, withSiteAuthor, type Site } from "../sites";
+import { t } from "../../lib/i18n";
 
 type Row = Notification & { site: Site };
 
@@ -49,13 +50,13 @@ export default function HubNotifications() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-4">
-      <h1 className="text-2xl font-semibold">Notifications</h1>
+      <h1 className="text-2xl font-semibold">{t("Notifications")}</h1>
       <section className="card divide-y divide-ink-100 overflow-hidden">
         {!loaded && rows.length === 0 && <div className="flex justify-center p-6"><Spinner /></div>}
-        {loaded && rows.length === 0 && <p className="p-6 text-center text-sm text-ink-500">Nothing yet. Comments and likes on your posts show up here.</p>}
+        {loaded && rows.length === 0 && <p className="p-6 text-center text-sm text-ink-500">{t("Nothing yet. Comments and likes on your posts show up here.")}</p>}
         {rows.map((n) => <NotificationRow key={`${n.site.url} ${n.id}`} n={n} to={target(n)} extra={<SiteBadge site={n.site} link={false} />} />)}
       </section>
-      <p className="text-center text-xs text-ink-500">To get these by email, turn it on under Notifications on each site's website.</p>
+      <p className="text-center text-xs text-ink-500">{t("To get these by email, turn it on under Notifications on each site's website.")}</p>
     </div>
   );
 }

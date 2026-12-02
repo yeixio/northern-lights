@@ -11,6 +11,7 @@ import HubPostCard from "../HubPostCard";
 import SiteBadge from "../SiteBadge";
 import { personLink } from "./HubPeople";
 import { call, useSites, withSiteAuthor, type Site } from "../sites";
+import { t } from "../../lib/i18n";
 
 type Found = {
   posts: FeedPost[];
@@ -50,15 +51,15 @@ export default function HubSearch() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
-      <h1 className="text-2xl font-semibold">Search</h1>
-      <SearchBox autoFocus value={q} placeholder="Search all your sites" onSearch={(text) => setParams(text ? { q: text } : {}, { replace: true })} />
+      <h1 className="text-2xl font-semibold">{t("Search")}</h1>
+      <SearchBox autoFocus value={q} placeholder={t("Search all your sites")} onSearch={(text) => setParams(text ? { q: text } : {}, { replace: true })} />
       {q && !found && <div className="flex justify-center p-6"><Spinner /></div>}
-      {!q && <p className="text-center text-ink-500">Posts, people and events from every site you belong to.</p>}
-      {nothing && <p className="py-8 text-center text-ink-500">Nothing found for “{q}”.</p>}
+      {!q && <p className="text-center text-ink-500">{t("Posts, people and events from every site you belong to.")}</p>}
+      {nothing && <p className="py-8 text-center text-ink-500">{t("Nothing found for “{0}”.", [q])}</p>}
 
       {found && found.people.length > 0 && (
         <section className="space-y-2">
-          <h2 className="font-semibold">People</h2>
+          <h2 className="font-semibold">{t("People")}</h2>
           <div className="card divide-y divide-ink-100">
             {found.people.map(({ site, person }) => (
               <Link key={`${site.url} ${person.id}`} to={personLink(site, person.id)} className="flex items-center gap-3 px-4 py-2 hover:bg-ink-50">
@@ -73,7 +74,7 @@ export default function HubSearch() {
 
       {found && found.events.length > 0 && (
         <section className="space-y-2">
-          <h2 className="font-semibold">Events</h2>
+          <h2 className="font-semibold">{t("Events")}</h2>
           <div className="card divide-y divide-ink-100">
             {found.events.map(({ site, event }) => (
               <Link key={`${site.url} ${event.id}`} to="/events" className="flex items-center gap-3 px-4 py-2 hover:bg-ink-50">
@@ -91,7 +92,7 @@ export default function HubSearch() {
 
       {found && found.posts.length > 0 && (
         <section className="space-y-4">
-          <h2 className="font-semibold">Posts</h2>
+          <h2 className="font-semibold">{t("Posts")}</h2>
           {found.posts.map((p) => <HubPostCard key={p.key} post={p} onChange={() => void load()} />)}
         </section>
       )}

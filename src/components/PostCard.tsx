@@ -13,6 +13,7 @@ import PostEditor from "./PostEditor";
 import ContentMenu, { webRequest } from "./ContentMenu";
 import ReactionBar from "./ReactionBar";
 import RichText from "./RichText";
+import { t } from "../lib/i18n";
 
 const personLink = (id: string) => `/app/people/${id}`;
 
@@ -56,7 +57,7 @@ export default function PostCard({ post, onChange, openComments = false }: { pos
   }
 
   async function deletePost() {
-    if (!confirm("Delete this post?")) return;
+    if (!confirm(t("Delete this post?"))) return;
     await api.del(`/api/posts/${post.id}`);
     onChange();
   }
@@ -71,19 +72,19 @@ export default function PostCard({ post, onChange, openComments = false }: { pos
           </Link>
           <div className="flex items-center gap-1 text-xs text-ink-500">
             {timeAgo(post.created_at)}
-            {edited && <><span>·</span>edited</>}
-            {post.circle && <><span>·</span><Link to={`/app?circle=${post.circle.id}`} className="inline-flex items-center gap-1 hover:underline" title="Only the people in this circle see this post"><Users size={12} /> {post.circle.name}</Link></>}
-            {post.is_public && <><span>·</span><Link to={`/updates/${post.id}`} className="inline-flex items-center gap-1 hover:underline" title="Open the public page for this post, to share its link"><Globe size={12} /> Public</Link></>}
+            {edited && <><span>·</span>{t("edited")}</>}
+            {post.circle && <><span>·</span><Link to={`/app?circle=${post.circle.id}`} className="inline-flex items-center gap-1 hover:underline" title={t("Only the people in this circle see this post")}><Users size={12} /> {post.circle.name}</Link></>}
+            {post.is_public && <><span>·</span><Link to={`/updates/${post.id}`} className="inline-flex items-center gap-1 hover:underline" title={t("Open the public page for this post, to share its link")}><Globe size={12} /> {t("Public")}</Link></>}
           </div>
         </div>
         {profile && profile.id !== post.user_id && (
           <ContentMenu request={webRequest} postId={post.id} person={{ id: post.user_id, name: displayName(post.author) }} onChange={onChange} />
         )}
         {profile?.id === post.user_id && !editing && (
-          <button onClick={() => setEditing(true)} className="text-ink-400 hover:text-primary-700" aria-label="Edit post"><Pencil size={17} /></button>
+          <button onClick={() => setEditing(true)} className="text-ink-400 hover:text-primary-700" aria-label={t("Edit post")}><Pencil size={17} /></button>
         )}
         {canDelete && (
-          <button onClick={deletePost} className="text-ink-400 hover:text-rose-600" aria-label="Delete post">
+          <button onClick={deletePost} className="text-ink-400 hover:text-rose-600" aria-label={t("Delete post")}>
             <Trash2 size={18} />
           </button>
         )}

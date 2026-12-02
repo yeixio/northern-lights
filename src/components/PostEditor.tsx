@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Globe, Lock } from "lucide-react";
 import type { Author } from "../lib/types";
 import MentionInput from "./MentionInput";
+import { t } from "../lib/i18n";
 
 /** Edits a post's words and who can see it, in place of the post's text. */
 export default function PostEditor({ content, isPublic, hasMedia, people = [], forCircle = false, onSave, onCancel }: {
@@ -38,12 +39,12 @@ export default function PostEditor({ content, isPublic, hasMedia, people = [], f
       {error && <p className="text-sm text-rose-600">{error}</p>}
       <div className="flex flex-wrap items-center gap-2">
         {!forCircle && (
-          <button type="button" className="btn-secondary" onClick={() => setOpen(!open)} title={open ? "Shown on the public page" : "Only members can see this"}>
-            {open ? <Globe size={16} /> : <Lock size={16} />} {open ? "Public" : "Members only"}
+          <button type="button" className="btn-secondary" onClick={() => setOpen(!open)} title={open ? t("Shown on the public page") : t("Only members can see this")}>
+            {open ? <Globe size={16} /> : <Lock size={16} />} {open ? t("Public") : t("Members only")}
           </button>
         )}
-        <button type="button" className="btn-secondary ml-auto" onClick={onCancel}>Cancel</button>
-        <button className="btn-primary" disabled={busy || (!text.trim() && !hasMedia)}>Save</button>
+        <button type="button" className="btn-secondary ml-auto" onClick={onCancel}>{t("Cancel")}</button>
+        <button className="btn-primary" disabled={busy || (!text.trim() && !hasMedia)}>{t("Save")}</button>
       </div>
     </form>
   );

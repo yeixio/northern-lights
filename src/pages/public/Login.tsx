@@ -3,6 +3,7 @@ import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { api, ApiError, errorText } from "../../lib/api";
 import { useAuth } from "../../auth/AuthProvider";
 import SiteLogo from "../../components/SiteLogo";
+import { t } from "../../lib/i18n";
 
 export default function Login() {
   const { user, needsSetup, mailEnabled, refresh } = useAuth();
@@ -33,7 +34,7 @@ export default function Login() {
         navigate(from, { replace: true });
       } else {
         await api.post("/api/auth/password/forgot", { email });
-        setNotice("If that email belongs to a member, a reset link is on its way.");
+        setNotice(t("If that email belongs to a member, a reset link is on its way."));
       }
     } catch (err) {
       // The first time, this is the site asking for the code, not a mistake.
@@ -50,39 +51,39 @@ export default function Login() {
       <SiteLogo className="mx-auto mb-6 h-12 w-12 drop-shadow-lg" />
       <form onSubmit={submit} className="card space-y-4 p-7 shadow-xl">
         <div>
-          <h1 className="text-xl font-semibold">{mode === "password" ? "Member login" : "Reset password"}</h1>
+          <h1 className="text-xl font-semibold">{mode === "password" ? t("Member login") : t("Reset password")}</h1>
           <p className="mt-1 text-sm text-ink-500">
             {mode === "password"
-              ? "This network is invite-only. Ask a member to invite you."
+              ? t("This network is invite-only. Ask a member to invite you.")
               : mailEnabled
-                ? "We'll email you a link to choose a new password."
-                : "Email isn't set up on this site. Ask an admin to send you a reset link."}
+                ? t("We'll email you a link to choose a new password.")
+                : t("Email isn't set up on this site. Ask an admin to send you a reset link.")}
           </p>
         </div>
         {(mode === "password" || mailEnabled) && (
-          <input className="input" type="email" required placeholder="Email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+          <input className="input" type="email" required placeholder={t("Email")} autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
         )}
         {mode === "password" && (
-          <input className="input" type="password" required placeholder="Password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+          <input className="input" type="password" required placeholder={t("Password")} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
         )}
         {mode === "password" && needCode && (
           <div>
-            <input className="input" inputMode="numeric" autoComplete="one-time-code" required autoFocus placeholder="6-digit code" value={code} onChange={(e) => setCode(e.target.value)} />
-            <p className="mt-1 text-xs text-ink-500">From your authenticator app. Lost your phone? Type one of your recovery codes instead.</p>
+            <input className="input" inputMode="numeric" autoComplete="one-time-code" required autoFocus placeholder={t("6-digit code")} value={code} onChange={(e) => setCode(e.target.value)} />
+            <p className="mt-1 text-xs text-ink-500">{t("From your authenticator app. Lost your phone? Type one of your recovery codes instead.")}</p>
           </div>
         )}
         {error && <p className="text-sm text-rose-600">{error}</p>}
         {notice && <p className="text-sm text-primary-700">{notice}</p>}
         {(mode === "password" || mailEnabled) && (
           <button className="btn-primary w-full" disabled={busy}>
-            {mode === "password" ? "Sign in" : "Send reset link"}
+            {mode === "password" ? t("Sign in") : t("Send reset link")}
           </button>
         )}
         <button type="button" className="w-full text-sm text-ink-500 hover:underline" onClick={() => setMode(mode === "password" ? "reset" : "password")}>
-          {mode === "password" ? "Forgot your password?" : "Back to sign in"}
+          {mode === "password" ? t("Forgot your password?") : t("Back to sign in")}
         </button>
       </form>
-      <p className="mt-4 text-center text-sm"><Link to="/" className="text-ink-500 hover:underline">Back to the public page</Link></p>
+      <p className="mt-4 text-center text-sm"><Link to="/" className="text-ink-500 hover:underline">{t("Back to the public page")}</Link></p>
       </div>
     </div>
   );

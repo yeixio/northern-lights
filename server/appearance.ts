@@ -22,6 +22,8 @@ export const preferencesSchema = z.object({
   preset: z.enum(PRESETS).nullable(),
   primary: hex.nullable().optional(),
   mode: mode.nullable(),
+  /** The member's own language, like "es". Without it they get the site's. */
+  lang: z.string().regex(/^[a-z]{2}$/).nullable().optional(),
 });
 
 export const SECTION_TYPES = ["hero", "text", "split", "cards", "image", "gallery", "updates", "cta"] as const;

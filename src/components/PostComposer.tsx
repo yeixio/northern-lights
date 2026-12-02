@@ -8,6 +8,7 @@ import ImagePicker from "./ImagePicker";
 import MentionInput from "./MentionInput";
 import { usePeople } from "../lib/people";
 import type { Circle } from "../lib/types";
+import { t } from "../lib/i18n";
 
 export default function PostComposer({ onPosted, circles = [], circleId = null }: {
   onPosted: () => void;
@@ -53,7 +54,7 @@ export default function PostComposer({ onPosted, circles = [], circleId = null }
         <MentionInput
           multiline
           className="input min-h-20 resize-y"
-          placeholder={`What's on your mind, ${user?.first_name || "friend"}?`}
+          placeholder={t("What's on your mind, {0}?", [user?.first_name || "friend"])}
           value={content}
           onChange={setContent}
           people={people}
@@ -70,7 +71,7 @@ export default function PostComposer({ onPosted, circles = [], circleId = null }
                 type="button"
                 className="absolute -top-2 -right-2 rounded-full bg-black/70 p-0.5 text-white"
                 onClick={() => setFiles(files.filter((_, j) => j !== i))}
-                aria-label="Remove"
+                aria-label={t("Remove")}
               >
                 <X size={14} />
               </button>
@@ -82,15 +83,15 @@ export default function PostComposer({ onPosted, circles = [], circleId = null }
       <div className="flex flex-wrap items-center gap-2">
         <ImagePicker multiple onPick={(picked) => setFiles([...files, ...picked])} />
         {circles.length > 0 && (
-          <label className="btn-secondary cursor-pointer gap-1.5 py-0 pr-1" title="Who sees this post">
+          <label className="btn-secondary cursor-pointer gap-1.5 py-0 pr-1" title={t("Who sees this post")}>
             <Users size={16} />
             <select
               className="max-w-40 cursor-pointer truncate bg-transparent py-2 pr-1 outline-none"
-              aria-label="Who sees this post"
+              aria-label={t("Who sees this post")}
               value={circle?.id ?? ""}
               onChange={(e) => setForCircle(e.target.value || null)}
             >
-              <option value="">All members</option>
+              <option value="">{t("All members")}</option>
               {circles.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </label>
@@ -100,14 +101,14 @@ export default function PostComposer({ onPosted, circles = [], circleId = null }
             type="button"
             className="btn-secondary"
             onClick={() => setIsPublic(!isPublic)}
-            title={isPublic ? "Shown on the public page" : "Only members can see this"}
+            title={isPublic ? t("Shown on the public page") : t("Only members can see this")}
           >
             {isPublic ? <Globe size={16} /> : <Lock size={16} />}
-            {isPublic ? "Public" : "Members only"}
+            {isPublic ? t("Public") : t("Members only")}
           </button>
         )}
         <button className="btn-primary ml-auto" disabled={busy}>
-          {busy ? "Posting…" : "Post"}
+          {busy ? t("Posting…") : t("Post")}
         </button>
       </div>
     </form>

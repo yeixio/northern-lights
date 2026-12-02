@@ -9,6 +9,8 @@ import { buildInstagramPlan } from "../../lib/instagram";
 import { runImport, type ImportProgress } from "../../lib/importer";
 import { folderEntries, readZip, type ArchiveEntry } from "../../lib/zip";
 import Spinner from "../../components/Spinner";
+import { language, t, tn } from "../../lib/i18n";
+import { rich } from "../../lib/rich";
 
 type State =
   | { step: "pick" }
@@ -17,7 +19,8 @@ type State =
   | { step: "importing"; plan: ImportPlan; progress: ImportProgress | null }
   | { step: "done"; plan: ImportPlan; progress: ImportProgress; stopped: string | null };
 
-const plural = (n: number, word: string, many = `${word}s`) => `${n.toLocaleString()} ${n === 1 ? word : many}`;
+
+const bold = (text: string) => <b>{text}</b>;
 
 interface Source {
   name: string;
@@ -30,36 +33,36 @@ interface Source {
 export const SOURCES: Record<string, Source> = {
   facebook: {
     name: "Facebook",
-    intro: "Bring your Facebook photos and videos here, with their albums, captions and dates.",
+    intro: t("Bring your Facebook photos and videos here, with their albums, captions and dates."),
     steps: (
       <>
-        <li>On Facebook, open <b>Settings → Accounts Center → Your information and permissions → Export your information</b> (called <b>Download your information</b> in some versions).</li>
-        <li>Choose <b>Photos and videos</b> (and <b>Posts</b> if you want those too), set the format to <b>JSON</b>, media quality to <b>High</b>, and the date range to <b>All time</b>.</li>
-        <li>When Facebook says it's ready, download the zip file. Big accounts get several; choose them all at once below.</li>
+        <li>{rich("On Facebook, open <0>Settings → Accounts Center → Your information and permissions → Export your information</0> (called <0>Download your information</0> in some versions).", [bold])}</li>
+        <li>{rich("Choose <0>Photos and videos</0> (and <0>Posts</0> if you want those too), set the format to <0>JSON</0>, media quality to <0>High</0>, and the date range to <0>All time</0>.", [bold])}</li>
+        <li>{t("When Facebook says it's ready, download the zip file. Big accounts get several; choose them all at once below.")}</li>
       </>
     ),
     plan: buildPlan,
   },
   instagram: {
     name: "Instagram",
-    intro: "Bring your Instagram posts, reels and stories here, with their captions and dates.",
+    intro: t("Bring your Instagram posts, reels and stories here, with their captions and dates."),
     steps: (
       <>
-        <li>On Instagram, open <b>Settings → Accounts Center → Your information and permissions → Export your information</b> (called <b>Download your information</b> in some versions).</li>
-        <li>Choose to export to your device, pick <b>Posts</b>, <b>Reels</b> and <b>Stories</b> (or everything), set the format to <b>JSON</b>, media quality to <b>High</b>, and the date range to <b>All time</b>.</li>
-        <li>When Instagram says it's ready, download the zip file. Big accounts get several; choose them all at once below.</li>
+        <li>{rich("On Instagram, open <0>Settings → Accounts Center → Your information and permissions → Export your information</0> (called <0>Download your information</0> in some versions).", [bold])}</li>
+        <li>{rich("Choose to export to your device, pick <0>Posts</0>, <0>Reels</0> and <0>Stories</0> (or everything), set the format to <0>JSON</0>, media quality to <0>High</0>, and the date range to <0>All time</0>.", [bold])}</li>
+        <li>{t("When Instagram says it's ready, download the zip file. Big accounts get several; choose them all at once below.")}</li>
       </>
     ),
     plan: buildInstagramPlan,
   },
   "google-photos": {
-    name: "Google Photos",
-    intro: "Bring your Google Photos here, album by album, with the dates they were taken and their descriptions.",
+    name: t("Google Photos"),
+    intro: t("Bring your Google Photos here, album by album, with the dates they were taken and their descriptions."),
     steps: (
       <>
-        <li>Open <b>takeout.google.com</b>, choose <b>Deselect all</b>, then tick only <b>Google Photos</b>. With "All photo albums included" you can pick just some albums.</li>
-        <li>Choose <b>.zip</b> as the file type and create the export.</li>
-        <li>When Google says it's ready, download the zip file. Big libraries get several; choose them all at once below.</li>
+        <li>{rich("Open <0>takeout.google.com</0>, choose <0>Deselect all</0>, then tick only <0>Google Photos</0>. With \"All photo albums included\" you can pick just some albums.", [bold])}</li>
+        <li>{rich("Choose <0>.zip</0> as the file type and create the export.", [bold])}</li>
+        <li>{t("When Google says it's ready, download the zip file. Big libraries get several; choose them all at once below.")}</li>
       </>
     ),
     plan: buildGooglePhotosPlan,
@@ -85,7 +88,7 @@ function Import({ source }: { source: Source }) {
     setState({ step: "scanning" });
     try {
       const plan = await source.plan(await load());
-      if (plan.albums.length === 0) throw new Error("No photos or videos were found in this export.");
+      if (plan.albums.length === 0) throw new Error(t("No photos or videos were found in this export."));
       setState({ step: "ready", plan });
     } catch (err) {
       setError(errorText(err));
@@ -108,26 +111,26 @@ function Import({ source }: { source: Source }) {
       });
       setState({ step: "done", plan, progress: last, stopped: null });
     } catch (err) {
-      const stopped = abort.current.signal.aborted ? "Import stopped." : errorText(err);
+      const stopped = abort.current.signal.aborted ? t("Import stopped.") : errorText(err);
       setState({ step: "done", plan, progress: last, stopped });
     }
   }
 
   return (
     <div className="max-w-2xl space-y-4">
-      <Link to="/app/albums" className="inline-flex items-center gap-1 text-sm text-ink-600 hover:underline"><ArrowLeft size={16} /> Albums</Link>
-      <h1 className="text-2xl font-semibold">Import from {source.name}</h1>
+      <Link to="/app/albums" className="inline-flex items-center gap-1 text-sm text-ink-600 hover:underline"><ArrowLeft size={16} /> {t("Albums")}</Link>
+      <h1 className="text-2xl font-semibold">{t("Import from {0}", [source.name])}</h1>
 
       {state.step === "pick" && (
         <>
           <div className="card space-y-3 p-4 text-sm text-ink-700">
             <p>{source.intro}</p>
             <ol className="list-decimal space-y-1 pl-5">{source.steps}</ol>
-            <p className="text-ink-500">The zip is read in your browser, so nothing except the photos themselves is sent to this site.</p>
+            <p className="text-ink-500">{t("The zip is read in your browser, so nothing except the photos themselves is sent to this site.")}</p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <button className="btn-primary" onClick={() => zipInput.current?.click()}><FileArchive size={16} /> Choose zip file(s)</button>
-            <button className="btn-secondary" onClick={() => folderInput.current?.click()}><FolderOpen size={16} /> Choose an unzipped folder</button>
+            <button className="btn-primary" onClick={() => zipInput.current?.click()}><FileArchive size={16} /> {t("Choose zip file(s)")}</button>
+            <button className="btn-secondary" onClick={() => folderInput.current?.click()}><FolderOpen size={16} /> {t("Choose an unzipped folder")}</button>
           </div>
           <input ref={zipInput} type="file" accept=".zip,application/zip" multiple hidden onChange={(e) => {
             const files = Array.from(e.target.files ?? []);
@@ -142,21 +145,23 @@ function Import({ source }: { source: Source }) {
         </>
       )}
 
-      {state.step === "scanning" && <div className="card flex items-center gap-3 p-4 text-sm"><Spinner /> Reading your export…</div>}
+      {state.step === "scanning" && <div className="card flex items-center gap-3 p-4 text-sm"><Spinner /> {t("Reading your export…")}</div>}
 
       {state.step === "ready" && (
         <div className="card space-y-4 p-4 text-sm">
           <p>
-            Found <b>{plural(state.plan.photos, "photo")}</b>
-            {state.plan.videos > 0 && <> and <b>{plural(state.plan.videos, "video")}</b></>} in{" "}
-            <b>{plural(state.plan.albums.length, "album")}</b>
-            {state.plan.posts.length > 0 && <>, plus <b>{plural(state.plan.posts.length, "post")}</b></>}.
+            {t("Found:")}{" "}
+            {[
+              tn(state.plan.photos, "1 photo", "{n} photos"),
+              state.plan.videos > 0 && tn(state.plan.videos, "1 video", "{n} videos"),
+              tn(state.plan.albums.length, "1 album", "{n} albums"),
+              state.plan.posts.length > 0 && tn(state.plan.posts.length, "1 post", "{n} posts"),
+            ].filter(Boolean).map((part, i) => <span key={i}>{i > 0 && ", "}<b>{part}</b></span>)}.
           </p>
           {state.plan.missing > 0 && (
             <p className="text-amber-700">
-              {plural(state.plan.missing, "file")} mentioned in the export {state.plan.missing === 1 ? "wasn't" : "weren't"} in
-              what you chose. If {source.name} gave
-              you several zip files, start again and choose all of them together.
+              {tn(state.plan.missing, "1 file mentioned in the export wasn't in what you chose.", "{n} files mentioned in the export weren't in what you chose.")}{" "}
+              {t("If {0} gave you several zip files, start again and choose all of them together.", [source.name])}
             </p>
           )}
           <ul className="max-h-48 space-y-0.5 overflow-auto text-ink-600">
@@ -165,16 +170,15 @@ function Import({ source }: { source: Source }) {
           {state.plan.posts.length > 0 && (
             <label className="flex items-start gap-2">
               <input type="checkbox" className="mt-1" checked={withPosts} onChange={(e) => setWithPosts(e.target.checked)} />
-              <span>Also add my {plural(state.plan.posts.length, "post")} to the feed, with their original dates.</span>
+              <span>{tn(state.plan.posts.length, "Also add my 1 post to the feed, with its original date.", "Also add my {n} posts to the feed, with their original dates.")}</span>
             </label>
           )}
           <p className="text-ink-500">
-            Everything is imported as members-only. You can choose which albums to show on the public page afterwards.
-            Keep this page open while it runs; if it's interrupted, run it again and it will pick up where it left off.
+            {t("Everything is imported as members-only. You can choose which albums to show on the public page afterwards. Keep this page open while it runs; if it's interrupted, run it again and it will pick up where it left off.")}
           </p>
           <div className="flex gap-2">
-            <button className="btn-primary" onClick={() => void start(state.plan)}>Start import</button>
-            <button className="btn-secondary" onClick={() => setState({ step: "pick" })}>Cancel</button>
+            <button className="btn-primary" onClick={() => void start(state.plan)}>{t("Start import")}</button>
+            <button className="btn-secondary" onClick={() => setState({ step: "pick" })}>{t("Cancel")}</button>
           </div>
         </div>
       )}
@@ -182,32 +186,34 @@ function Import({ source }: { source: Source }) {
       {state.step === "importing" && (
         <div className="card space-y-3 p-4 text-sm">
           <ProgressBar progress={state.progress} />
-          <button className="btn-secondary" onClick={() => abort.current?.abort()}>Stop</button>
+          <button className="btn-secondary" onClick={() => abort.current?.abort()}>{t("Stop")}</button>
         </div>
       )}
 
       {state.step === "done" && (
         <div className="card space-y-3 p-4 text-sm">
           {state.stopped
-            ? <p className="text-rose-600">{state.stopped} Run the import again to continue; what's already here won't be copied twice.</p>
-            : <p className="font-medium text-primary-700">Import finished.</p>}
+            ? <p className="text-rose-600">{t("{0} Run the import again to continue; what's already here won't be copied twice.", [state.stopped])}</p>
+            : <p className="font-medium text-primary-700">{t("Import finished.")}</p>}
           <p>
-            {(state.progress.done - state.progress.skipped.length).toLocaleString()} of{" "}
-            {plural(state.progress.total, "photo and video", "photos and videos")} are here, in{" "}
-            {plural(state.progress.albums, "album")}
-            {state.progress.posts > 0 && <>, and {plural(state.progress.posts, "post")} added to the feed</>}.
+            {t("{0} of {1} are here, in {2}.", [
+              (state.progress.done - state.progress.skipped.length).toLocaleString(language()),
+              tn(state.progress.total, "1 photo and video", "{n} photos and videos"),
+              tn(state.progress.albums, "1 album", "{n} albums"),
+            ])}
+            {state.progress.posts > 0 && <> {tn(state.progress.posts, "1 post was added to the feed.", "{n} posts were added to the feed.")}</>}
           </p>
           {state.progress.skipped.length > 0 && (
             <details>
-              <summary className="cursor-pointer text-amber-700">{plural(state.progress.skipped.length, "file")} skipped</summary>
+              <summary className="cursor-pointer text-amber-700">{tn(state.progress.skipped.length, "1 file skipped", "{n} files skipped")}</summary>
               <ul className="mt-2 max-h-48 overflow-auto text-ink-600">
                 {state.progress.skipped.map((s) => <li key={s.name}>{s.name}: {s.reason}</li>)}
               </ul>
             </details>
           )}
           <div className="flex gap-2">
-            <Link to="/app/albums" className="btn-primary">See albums</Link>
-            {state.stopped && <button className="btn-secondary" onClick={() => void start(state.plan)}>Resume</button>}
+            <Link to="/app/albums" className="btn-primary">{t("See albums")}</Link>
+            {state.stopped && <button className="btn-secondary" onClick={() => void start(state.plan)}>{t("Resume")}</button>}
           </div>
         </div>
       )}
@@ -222,7 +228,7 @@ function ProgressBar({ progress }: { progress: ImportProgress | null }) {
   return (
     <div className="space-y-2">
       <div className="flex justify-between text-ink-600">
-        <span className="truncate">{progress?.step ?? "Starting…"}</span>
+        <span className="truncate">{progress?.step ?? t("Starting…")}</span>
         <span>{progress ? `${progress.done.toLocaleString()} / ${progress.total.toLocaleString()}` : ""}</span>
       </div>
       <div className="h-2 overflow-hidden rounded-full bg-ink-200">

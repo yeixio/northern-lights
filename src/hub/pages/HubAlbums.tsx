@@ -6,6 +6,7 @@ import { sized } from "../../lib/media";
 import type { Album } from "../../lib/types";
 import SiteBadge from "../SiteBadge";
 import { abs, call, useSites, type Site } from "../sites";
+import { t } from "../../lib/i18n";
 
 export const albumLink = (site: Site, id: string) => `/album?site=${encodeURIComponent(site.url)}&id=${encodeURIComponent(id)}`;
 
@@ -43,19 +44,19 @@ export default function HubAlbums() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-5">
-      <h1 className="text-2xl font-semibold">Albums</h1>
+      <h1 className="text-2xl font-semibold">{t("Albums")}</h1>
       <form onSubmit={create} className="card flex flex-wrap items-center gap-2 p-4">
-        <input className="input min-w-40 flex-1" placeholder="New album title" value={title} onChange={(e) => setTitle(e.target.value)} />
+        <input className="input min-w-40 flex-1" placeholder={t("New album title")} value={title} onChange={(e) => setTitle(e.target.value)} />
         {sites.length > 1 && (
-          <select className="input w-auto max-w-[45%]" aria-label="On which site" value={target} onChange={(e) => setTarget(e.target.value)}>
+          <select className="input w-auto max-w-[45%]" aria-label={t("On which site")} value={target} onChange={(e) => setTarget(e.target.value)}>
             {sites.map((s) => <option key={s.url} value={s.url}>{s.info.name}</option>)}
           </select>
         )}
-        <button className="btn-primary" disabled={!title.trim()}>Create</button>
+        <button className="btn-primary" disabled={!title.trim()}>{t("Create")}</button>
         {error && <p className="w-full text-sm text-rose-600">{error}</p>}
       </form>
       {!albums && <div className="flex justify-center p-6"><Spinner /></div>}
-      {albums?.length === 0 && <p className="py-8 text-center text-ink-500">No albums yet.</p>}
+      {albums?.length === 0 && <p className="py-8 text-center text-ink-500">{t("No albums yet.")}</p>}
       <div className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3">
         {albums?.map(({ site, album }) => (
           <Link key={`${site.url} ${album.id}`} to={albumLink(site, album.id)} className="group block text-ink-900">

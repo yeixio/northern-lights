@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { Heart, SmilePlus } from "lucide-react";
 import type { Post } from "../lib/types";
+import { t } from "../lib/i18n";
 
 export const REACTIONS = [
-  ["like", "❤️", "Love"], ["haha", "😂", "Haha"], ["wow", "😮", "Wow"],
-  ["sad", "😢", "Sad"], ["yay", "🎉", "Yay"], ["thumbs", "👍", "Thumbs up"],
+  ["like", "❤️", t("Love")], ["haha", "😂", t("Haha")], ["wow", "😮", t("Wow")],
+  ["sad", "😢", t("Sad")], ["yay", "🎉", t("Yay")], ["thumbs", "👍", t("Thumbs up")],
 ] as const;
 
 const EMOJI: Record<string, string> = Object.fromEntries(REACTIONS.map(([type, emoji]) => [type, emoji]));
@@ -31,19 +32,19 @@ export default function ReactionBar({ post, onReact }: { post: Post; onReact: (t
       <button
         onClick={() => onReact(mine ? null : "like")}
         className={`flex items-center gap-1 ${mine ? "text-rose-600" : "hover:text-rose-600"}`}
-        aria-label={mine ? "Take back your reaction" : "Love this post"}
+        aria-label={mine ? t("Take back your reaction") : t("Love this post")}
         aria-pressed={Boolean(mine)}
       >
         {mine && mine !== "like" ? <span className="text-base leading-none">{EMOJI[mine] ?? "❤️"}</span> : <Heart size={18} fill={mine ? "currentColor" : "none"} />}
         {post.like_count}
       </button>
       {!onlyLikes && (
-        <span className="ml-1 flex items-center gap-1.5 text-xs text-ink-500" aria-label="Reactions">
+        <span className="ml-1 flex items-center gap-1.5 text-xs text-ink-500" aria-label={t("Reactions")}>
           {kinds.map(([type, n]) => <span key={type} title={type}>{EMOJI[type] ?? "❤️"} {n}</span>)}
         </span>
       )}
       {post.reactions && (
-        <button onClick={() => setPicking(!picking)} className="ml-1 text-ink-400 hover:text-primary-700" aria-label="Choose a reaction" aria-expanded={picking}>
+        <button onClick={() => setPicking(!picking)} className="ml-1 text-ink-400 hover:text-primary-700" aria-label={t("Choose a reaction")} aria-expanded={picking}>
           <SmilePlus size={17} />
         </button>
       )}

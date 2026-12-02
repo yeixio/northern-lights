@@ -8,6 +8,7 @@
 
 import { basename, dirname, isObject, MIME, toDate, type ImportItem, type ImportPlan } from "./facebook";
 import type { ArchiveEntry } from "./zip";
+import { t } from "./i18n";
 
 const YEAR_FOLDER = /^Photos from \d{4}$/;
 const SKIP_FOLDER = /^(Trash|Bin|Failed Videos)$/i;
@@ -39,7 +40,7 @@ export async function buildGooglePhotosPlan(entries: ArchiveEntry[]): Promise<Im
   const withMedia = [...folders.entries()].filter(([, f]) => f.media.length > 0);
   const looksRight = entries.some((e) => /(^|\/)Takeout\//.test(e.path)) || withMedia.some(([, f]) => f.json.length > 0);
   if (withMedia.length === 0 || !looksRight) {
-    throw new Error("This doesn't look like a Google Photos export. In Google Takeout, choose only Google Photos, then pick the .zip file(s) it sends you.");
+    throw new Error(t("This doesn't look like a Google Photos export. In Google Takeout, choose only Google Photos, then pick the .zip file(s) it sends you."));
   }
 
   // Named albums first, so a photo that is also under "Photos from 2019" lands in its album.
@@ -51,7 +52,7 @@ export async function buildGooglePhotosPlan(entries: ArchiveEntry[]): Promise<Im
     if (SKIP_FOLDER.test(folderName)) continue;
     const about = f.json.find((j) => /^metadata(\(\d+\))?\.json$/.test(basename(j.path)));
     const named = about ? (await read(about))?.title : null;
-    const title = (typeof named === "string" ? named : "").trim() || folderName || "Google Photos";
+    const title = (typeof named === "string" ? named : "").trim() || folderName || t("Google Photos");
 
     const items: ImportItem[] = [];
     for (const { entry, mime } of f.media) {
@@ -87,6 +88,6 @@ export async function buildGooglePhotosPlan(entries: ArchiveEntry[]): Promise<Im
     }
   }
 
-  if (plan.albums.length === 0) throw new Error("No photos or videos were found in this export.");
+  if (plan.albums.length === 0) throw new Error(t("No photos or videos were found in this export."));
   return plan;
 }

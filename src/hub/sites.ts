@@ -1,3 +1,4 @@
+import { t } from "../lib/i18n";
 import { useSyncExternalStore } from "react";
 import type { Author, InviteInfo, Profile } from "../lib/types";
 import { keep } from "./native";
@@ -115,10 +116,10 @@ async function request<T>(base: string, method: string, path: string, body?: unk
   try {
     res = await fetch(base + path, init);
   } catch {
-    throw new SiteError(`Can't reach ${new URL(base).host}`, 0);
+    throw new SiteError(t("Can't reach {0}", [new URL(base).host]), 0);
   }
   const data = res.headers.get("content-type")?.includes("json") ? await res.json() : null;
-  if (!res.ok) throw new SiteError(data?.error ?? `Request failed (${res.status})`, res.status, Boolean(data?.two_step));
+  if (!res.ok) throw new SiteError((data?.error ? t(data.error) : t("Request failed ({0})", [res.status])), res.status, Boolean(data?.two_step));
   return data as T;
 }
 
@@ -141,12 +142,12 @@ export const withSiteAuthor = <T extends Author>(site: Site, a: T): T => ({ ...a
 export async function fetchInfo(address: string): Promise<SiteInfo> {
   const info = await request<SiteInfo>(address, "GET", "/.well-known/northern-lights").catch((err) => {
     if (err instanceof SiteError && err.status === 404) {
-      throw new SiteError("This site needs an update before it can be added to the app", 404);
+      throw new SiteError(t("This site needs an update before it can be added to the app"), 404);
     }
     throw err;
   });
-  if (info.software !== "northern-lights") throw new SiteError("That address isn't a Northern Lights site", 400);
-  if (info.api < MIN_API) throw new SiteError("This site needs an update before it can be added to the app", 400);
+  if (info.software !== "northern-lights") throw new SiteError(t("That address isn't a Northern Lights site"), 400);
+  if (info.api < MIN_API) throw new SiteError(t("This site needs an update before it can be added to the app"), 400);
   return { ...info, url: address };
 }
 

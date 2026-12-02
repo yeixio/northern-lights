@@ -6,6 +6,7 @@ import { X } from "lucide-react";
 import Avatar from "../components/Avatar";
 import ImagePicker from "../components/ImagePicker";
 import { call, withSiteAuthor, type Site } from "./sites";
+import { t } from "../lib/i18n";
 
 const LAST = "nl-hub-post-to";
 
@@ -80,7 +81,7 @@ export default function HubComposer({ sites, onPosted }: { sites: Site[]; onPost
         <MentionInput
           multiline
           className="input min-h-20 resize-y"
-          placeholder={`What's on your mind, ${site.user.first_name || "friend"}?`}
+          placeholder={t("What's on your mind, {0}?", [site.user.first_name || "friend"])}
           value={content}
           onChange={setContent}
           people={people}
@@ -97,7 +98,7 @@ export default function HubComposer({ sites, onPosted }: { sites: Site[]; onPost
                 type="button"
                 className="absolute -top-2 -right-2 rounded-full bg-black/70 p-0.5 text-white"
                 onClick={() => setFiles(files.filter((_, j) => j !== i))}
-                aria-label="Remove"
+                aria-label={t("Remove")}
               >
                 <X size={14} />
               </button>
@@ -110,7 +111,7 @@ export default function HubComposer({ sites, onPosted }: { sites: Site[]; onPost
         <ImagePicker multiple onPick={(picked) => setFiles([...files, ...picked])} />
         {sites.length > 1 && (
           <label className="flex items-center gap-2 text-sm text-ink-600">
-            Post to
+            {t("Post to")}
             <select className="input w-auto py-1.5" value={site.url} onChange={(e) => setSiteUrl(e.target.value)}>
               {sites.map((s) => <option key={s.url} value={s.url}>{s.info.name}</option>)}
             </select>
@@ -118,15 +119,15 @@ export default function HubComposer({ sites, onPosted }: { sites: Site[]; onPost
         )}
         {circles.length > 0 && (
           <label className="flex items-center gap-2 text-sm text-ink-600">
-            For
+            {t("Who sees it")}
             <select className="input w-auto max-w-40 py-1.5" value={circleId} onChange={(e) => setCircleId(e.target.value)}>
-              <option value="">All members</option>
+              <option value="">{t("All members")}</option>
               {circles.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </label>
         )}
         <button className="btn-primary ml-auto" disabled={busy}>
-          {busy ? "Posting…" : "Post"}
+          {busy ? t("Posting…") : t("Post")}
         </button>
       </div>
     </form>

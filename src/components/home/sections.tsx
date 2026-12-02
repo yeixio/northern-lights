@@ -299,7 +299,9 @@ function Updates({ s, set }: Props<UpdatesSection>) {
         <div className="space-y-5">
           {posts.slice(0, s.limit).map((p) => (
             <article key={p.id} className="card space-y-3 p-6 text-ink-900">
-              <p className="text-xs font-medium tracking-wide text-ink-500 uppercase">{timeAgo(p.created_at)}</p>
+              <p className="text-xs font-medium tracking-wide text-ink-500 uppercase">
+                {editing ? timeAgo(p.created_at) : <Link className="hover:underline" to={`/updates/${p.id}`} title="Open this post on its own page">{timeAgo(p.created_at)}</Link>}
+              </p>
               {p.content && <p className="text-[1.05rem] leading-relaxed whitespace-pre-wrap">{p.content}</p>}
               <MediaGrid urls={p.media_urls} />
             </article>

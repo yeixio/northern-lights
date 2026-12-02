@@ -1246,6 +1246,83 @@ describe("admin", () => {
     assert.doesNotMatch(out, /Northern Lights/);
   });
 
+  test("a public post has its own page data and is in the RSS feed; a private one is in neither", async () => {
+    const { rssFeed } = await import("./app.js");
+    const open = (await admin.post("/api/posts", { content: "Open house <Saturday> & Sunday\nBring boots", is_public: true })).data.id;
+    const closed = (await admin.post("/api/posts", { content: "Members-only secret plans" })).data.id;
+    try {
+      const one = await anon.get(`/api/public/posts/${open}`);
+      assert.equal(one.status, 200);
+      assert.equal(one.data.content, "Open house <Saturday> & Sunday\nBring boots");
+      assert.equal((await anon.get(`/api/public/posts/${closed}`)).status, 404);
+
+      const res = await app.request("/feed.xml", { headers: { host: "fam.example" } });
+      assert.equal(res.status, 200);
+      assert.match(res.headers.get("content-type") ?? "", /rss\+xml/);
+      const xml = await res.text();
+      assert.match(xml, new RegExp(`<link>http://fam.example/updates/${open}</link>`));
+      assert.match(xml, /<title>Open house &#60;Saturday&#62; &#38; Sunday Bring boots<\/title>/);
+      assert.doesNotMatch(xml, /secret plans/);
+
+      const withPhoto = rssFeed({ site_name: "Fam", tagline: null }, [{ id: "p1", content: "", media_urls: ["/files/a.jpg", "/files/b.mp4"], created_at: "2026-01-02T03:04:05.000Z" }], "https://fam.example");
+      assert.match(withPhoto, /<title>Photos<\/title>/);
+      assert.match(withPhoto, /img src=&#34;https:\/\/fam.example\/files\/a.jpg&#34;/);
+      assert.doesNotMatch(withPhoto, /b\.mp4/);
+      assert.match(withPhoto, /<pubDate>Fri, 02 Jan 2026 03:04:05 GMT<\/pubDate>/);
+    } finally {
+      await admin.del(`/api/posts/${open}`);
+      await admin.del(`/api/posts/${closed}`);
+    }
+  });
+
+  test("a post's page previews as that post when its link is shared", () => {
+    const html = '<head><link rel="icon" href="/favicon.svg" /><title>Northern Lights</title></head>';
+    const site = { site_name: "Fam", tagline: "About us", logo_url: "/files/logo.png" };
+    const out = withSiteMeta(html, site, "https://fam.example", { description: "Open house", image: "/files/a.jpg", url: "https://fam.example/updates/p1" });
+    assert.match(out, /<meta property="og:description" content="Open house" \/>/);
+    assert.match(out, /<meta property="og:image" content="https:\/\/fam.example\/files\/a.jpg" \/>/);
+    assert.match(out, /<meta property="og:url" content="https:\/\/fam.example\/updates\/p1" \/>/);
+    assert.doesNotMatch(out, /og:image" content="https:\/\/fam.example\/files\/logo.png/);
+    assert.match(out, /<link rel="alternate" type="application\/rss\+xml" title="Fam" href="\/feed.xml" \/>/);
+    // Without a photo the site's logo stands in.
+    assert.match(withSiteMeta(html, site, "https://fam.example", { description: null, image: null, url: "x" }), /og:image" content="https:\/\/fam.example\/files\/logo.png/);
+  });
+
+  test("the contact form emails the site's address, and only exists when it can", async () => {
+    const smtp = await fakeSmtp();
+    const msg = { name: "Pat Visitor", email: "Pat@Example.com", message: "Can I join the club?" };
+    try {
+      await admin.put("/api/admin/site", { contact_email: "hello@fam.example" });
+      assert.equal((await anon.get("/api/public/site")).data.contact_form, false);
+      assert.equal((await anon.post("/api/public/contact", msg, { "x-forwarded-for": "9.9.9.1" })).status, 404);
+
+      const mail = { host: "127.0.0.1", port: smtp.port, security: "none", user: "me@example.com", pass: "app-pass", from_name: "", from_email: "me@example.com" };
+      assert.equal((await admin.put("/api/admin/mail", mail)).status, 200);
+      assert.equal((await anon.get("/api/public/site")).data.contact_form, true);
+
+      assert.equal((await anon.post("/api/public/contact", { ...msg, email: "nope" }, { "x-forwarded-for": "9.9.9.2" })).status, 400);
+      assert.equal((await anon.post("/api/public/contact", msg, { "x-forwarded-for": "9.9.9.2" })).status, 200);
+      const got = smtp.messages.at(-1)!;
+      assert.equal(got.to, "hello@fam.example");
+      assert.match(got.data, /Reply-To: pat@example.com/i);
+      assert.match(got.data, /Can I join the club\?/);
+
+      // A program that fills in the hidden field is told yes and nothing is sent.
+      const before = smtp.messages.length;
+      assert.equal((await anon.post("/api/public/contact", { ...msg, website: "http://spam.example" }, { "x-forwarded-for": "9.9.9.3" })).status, 200);
+      assert.equal(smtp.messages.length, before);
+
+      // One address can only send a handful an hour.
+      let last = 200;
+      for (let i = 0; i < 6; i++) last = (await anon.post("/api/public/contact", msg, { "x-forwarded-for": "9.9.9.4" })).status;
+      assert.equal(last, 429);
+    } finally {
+      await admin.del("/api/admin/mail");
+      await admin.put("/api/admin/site", { contact_email: null });
+      smtp.close();
+    }
+  });
+
   test("admins set up email in the app, test it, and invitations are emailed", async () => {
     const smtp = await fakeSmtp();
     try {

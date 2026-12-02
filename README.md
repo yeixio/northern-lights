@@ -67,6 +67,11 @@ made up, and the photos are painted in code. Run it yourself with
   iPhone HEIC photos are converted so every browser can show them, and videos
   can be skipped through
 - Choose per post or per album whether it also appears on the public page
+- Every public post has its own page with a link to share, which previews with
+  the post's words and first photo in chat apps. Public posts are also an RSS
+  feed at `/feed.xml`
+- A contact form on the public page, once the site has a contact address and
+  email set up. Messages go to that address; replies go straight to the visitor
 - Profiles with avatar and bio
 - Search across posts, comments, people, albums and events
 - Events with RSVPs (going, maybe, can't come), reminders the day before, an

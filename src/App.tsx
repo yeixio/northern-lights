@@ -26,6 +26,8 @@ import Notifications from "./pages/app/Notifications";
 import PostPage from "./pages/app/PostPage";
 import SiteSettings from "./pages/app/SiteSettings";
 import { SiteProvider } from "./lib/site";
+import PublicPostPage from "./pages/public/PublicPostPage";
+import Contact from "./pages/public/Contact";
 
 export default function App() {
   return (
@@ -38,6 +40,8 @@ export default function App() {
               <Route index element={<Home />} />
               <Route path="gallery" element={<Gallery />} />
               <Route path="gallery/:id" element={<AlbumView />} />
+              <Route path="updates/:id" element={<PublicPostPage />} />
+              <Route path="contact" element={<Contact />} />
               <Route path="login" element={<Login />} />
               <Route path="setup" element={<SetPassword mode="setup" />} />
               <Route path="welcome" element={<SetPassword mode="welcome" />} />

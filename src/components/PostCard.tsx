@@ -72,7 +72,7 @@ export default function PostCard({ post, onChange, openComments = false }: { pos
           <div className="flex items-center gap-1 text-xs text-ink-500">
             {timeAgo(post.created_at)}
             {edited && <><span>·</span>edited</>}
-            {post.is_public && <><span>·</span><Globe size={12} /> Public</>}
+            {post.is_public && <><span>·</span><Link to={`/updates/${post.id}`} className="inline-flex items-center gap-1 hover:underline" title="Open the public page for this post, to share its link"><Globe size={12} /> Public</Link></>}
           </div>
         </div>
         {profile && profile.id !== post.user_id && (

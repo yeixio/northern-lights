@@ -26,6 +26,8 @@ export interface SiteSettings {
   hero_image_url: string | null;
   logo_url: string | null;
   contact_email: string | null;
+  /** Visitors can write through a form (there is a contact address and email is set up). */
+  contact_form?: boolean;
   footer_text: string | null;
   /** Show "Powered by Northern Lights" in the public footer. */
   show_credit: boolean;

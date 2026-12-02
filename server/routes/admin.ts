@@ -7,7 +7,7 @@ import { now, type DB } from "../db/index.js";
 import { publish } from "../events.js";
 import { fromAddress, mailSettingsSchema, mailSource, sendMail, siteMailSettings, transportFor } from "../mail.js";
 import { profile } from "../serialize.js";
-import { appUrl } from "../url.js";
+import { appUrl, siteUrl } from "../url.js";
 import { fileUrlSchema as fileUrl } from "../signing.js";
 
 const text = (max: number) => z.string().trim().max(max).nullable().optional();
@@ -118,7 +118,8 @@ export const adminRoutes = new Hono<AppEnv>()
 
   .get("/members", async (c) => {
     const rows = await c.get("db").selectFrom("users").selectAll().orderBy("created_at").execute();
-    return c.json(rows.map(profile));
+    // `pending`: asked to join with a shared link and waits for a yes (restore) or no (remove).
+    return c.json(rows.map((u) => ({ ...profile(u), pending: Boolean(u.pending) })));
   })
 
   .patch("/members/:id", async (c) => {
@@ -127,11 +128,20 @@ export const adminRoutes = new Hono<AppEnv>()
     if (id === admin.id) throw new HTTPException(400, { message: "You can't change your own role here" });
     const body = z.object({ is_admin: z.boolean().optional(), is_active: z.boolean().optional() }).parse(await c.req.json());
     const db = c.get("db");
+    const was = await db.selectFrom("users").select(["email", "pending"]).where("id", "=", id).executeTakeFirst();
+    if (!was) throw new HTTPException(404, { message: "Member not found" });
     await db.updateTable("users").set({
       ...(body.is_admin !== undefined && { is_admin: body.is_admin ? 1 : 0 }),
       ...(body.is_active !== undefined && { is_active: body.is_active ? 1 : 0 }),
+      // Making a waiting person active is the approval.
+      ...(body.is_active && { pending: 0 }),
       updated_at: now(),
     }).where("id", "=", id).execute();
+    if (was.pending && body.is_active) {
+      const { siteName } = await siteMailSettings(db);
+      void sendMail(db, was.email, `You're in: welcome to ${siteName}`,
+        `Your request to join ${siteName} was approved. Sign in here with the password you chose:\n${siteUrl(c)}/login\n`);
+    }
     if (body.is_active === false) await db.deleteFrom("sessions").where("user_id", "=", id).execute();
     return c.json({ ok: true });
   })

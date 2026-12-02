@@ -43,6 +43,14 @@ There are three ways to get one. Each answers `201` with
 | Email and password | `POST /api/app/login` `{ "email", "password", "device_name"? }` |
 | Accept an invite | `POST /api/app/invitations/accept` `{ "token", "password", "first_name", "last_name", "device_name"? }` |
 
+**Shared invite links.** On sites that list `invite-links`, the token in a
+`/welcome?token=…` link may be a link many people can join with. Then
+`GET /api/auth/invitations/<token>` answers
+`{ "email": null, "message", "shared": true, "needs_approval": true|false }`
+and accepting needs an `email` too. When the link asks for approval, accepting
+answers `202 { "pending": true }` with no token: the person signs in with
+their email and password after an admin approves them.
+
 **QR codes.** A signed-in member opens **Get the app** on the website, which
 calls `POST /api/app/pairing` and shows the returned `link` as a QR code:
 

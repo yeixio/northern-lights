@@ -328,6 +328,28 @@ const migrations: Record<string, Migration> = {
       await db.schema.createIndex("chat_group_messages_group_idx").on("chat_group_messages").columns(["group_id", "created_at"]).execute();
     },
   },
+
+  "2026_12_02_010_invite_links": {
+    async up(db: Kysely<any>) {
+      // A link many people can join with (a poster, a group text), unlike an
+      // invitation, which is for one email address and works once.
+      await db.schema
+        .createTable("invite_links")
+        .addColumn("id", "text", (c) => c.primaryKey())
+        .addColumn("token_hash", "text", (c) => c.notNull().unique())
+        .addColumn("created_by", "text", (c) => c.references("users.id").onDelete("set null"))
+        .addColumn("label", "text", (c) => c.notNull().defaultTo(""))
+        .addColumn("message", "text")
+        .addColumn("max_uses", "integer")
+        .addColumn("uses", "integer", (c) => c.notNull().defaultTo(0))
+        .addColumn("needs_approval", "integer", (c) => c.notNull().defaultTo(0))
+        .addColumn("expires_at", "text")
+        .addColumn("created_at", "text", (c) => c.notNull())
+        .execute();
+      // Someone who joined with a link that asks for approval waits, signed out, until an admin lets them in.
+      await db.schema.alterTable("users").addColumn("pending", "integer", (c) => c.notNull().defaultTo(0)).execute();
+    },
+  },
 };
 
 export const migrationProvider: MigrationProvider = {

@@ -51,7 +51,9 @@ made up, and the photos are painted in code. Run it yourself with
 - Themes: six palettes, custom colors, light, dark or automatic mode, three
   typefaces and corner styles. Members can pick their own palette and light or
   dark mode for the private area.
-- Invite-only accounts: members create invite links; there is no public sign-up
+- Invite-only accounts: members create invite links; there is no public sign-up.
+  Admins can also make one link or QR code for a whole group, with an end
+  date, a limit on how many people it lets in, and approval of each person
 - Site settings for everything else an admin might want to change: name, logo,
   link-preview text, footer, and email, with a live preview. No config files.
 - Works without email: invite and password-reset links are shown on screen to

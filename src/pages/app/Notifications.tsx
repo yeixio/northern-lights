@@ -9,6 +9,7 @@ import { Toggle } from "../../components/ui";
 /** Where a notification leads on the website. */
 function target(n: Notification) {
   if (n.kind === "report") return "/app/admin#reports";
+  if (n.kind === "join_request") return "/app/admin";
   if (n.kind === "joined") return `/app/people/${n.actor.id}`;
   return n.post_id ? `/app/posts/${n.post_id}` : "/app";
 }

@@ -4,6 +4,7 @@ import { api, errorText } from "../../lib/api";
 import { useAuth } from "../../auth/AuthProvider";
 import Spinner from "../../components/Spinner";
 import SiteLogo from "../../components/SiteLogo";
+import type { InviteInfo } from "../../lib/types";
 
 /**
  * Three account forms that share a layout:
@@ -15,7 +16,8 @@ export default function SetPassword({ mode }: { mode: "setup" | "welcome" | "res
   const { refresh, needsSetup, setupNeedsLink, loading } = useAuth();
   const navigate = useNavigate();
   const token = useSearchParams()[0].get("token") ?? "";
-  const [invite, setInvite] = useState<{ email: string; message: string | null } | null | undefined>(undefined);
+  const [invite, setInvite] = useState<InviteInfo | null | undefined>(undefined);
+  const [waiting, setWaiting] = useState(false);
   const [email, setEmail] = useState("");
   const [first, setFirst] = useState("");
   const [last, setLast] = useState("");
@@ -25,7 +27,7 @@ export default function SetPassword({ mode }: { mode: "setup" | "welcome" | "res
 
   useEffect(() => {
     if (mode !== "welcome") return;
-    api.get<{ email: string; message: string | null }>(`/api/auth/invitations/${encodeURIComponent(token)}`)
+    api.get<InviteInfo>(`/api/auth/invitations/${encodeURIComponent(token)}`)
       .then(setInvite)
       .catch(() => setInvite(null));
   }, [mode, token]);
@@ -40,6 +42,15 @@ export default function SetPassword({ mode }: { mode: "setup" | "welcome" | "res
   if (mode === "welcome" && !invite) {
     return <p className="p-12 text-center text-ink-500">This invite has expired or was already used. Ask for a new one.</p>;
   }
+  if (waiting) {
+    return (
+      <div className="mx-auto max-w-sm px-4 py-24 text-center">
+        <SiteLogo className="mx-auto mb-6 h-12 w-12 drop-shadow-lg" />
+        <h1 className="text-xl font-semibold">Thanks, {first}!</h1>
+        <p className="mt-2 text-ink-600">An admin will look at your request to join. Once they approve it, sign in with the email and password you just chose.</p>
+      </div>
+    );
+  }
   if (mode === "reset" && !token) {
     return <p className="p-12 text-center text-ink-500">This reset link is incomplete. Ask for a new one.</p>;
   }
@@ -53,7 +64,10 @@ export default function SetPassword({ mode }: { mode: "setup" | "welcome" | "res
       if (mode === "setup") {
         await api.post("/api/auth/setup", { email, password, first_name: first, last_name: last, setup_token: token || undefined });
       } else if (mode === "welcome") {
-        await api.post("/api/auth/invitations/accept", { token, password, first_name: first, last_name: last });
+        const res = await api.post<{ pending?: boolean }>("/api/auth/invitations/accept", {
+          token, password, first_name: first, last_name: last, ...(invite?.shared && { email }),
+        });
+        if (res.pending) return setWaiting(true);
       } else {
         await api.post("/api/auth/password/reset", { token, password });
       }
@@ -79,10 +93,11 @@ export default function SetPassword({ mode }: { mode: "setup" | "welcome" | "res
         <div>
           <h1 className="text-xl font-semibold">{title}</h1>
           {mode === "setup" && <p className="mt-1 text-sm text-ink-500">This first account is the site admin.</p>}
-          {mode === "welcome" && <p className="mt-1 text-sm text-ink-500">Joining as {invite!.email}</p>}
+          {mode === "welcome" && invite!.email && <p className="mt-1 text-sm text-ink-500">Joining as {invite!.email}</p>}
+          {mode === "welcome" && invite!.needs_approval && <p className="mt-1 text-sm text-ink-500">An admin approves each new member before they can sign in.</p>}
           {invite?.message && <p className="mt-3 rounded-lg bg-ink-100 p-3 text-sm italic">“{invite.message}”</p>}
         </div>
-        {mode === "setup" && (
+        {(mode === "setup" || invite?.shared) && (
           <input className="input" type="email" required placeholder="Email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
         )}
         {mode !== "reset" && (

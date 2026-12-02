@@ -99,7 +99,7 @@ let friendId = "";
 
 before(async () => {
   // Start from an empty database when reusing a Postgres test db.
-  for (const t of ["chat_groups", "notifications", "reports", "hidden_posts", "blocks", "imports", "media", "albums", "messages", "reactions", "comments", "posts", "files",
+  for (const t of ["invite_links", "chat_groups", "notifications", "reports", "hidden_posts", "blocks", "imports", "media", "albums", "messages", "reactions", "comments", "posts", "files",
     "password_resets", "invitations", "pairing_codes", "sessions", "users"] as const) {
     await db.deleteFrom(t).execute();
   }
@@ -271,6 +271,92 @@ describe("feed and message basics", () => {
     assert.equal((await friend.get("/api/conversations")).data.find((x: any) => x.with === adminId).unread, 30);
     await friend.post("/api/messages/read", { with: adminId });
     await db.deleteFrom("messages").where("id", "like", "page-%").execute();
+  });
+});
+
+describe("shared invite links", () => {
+  const tokenOf = (link: string) => new URL(link).searchParams.get("token")!;
+  const who = (email: string, first = "Lin") => ({ email, password: "linkpass1", first_name: first, last_name: "Linker" });
+
+  test("admins make a link that several people join with, up to its limit", async () => {
+    assert.equal((await friend.post("/api/invite-links", {})).status, 403);
+    const made = await admin.post("/api/invite-links", { label: "Club night", message: "Welcome!", max_uses: 2 });
+    assert.equal(made.status, 201);
+    const token = tokenOf(made.data.link);
+
+    const info = (await anon.get(`/api/auth/invitations/${token}`)).data;
+    assert.deepEqual(info, { email: null, message: "Welcome!", shared: true, needs_approval: false });
+
+    const a = client();
+    assert.equal((await a.post("/api/auth/invitations/accept", { token, password: "linkpass1", first_name: "A", last_name: "B" })).status, 400); // no email
+    assert.equal((await a.post("/api/auth/invitations/accept", { token, ...who("admin@example.com") })).status, 409);
+    assert.equal((await a.post("/api/auth/invitations/accept", { token, ...who("link1@example.com") })).status, 200);
+    const aId = (await a.get("/api/auth/session")).data.user.id;
+    const b = client();
+    assert.equal((await b.post("/api/app/invitations/accept", { token, ...who("link2@example.com") })).status, 201);
+    // Full now: the link no longer opens, and a third person is turned away.
+    assert.equal((await anon.get(`/api/auth/invitations/${token}`)).status, 404);
+    assert.equal((await client().post("/api/auth/invitations/accept", { token, ...who("link3@example.com") })).status, 400);
+
+    const listed = (await admin.get("/api/invite-links")).data;
+    assert.equal(listed[0].uses, 2);
+    assert.equal(listed[0].label, "Club night");
+    assert.equal(listed[0].token_hash, undefined);
+    // The admin who made it hears that people joined.
+    const joined = (await admin.get("/api/notifications")).data.items.filter((n: any) => n.kind === "joined" && n.text === "Club night");
+    assert.equal(joined.length, 2);
+
+    await admin.del(`/api/invite-links/${listed[0].id}`);
+    assert.equal((await admin.del(`/api/invite-links/${listed[0].id}`)).status, 404);
+    const bId = (await db.selectFrom("users").select("id").where("email", "=", "link2@example.com").executeTakeFirstOrThrow()).id;
+    for (const id of [aId, bId]) await admin.del(`/api/admin/members/${id}`);
+    await db.deleteFrom("notifications").execute();
+  });
+
+  test("a link can expire, or be removed", async () => {
+    const made = await admin.post("/api/invite-links", { expires_in_days: 1 });
+    const token = tokenOf(made.data.link);
+    assert.equal((await anon.get(`/api/auth/invitations/${token}`)).status, 200);
+    await db.updateTable("invite_links").set({ expires_at: new Date(Date.now() - 1000).toISOString() }).where("id", "=", made.data.id).execute();
+    assert.equal((await anon.get(`/api/auth/invitations/${token}`)).status, 404);
+    assert.equal((await client().post("/api/auth/invitations/accept", { token, ...who("late@example.com") })).status, 400);
+    await admin.del(`/api/invite-links/${made.data.id}`);
+  });
+
+  test("with approval on, a person waits until an admin lets them in", async () => {
+    const made = await admin.post("/api/invite-links", { needs_approval: true, expires_in_days: null });
+    const token = tokenOf(made.data.link);
+    assert.equal((await anon.get(`/api/auth/invitations/${token}`)).data.needs_approval, true);
+
+    const c = client();
+    const res = await c.post("/api/auth/invitations/accept", { token, ...who("waiting@example.com", "Wanda") });
+    assert.equal(res.status, 202);
+    assert.equal(res.data.pending, true);
+    assert.equal((await c.get("/api/auth/session")).data.user, null);
+    const login = await c.post("/api/auth/login", { email: "waiting@example.com", password: "linkpass1" });
+    assert.equal(login.status, 403);
+    assert.match(login.data.error ?? login.data.message, /waiting for an admin/);
+    // Not a member yet: not in the people list, but the admins see the request.
+    assert.ok(!(await friend.get("/api/people")).data.some((p: any) => p.email === "waiting@example.com"));
+    const row = (await admin.get("/api/admin/members")).data.find((p: any) => p.email === "waiting@example.com");
+    assert.equal(row.pending, true);
+    assert.ok((await admin.get("/api/notifications")).data.items.some((n: any) => n.kind === "join_request" && n.actor.id === row.id));
+    assert.ok(!(await friend.get("/api/notifications")).data.items.some((n: any) => n.kind === "join_request"));
+
+    await admin.patch(`/api/admin/members/${row.id}`, { is_active: true });
+    assert.equal((await admin.get("/api/admin/members")).data.find((p: any) => p.id === row.id).pending, false);
+    assert.equal((await c.post("/api/auth/login", { email: "waiting@example.com", password: "linkpass1" })).status, 200);
+
+    // Declining is removing the waiting person.
+    const d = client();
+    assert.equal((await d.post("/api/app/invitations/accept", { token, ...who("nope@example.com") })).status, 202);
+    const nope = (await admin.get("/api/admin/members")).data.find((p: any) => p.email === "nope@example.com");
+    await admin.del(`/api/admin/members/${nope.id}`);
+    assert.equal((await d.post("/api/auth/login", { email: "nope@example.com", password: "linkpass1" })).status, 401);
+
+    await admin.del(`/api/admin/members/${row.id}`);
+    await admin.del(`/api/invite-links/${made.data.id}`);
+    await db.deleteFrom("notifications").execute();
   });
 });
 

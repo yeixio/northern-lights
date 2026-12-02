@@ -153,10 +153,30 @@ export interface Invitation {
   created_at: string;
 }
 
+/** A link (or QR code) many people can join with. */
+export interface InviteLink {
+  id: string;
+  label: string;
+  message: string | null;
+  max_uses: number | null;
+  uses: number;
+  needs_approval: boolean;
+  expires_at: string | null;
+  created_at: string;
+}
+
+/** What a site says about an invite before the person joins. A shared link has no email of its own. */
+export interface InviteInfo {
+  email: string | null;
+  message: string | null;
+  shared?: boolean;
+  needs_approval?: boolean;
+}
+
 /** Something that happened that the member may want to know about. */
 export interface Notification {
   id: string;
-  kind: "comment" | "also_commented" | "reply" | "mention" | "like" | "joined" | "report";
+  kind: "comment" | "also_commented" | "reply" | "mention" | "like" | "joined" | "join_request" | "report";
   post_id: string | null;
   text: string;
   read: boolean;

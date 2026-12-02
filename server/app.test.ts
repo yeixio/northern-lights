@@ -335,7 +335,7 @@ describe("events and birthdays", () => {
   const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString();
 
   test("members add events and say whether they're coming", async () => {
-    assert.equal((await anon.get("/api/events")).status, 401);
+    assert.equal((await anon.get("/api/calendar")).status, 401);
     assert.equal((await friend.post("/api/events", { title: "", starts_at: inDays(3) })).status, 400);
     assert.equal((await friend.post("/api/events", { title: "Backwards", starts_at: inDays(3), ends_at: inDays(2) })).status, 400);
     const made = await friend.post("/api/events", { title: "Midsummer picnic", location: "The lake", starts_at: inDays(3), ends_at: inDays(3.2) });
@@ -343,16 +343,21 @@ describe("events and birthdays", () => {
     const id = made.data.id;
     await friend.post("/api/events", { title: "Long ago", starts_at: inDays(-30) });
 
-    let list = (await admin.get("/api/events")).data;
+    // The list has its own address: GET /api/events is the live stream, as it always was.
+    const live = await app.request("/api/events", { headers: { cookie: admin.cookie() } });
+    assert.match(live.headers.get("content-type") ?? "", /text\/event-stream/);
+    await live.body?.cancel();
+
+    let list = (await admin.get("/api/calendar")).data;
     assert.deepEqual(list.map((e: any) => e.title), ["Midsummer picnic"]);
     assert.deepEqual(list[0].going, [friendId]); // whoever adds it is coming
     assert.equal(list[0].my_rsvp, null);
-    assert.deepEqual((await admin.get("/api/events?past=1")).data.map((e: any) => e.title), ["Long ago"]);
+    assert.deepEqual((await admin.get("/api/calendar?past=1")).data.map((e: any) => e.title), ["Long ago"]);
     // Everyone else hears about a new event.
     assert.ok((await admin.get("/api/notifications")).data.items.some((n: any) => n.kind === "event" && n.text === "Midsummer picnic"));
 
     await admin.put(`/api/events/${id}/rsvp`, { status: "maybe" });
-    list = (await admin.get("/api/events")).data;
+    list = (await admin.get("/api/calendar")).data;
     assert.equal(list[0].my_rsvp, "maybe");
     await admin.put(`/api/events/${id}/rsvp`, { status: "going" });
     const one = (await friend.get(`/api/events/${id}`)).data;

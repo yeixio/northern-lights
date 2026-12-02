@@ -37,6 +37,9 @@ export default function AddSite() {
   const [input, setInput] = useState(params.get("site") ?? "");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  // Asked for once the site says this member uses two-step sign-in.
+  const [needCode, setNeedCode] = useState(false);
+  const [code, setCode] = useState("");
   const [first, setFirst] = useState("");
   const [last, setLast] = useState("");
   const [busy, setBusy] = useState(false);
@@ -51,6 +54,7 @@ export default function AddSite() {
     try {
       await fn();
     } catch (err) {
+      if ((err as { twoStep?: boolean }).twoStep) setNeedCode(true);
       setError((err as Error).message);
     } finally {
       setBusy(false);
@@ -139,7 +143,7 @@ export default function AddSite() {
           className="card space-y-3 p-4"
           onSubmit={(e) => {
             e.preventDefault();
-            void attempt(async () => done(await login(step.info.url, email, password)));
+            void attempt(async () => done(await login(step.info.url, email, password, needCode ? code : undefined)));
           }}
         >
           <div className="flex items-center gap-3">
@@ -151,6 +155,9 @@ export default function AddSite() {
           </div>
           <input className="input" type="email" autoComplete="email" required placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} />
           <input className="input" type="password" autoComplete="current-password" required placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} />
+          {needCode && (
+            <input className="input" inputMode="numeric" autoComplete="one-time-code" required autoFocus placeholder="6-digit code, or a recovery code" value={code} onChange={(e) => setCode(e.target.value)} />
+          )}
           {error && <p className="text-sm text-rose-600">{error}</p>}
           <button className="btn-primary w-full" disabled={busy}>{busy ? "Signing in…" : `Sign in to ${step.info.name}`}</button>
           <button type="button" className="btn-ghost w-full" onClick={() => setStep({ kind: "address" })}>Back</button>

@@ -43,6 +43,14 @@ There are three ways to get one. Each answers `201` with
 | Email and password | `POST /api/app/login` `{ "email", "password", "device_name"? }` |
 | Accept an invite | `POST /api/app/invitations/accept` `{ "token", "password", "first_name", "last_name", "device_name"? }` |
 
+**Two-step sign-in.** A member may have turned on two-step sign-in (sites
+list `two-step` in `features`). Then signing in with email and password
+answers `403 { "error", "two_step": true }` until the request also carries
+`"code"`: the 6-digit code from their authenticator app, or one of their
+recovery codes. Pairing with a QR code needs no code, since the member is
+already signed in on the website. Two-step sign-in is turned on and off on the
+website's Account page.
+
 **Shared invite links.** On sites that list `invite-links`, the token in a
 `/welcome?token=…` link may be a link many people can join with. Then
 `GET /api/auth/invitations/<token>` answers

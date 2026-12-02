@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
-import { api, errorText } from "../../lib/api";
+import { api, ApiError, errorText } from "../../lib/api";
 import { useAuth } from "../../auth/AuthProvider";
 import SiteLogo from "../../components/SiteLogo";
 
@@ -10,6 +10,9 @@ export default function Login() {
   const from = (useLocation().state as { from?: string } | null)?.from ?? "/app";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  // Asked for once the site says this member uses two-step sign-in.
+  const [needCode, setNeedCode] = useState(false);
+  const [code, setCode] = useState("");
   const [mode, setMode] = useState<"password" | "reset">("password");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -25,7 +28,7 @@ export default function Login() {
     setNotice(null);
     try {
       if (mode === "password") {
-        await api.post("/api/auth/login", { email, password });
+        await api.post("/api/auth/login", { email, password, ...(needCode && { code }) });
         await refresh();
         navigate(from, { replace: true });
       } else {
@@ -33,7 +36,9 @@ export default function Login() {
         setNotice("If that email belongs to a member, a reset link is on its way.");
       }
     } catch (err) {
-      setError(errorText(err));
+      // The first time, this is the site asking for the code, not a mistake.
+      if (err instanceof ApiError && err.twoStep && !needCode) setNeedCode(true);
+      else setError(errorText(err));
     } finally {
       setBusy(false);
     }
@@ -59,6 +64,12 @@ export default function Login() {
         )}
         {mode === "password" && (
           <input className="input" type="password" required placeholder="Password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+        )}
+        {mode === "password" && needCode && (
+          <div>
+            <input className="input" inputMode="numeric" autoComplete="one-time-code" required autoFocus placeholder="6-digit code" value={code} onChange={(e) => setCode(e.target.value)} />
+            <p className="mt-1 text-xs text-ink-500">From your authenticator app. Lost your phone? Type one of your recovery codes instead.</p>
+          </div>
         )}
         {error && <p className="text-sm text-rose-600">{error}</p>}
         {notice && <p className="text-sm text-primary-700">{notice}</p>}

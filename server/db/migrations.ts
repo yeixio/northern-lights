@@ -410,6 +410,17 @@ export const migrations: Record<string, Migration> = {
         .addColumn("circle_id", "text", (c) => c.references("circles.id").onDelete("cascade")).execute();
     },
   },
+
+  "2026_12_02_013_two_step": {
+    async up(db: Kysely<any>) {
+      // Two-step sign-in: the authenticator secret, whether it is on, and hashed one-time recovery codes.
+      await db.schema.alterTable("users").addColumn("totp_secret", "text").execute();
+      await db.schema.alterTable("users").addColumn("totp_enabled", "integer", (c) => c.notNull().defaultTo(0)).execute();
+      await db.schema.alterTable("users").addColumn("recovery_codes", "text").execute();
+      // Hashes of the browsers a member has signed in from, to tell them about a new one.
+      await db.schema.alterTable("users").addColumn("known_devices", "text").execute();
+    },
+  },
 };
 
 export const migrationProvider: MigrationProvider = {

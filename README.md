@@ -51,6 +51,8 @@ made up, and the photos are painted in code. Run it yourself with
 - Themes: six palettes, custom colors, light, dark or automatic mode, three
   typefaces and corner styles. Members can pick their own palette and light or
   dark mode for the private area.
+- Two-step sign-in for any member (an authenticator app, with recovery codes),
+  and an email when an account is signed in to from a new browser or phone
 - Invite-only accounts: members create invite links; there is no public sign-up.
   Admins can also make one link or QR code for a whole group, with an end
   date, a limit on how many people it lets in, and approval of each person

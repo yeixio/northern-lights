@@ -15,13 +15,16 @@ import { profile } from "../serialize.js";
 import { appUrl } from "../url.js";
 import { config } from "../config.js";
 import { RestoreError, restoreBackup } from "../backup.js";
+import { passTwoStep } from "./twostep.js";
+import { noteSignIn, rememberBrowser } from "../devices.js";
 import type { Storage } from "../storage.js";
 
 const password = z.string().min(8, "Use at least 8 characters").max(200);
 const name = z.string().trim().min(1).max(100);
 const email = z.string().trim().toLowerCase().pipe(z.email());
 
-export const loginSchema = z.object({ email, password: z.string() });
+/** `code` is the second step, for members who turned that on: from their authenticator app, or a recovery code. */
+export const loginSchema = z.object({ email, password: z.string(), code: z.string().trim().max(20).optional() });
 /** `email` is only for a shared invite link; an invitation already knows who it is for. */
 export const acceptSchema = z.object({ token: z.string(), password, first_name: name, last_name: name, email: email.optional() });
 
@@ -114,7 +117,7 @@ export const authRoutes = (storage: Storage) => new Hono<AppEnv>()
     const db = c.get("db");
     const user = c.get("user");
     const anyUser = await db.selectFrom("users").select("id").limit(1).executeTakeFirst();
-    const me = user ? { ...profile(user), preferences: parseJson(user.preferences) } : null;
+    const me = user ? { ...profile(user), preferences: parseJson(user.preferences), two_step: Boolean(user.totp_enabled) } : null;
     return c.json({
       user: me,
       needsSetup: !anyUser,
@@ -149,6 +152,7 @@ export const authRoutes = (storage: Storage) => new Hono<AppEnv>()
     });
     if (!created) throw new HTTPException(409, { message: "Setup is already complete" });
     await startSession(c, db, id);
+    await rememberBrowser(c, db, id);
     return c.json({ ok: true });
   })
 
@@ -175,8 +179,12 @@ export const authRoutes = (storage: Storage) => new Hono<AppEnv>()
 
   .post("/login", async (c) => {
     const db = c.get("db");
-    const user = await checkLogin(db, loginSchema.parse(await c.req.json()));
+    const body = loginSchema.parse(await c.req.json());
+    const user = await checkLogin(db, body);
+    const stopped = await passTwoStep(db, user, body.code);
+    if (stopped) return c.json(stopped, 403);
     await startSession(c, db, user.id);
+    await noteSignIn(c, db, user);
     return c.json({ user: profile(user) });
   })
 
@@ -253,6 +261,7 @@ export const authRoutes = (storage: Storage) => new Hono<AppEnv>()
     const { id, pending } = await acceptInvite(db, acceptSchema.parse(await c.req.json()), siteUrl(c));
     if (pending) return c.json({ ok: true, pending: true }, 202);
     await startSession(c, db, id);
+    await rememberBrowser(c, db, id);
     return c.json({ ok: true });
   });
 

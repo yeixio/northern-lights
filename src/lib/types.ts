@@ -38,6 +38,8 @@ export interface SiteSettings {
 /** The signed-in member, with their own appearance choices. */
 export interface Me extends Profile {
   preferences: Preferences | null;
+  /** A code from an authenticator app is asked for when this member signs in. */
+  two_step?: boolean;
 }
 
 /** A member named with "@Name" in a post or comment. */

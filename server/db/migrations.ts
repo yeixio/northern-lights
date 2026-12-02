@@ -282,6 +282,16 @@ const migrations: Record<string, Migration> = {
       await db.schema.alterTable("users").addColumn("notified_at", "text").execute();
     },
   },
+
+  "2026_12_02_008_reactions_replies_mentions": {
+    async up(db: Kysely<any>) {
+      // A comment can answer another comment (one level deep), and posts and
+      // comments remember who they mention, as JSON [{ id, name }].
+      await db.schema.alterTable("comments").addColumn("parent_id", "text", (c) => c.references("comments.id").onDelete("cascade")).execute();
+      await db.schema.alterTable("comments").addColumn("mentions", "text").execute();
+      await db.schema.alterTable("posts").addColumn("mentions", "text").execute();
+    },
+  },
 };
 
 export const migrationProvider: MigrationProvider = {

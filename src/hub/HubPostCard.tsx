@@ -1,13 +1,17 @@
 import { useEffect, useState } from "react";
-import { Heart, MessageCircle, Pencil, Trash2 } from "lucide-react";
+import { MessageCircle, Pencil, Trash2 } from "lucide-react";
 import Avatar from "../components/Avatar";
+import Comments from "../components/Comments";
+import ContentMenu, { type Request } from "../components/ContentMenu";
 import MediaGrid from "../components/MediaGrid";
+import PostEditor from "../components/PostEditor";
+import ReactionBar from "../components/ReactionBar";
+import RichText from "../components/RichText";
 import { timeAgo } from "../lib/format";
 import { displayName, type Comment } from "../lib/types";
 import type { FeedPost } from "./feed";
+import { useSitePeople } from "./people";
 import SiteBadge from "./SiteBadge";
-import PostEditor from "../components/PostEditor";
-import ContentMenu, { ReportButton, type Request } from "../components/ContentMenu";
 import { call, withSiteAuthor } from "./sites";
 
 /** A post in the combined feed. Every action goes to the site the post came from. */
@@ -15,17 +19,12 @@ export default function HubPostCard({ post, onChange, openComments = false }: { 
   const { site } = post;
   const me = site.user;
   const [comments, setComments] = useState<Comment[] | null>(null);
-  const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
   const canDelete = me.id === post.user_id || me.is_admin;
   const [editing, setEditing] = useState(false);
   const edited = Boolean(post.updated_at) && post.updated_at > post.created_at;
-
-  async function saveEdit(content: string, is_public: boolean) {
-    await call(site, "PATCH", `/api/posts/${post.id}`, { content, is_public });
-    setEditing(false);
-    onChange();
-  }
+  // Names to suggest after "@" are only needed once someone is writing.
+  const people = useSitePeople(site, comments !== null || editing);
   const request: Request = (method, path, body) => call(site, method, path, body);
 
   async function act(fn: () => Promise<unknown>) {
@@ -37,6 +36,12 @@ export default function HubPostCard({ post, onChange, openComments = false }: { 
     }
   }
 
+  async function saveEdit(content: string, is_public: boolean) {
+    await call(site, "PATCH", `/api/posts/${post.id}`, { content, is_public });
+    setEditing(false);
+    onChange();
+  }
+
   const loadComments = () => act(async () => {
     const rows = await call<Comment[]>(site, "GET", `/api/posts/${post.id}/comments`);
     setComments(rows.map((c) => ({ ...c, author: withSiteAuthor(site, c.author) })));
@@ -46,21 +51,23 @@ export default function HubPostCard({ post, onChange, openComments = false }: { 
     if (openComments) void loadComments();
   }, [openComments, post.key]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const toggleLike = () => act(async () => {
-    await call(site, post.liked ? "DELETE" : "POST", `/api/posts/${post.id}/like`);
+  const react = (type: string | null) => act(async () => {
+    if (type) await call(site, "POST", `/api/posts/${post.id}/like`, { type });
+    else await call(site, "DELETE", `/api/posts/${post.id}/like`);
     onChange();
   });
 
-  const addComment = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!draft.trim()) return;
-    void act(async () => {
-      await call(site, "POST", `/api/posts/${post.id}/comments`, { content: draft });
-      setDraft("");
-      await loadComments();
-      onChange();
-    });
-  };
+  async function addComment(content: string, parent_id: string | null) {
+    setError(null);
+    try {
+      await call(site, "POST", `/api/posts/${post.id}/comments`, { content, parent_id });
+    } catch (err) {
+      setError((err as Error).message);
+      throw err;
+    }
+    await loadComments();
+    onChange();
+  }
 
   const deleteComment = (id: string) => act(async () => {
     await call(site, "DELETE", `/api/comments/${id}`);
@@ -102,14 +109,12 @@ export default function HubPostCard({ post, onChange, openComments = false }: { 
       </header>
 
       {editing
-        ? <PostEditor content={post.content} isPublic={post.is_public} hasMedia={post.media_urls.length > 0} onSave={saveEdit} onCancel={() => setEditing(false)} />
-        : post.content && <p className="whitespace-pre-wrap">{post.content}</p>}
+        ? <PostEditor content={post.content} isPublic={post.is_public} hasMedia={post.media_urls.length > 0} people={people} onSave={saveEdit} onCancel={() => setEditing(false)} />
+        : post.content && <RichText text={post.content} mentions={post.mentions} />}
       <MediaGrid urls={post.media_urls} />
 
       <div className="flex gap-4 border-t border-ink-100 pt-2 text-sm text-ink-600">
-        <button onClick={toggleLike} className={`flex items-center gap-1 ${post.liked ? "text-rose-600" : "hover:text-rose-600"}`}>
-          <Heart size={18} fill={post.liked ? "currentColor" : "none"} /> {post.like_count}
-        </button>
+        <ReactionBar post={post} onReact={(type) => void react(type)} />
         <button onClick={() => (comments ? setComments(null) : void loadComments())} className="flex items-center gap-1 hover:text-primary-700">
           <MessageCircle size={18} /> {post.comment_count}
         </button>
@@ -117,31 +122,7 @@ export default function HubPostCard({ post, onChange, openComments = false }: { 
       {error && <p className="text-sm text-rose-600">{error}</p>}
 
       {comments && (
-        <div className="space-y-3">
-          {comments.map((c) => (
-            <div key={c.id} className="flex gap-2">
-              <Avatar profile={c.author} size="sm" />
-              <div className="flex-1 rounded-lg bg-ink-100 px-3 py-2 text-sm">
-                <div className="flex items-center gap-2">
-                  <span className="font-semibold">{displayName(c.author)}</span>
-                  <span className="text-xs text-ink-500">{timeAgo(c.created_at)}</span>
-                  <span className="ml-auto" />
-                  {me.id !== c.user_id && <ReportButton request={request} kind="comment" id={c.id} />}
-                  {(me.id === c.user_id || me.is_admin) && (
-                    <button onClick={() => deleteComment(c.id)} className="text-ink-400 hover:text-rose-600" aria-label="Delete comment">
-                      <Trash2 size={14} />
-                    </button>
-                  )}
-                </div>
-                <p className="whitespace-pre-wrap">{c.content}</p>
-              </div>
-            </div>
-          ))}
-          <form onSubmit={addComment} className="flex gap-2">
-            <input className="input" placeholder="Write a comment…" value={draft} onChange={(e) => setDraft(e.target.value)} />
-            <button className="btn-primary" disabled={!draft.trim()}>Send</button>
-          </form>
-        </div>
+        <Comments comments={comments} me={me} people={people} request={request} onAdd={addComment} onDelete={(id) => void deleteComment(id)} />
       )}
     </article>
   );

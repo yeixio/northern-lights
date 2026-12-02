@@ -1,8 +1,12 @@
 import { useState } from "react";
 import { Globe, Lock } from "lucide-react";
+import type { Author } from "../lib/types";
+import MentionInput from "./MentionInput";
 
 /** Edits a post's words and who can see it, in place of the post's text. */
-export default function PostEditor({ content, isPublic, hasMedia, onSave, onCancel }: {
+export default function PostEditor({ content, isPublic, hasMedia, people = [], onSave, onCancel }: {
+  /** Members to suggest after "@". */
+  people?: Author[];
   content: string;
   isPublic: boolean;
   hasMedia: boolean;
@@ -28,7 +32,7 @@ export default function PostEditor({ content, isPublic, hasMedia, onSave, onCanc
 
   return (
     <form onSubmit={save} className="space-y-2">
-      <textarea className="input min-h-24 resize-y" autoFocus maxLength={10_000} value={text} onChange={(e) => setText(e.target.value)} />
+      <MentionInput multiline className="input min-h-24 resize-y" autoFocus maxLength={10_000} value={text} onChange={setText} people={people} />
       {error && <p className="text-sm text-rose-600">{error}</p>}
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" className="btn-secondary" onClick={() => setOpen(!open)} title={open ? "Shown on the public page" : "Only members can see this"}>

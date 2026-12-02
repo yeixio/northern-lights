@@ -57,7 +57,8 @@ made up, and the photos are painted in code. Run it yourself with
 - Works without email: invite and password-reset links are shown on screen to
   pass along yourself. Connect an email account in Site settings (or set
   `SMTP_URL`) and they're emailed too.
-- Feed with text, photos and video, likes, and comments, updated live
+- Feed with text, photos and video, reactions (six to pick from), comments
+  with replies, and @mentions that notify the person, updated live
 - Photos are shown in sizes that fit the screen instead of the full upload,
   iPhone HEIC photos are converted so every browser can show them, and videos
   can be skipped through

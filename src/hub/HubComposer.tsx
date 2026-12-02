@@ -1,4 +1,6 @@
 import { useState } from "react";
+import MentionInput from "../components/MentionInput";
+import { useSitePeople } from "./people";
 import { X } from "lucide-react";
 import Avatar from "../components/Avatar";
 import ImagePicker from "../components/ImagePicker";
@@ -54,15 +56,19 @@ export default function HubComposer({ sites, onPosted }: { sites: Site[]; onPost
     }
   }
 
+  const people = useSitePeople(site, content.includes("@"));
+
   return (
     <form onSubmit={submit} className="card space-y-3 p-4">
       <div className="flex gap-3">
         <Avatar profile={withSiteAuthor(site, site.user)} />
-        <textarea
+        <MentionInput
+          multiline
           className="input min-h-20 resize-y"
           placeholder={`What's on your mind, ${site.user.first_name || "friend"}?`}
           value={content}
-          onChange={(e) => setContent(e.target.value)}
+          onChange={setContent}
+          people={people}
         />
       </div>
       {files.length > 0 && (

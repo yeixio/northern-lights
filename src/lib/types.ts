@@ -36,6 +36,12 @@ export interface Me extends Profile {
   preferences: Preferences | null;
 }
 
+/** A member named with "@Name" in a post or comment. */
+export interface Mention {
+  id: string;
+  name: string;
+}
+
 export interface Post {
   id: string;
   user_id: string;
@@ -45,6 +51,11 @@ export interface Post {
   like_count: number;
   comment_count: number;
   liked: boolean;
+  /** How many of each reaction, e.g. { like: 3, haha: 1 }. Missing on sites from before reactions. */
+  reactions?: Record<string, number>;
+  /** The reaction this member gave, if any. */
+  my_reaction?: string | null;
+  mentions?: Mention[];
   created_at: string;
   /** Later than created_at once the author has edited the words. */
   updated_at: string;
@@ -63,6 +74,9 @@ export interface Comment {
   post_id: string;
   user_id: string;
   content: string;
+  /** The comment this one answers, if it is a reply. */
+  parent_id?: string | null;
+  mentions?: Mention[];
   created_at: string;
   author: Author;
 }
@@ -117,7 +131,7 @@ export interface Invitation {
 /** Something that happened that the member may want to know about. */
 export interface Notification {
   id: string;
-  kind: "comment" | "also_commented" | "like" | "joined" | "report";
+  kind: "comment" | "also_commented" | "reply" | "mention" | "like" | "joined" | "report";
   post_id: string | null;
   text: string;
   read: boolean;

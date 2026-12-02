@@ -9,6 +9,7 @@ import { publish } from "../events.js";
 import { authorColumns, bool, profile, withAuthor } from "../serialize.js";
 import { fileUrlSchema as fileUrl } from "../signing.js";
 import { blockedBy } from "./moderation.js";
+import { findMentions, parseMentions, type Mention } from "../mentions.js";
 import { notify } from "../notify.js";
 import { siteUrl } from "../url.js";
 
@@ -18,7 +19,7 @@ function postQuery(db: DB, viewerId: string) {
     .selectFrom("posts")
     .innerJoin("users", "users.id", "posts.user_id")
     .select([
-      "posts.id", "posts.user_id", "posts.content", "posts.media_urls", "posts.is_public",
+      "posts.id", "posts.user_id", "posts.content", "posts.media_urls", "posts.is_public", "posts.mentions",
       "posts.created_at", "posts.updated_at",
       ...authorColumns,
       (eb) => eb.selectFrom("reactions").select(eb.fn.countAll<number>().as("n"))
@@ -36,10 +37,17 @@ function postQuery(db: DB, viewerId: string) {
 
 type PostRow = Awaited<ReturnType<ReturnType<typeof postQuery>["execute"]>>[number];
 
+/** The reactions a post can get. "like" is the heart, and what older apps send. */
+export const REACTIONS = ["like", "haha", "wow", "sad", "yay", "thumbs"] as const;
+
 export const serializePost = (p: PostRow) => {
   const row = withAuthor(p);
   return {
     ...row,
+    // Filled in by withReactions for lists; a post with no reactions keeps these.
+    reactions: {} as Record<string, number>,
+    my_reaction: null as string | null,
+    mentions: parseMentions(p.mentions),
     media_urls: JSON.parse(p.media_urls) as string[],
     is_public: bool(p.is_public),
     liked: bool(p.liked),
@@ -47,6 +55,28 @@ export const serializePost = (p: PostRow) => {
     comment_count: Number(p.comment_count),
   };
 };
+
+/** Adds how many of each reaction every post has, and which one the viewer gave. */
+async function withReactions(db: DB, viewerId: string, rows: PostRow[]) {
+  const posts = rows.map(serializePost);
+  if (posts.length === 0) return posts;
+  const all = await db.selectFrom("reactions").select(["post_id", "type", "user_id"])
+    .where("post_id", "in", posts.map((p) => p.id)).execute();
+  const byId = new Map(posts.map((p) => [p.id, p]));
+  for (const r of all) {
+    const post = byId.get(r.post_id)!;
+    post.reactions[r.type] = (post.reactions[r.type] ?? 0) + 1;
+    if (r.user_id === viewerId) post.my_reaction = r.type;
+  }
+  return posts;
+}
+
+/** Tells everyone newly mentioned, except the writer and anyone in `skip`. */
+async function notifyMentions(db: DB, url: string, actorId: string, postId: string, text: string, mentions: Mention[], skip: string[] = []) {
+  for (const m of mentions) {
+    if (!skip.includes(m.id)) await notify(db, url, { userId: m.id, actorId, kind: "mention", postId, text });
+  }
+}
 
 async function findPost(db: DB, id: string) {
   const post = await db.selectFrom("posts").selectAll().where("id", "=", id).executeTakeFirst();
@@ -74,14 +104,14 @@ export const socialRoutes = new Hono<AppEnv>()
         ? q.where((eb) => eb.or([eb("posts.created_at", "<", at), eb.and([eb("posts.created_at", "=", at), eb("posts.id", "<", id)])]))
         : q.where("posts.created_at", "<", at);
     }
-    return c.json((await q.execute()).map(serializePost));
+    return c.json(await withReactions(c.get("db"), user.id, await q.execute()));
   })
 
   .get("/posts/:id", async (c) => {
     const user = requireUser(c);
     const row = await postQuery(c.get("db"), user.id).where("posts.id", "=", c.req.param("id")).executeTakeFirst();
     if (!row) throw new HTTPException(404, { message: "Post not found" });
-    return c.json(serializePost(row));
+    return c.json((await withReactions(c.get("db"), user.id, [row]))[0]);
   })
 
   .post("/posts", async (c) => {
@@ -96,10 +126,13 @@ export const socialRoutes = new Hono<AppEnv>()
     }
     const t = now();
     const id = newId();
-    await c.get("db").insertInto("posts").values({
+    const db = c.get("db");
+    const mentions = await findMentions(db, body.content);
+    await db.insertInto("posts").values({
       id, user_id: user.id, content: body.content.trim(), media_urls: JSON.stringify(body.media_urls),
-      is_public: body.is_public ? 1 : 0, created_at: t, updated_at: t,
+      is_public: body.is_public ? 1 : 0, mentions: JSON.stringify(mentions), created_at: t, updated_at: t,
     }).execute();
+    await notifyMentions(db, siteUrl(c), user.id, id, body.content.trim(), mentions);
     publish({ type: "posts" });
     return c.json({ id }, 201);
   })
@@ -116,12 +149,16 @@ export const socialRoutes = new Hono<AppEnv>()
       throw new HTTPException(400, { message: "A post needs some text or a photo" });
     }
     const textChanged = body.content !== undefined && body.content.trim() !== post.content;
+    const mentions = textChanged ? await findMentions(db, body.content!) : null;
     await db.updateTable("posts").set({
       ...(body.content !== undefined && { content: body.content.trim() }),
+      ...(mentions && { mentions: JSON.stringify(mentions) }),
       ...(body.is_public !== undefined && { is_public: body.is_public ? 1 : 0 }),
       // updated_at only moves when the words change, so it can show "edited".
       ...(textChanged && { updated_at: now() }),
     }).where("id", "=", post.id).execute();
+    // An edit only tells people it mentions for the first time.
+    if (mentions) await notifyMentions(db, siteUrl(c), user.id, post.id, body.content!.trim(), mentions, parseMentions(post.mentions).map((m) => m.id));
     publish({ type: "posts" });
     return c.json({ ok: true });
   })
@@ -141,9 +178,11 @@ export const socialRoutes = new Hono<AppEnv>()
     const user = requireUser(c);
     const db = c.get("db");
     const post = await findPost(db, c.req.param("id"));
+    // No body means a plain like; { "type": "haha" } picks another reaction or changes the one given.
+    const { type } = z.object({ type: z.enum(REACTIONS).default("like") }).parse(await c.req.json().catch(() => ({})));
     await db.insertInto("reactions")
-      .values({ id: newId(), post_id: post.id, user_id: user.id, type: "like", created_at: now() })
-      .onConflict((oc) => oc.columns(["user_id", "post_id"]).doNothing())
+      .values({ id: newId(), post_id: post.id, user_id: user.id, type, created_at: now() })
+      .onConflict((oc) => oc.columns(["user_id", "post_id"]).doUpdateSet({ type }))
       .execute();
     // One notification per person and post, however often they like and unlike.
     const told = await db.selectFrom("notifications").select("id").where("kind", "=", "like")
@@ -166,30 +205,54 @@ export const socialRoutes = new Hono<AppEnv>()
     const user = requireUser(c);
     const rows = await c.get("db").selectFrom("comments")
       .innerJoin("users", "users.id", "comments.user_id")
-      .select(["comments.id", "comments.post_id", "comments.user_id", "comments.content", "comments.created_at", ...authorColumns])
+      .select(["comments.id", "comments.post_id", "comments.user_id", "comments.content", "comments.parent_id",
+        "comments.mentions", "comments.created_at", ...authorColumns])
       .where("comments.post_id", "=", c.req.param("id"))
       .where("comments.user_id", "not in", blockedBy(c.get("db"), user.id))
       .orderBy("comments.created_at")
       .execute();
-    return c.json(rows.map(withAuthor));
+    return c.json(rows.map((r) => ({ ...withAuthor(r), mentions: parseMentions(r.mentions) })));
   })
 
   .post("/posts/:id/comments", async (c) => {
     const user = requireUser(c);
     const db = c.get("db");
     const post = await findPost(db, c.req.param("id"));
-    const { content } = z.object({ content: z.string().trim().min(1).max(5000) }).parse(await c.req.json());
-    await db.insertInto("comments")
-      .values({ id: newId(), post_id: post.id, user_id: user.id, content, created_at: now() }).execute();
-    // Tell the post's author, and everyone else who commented on it before.
-    await notify(db, siteUrl(c), { userId: post.user_id, actorId: user.id, kind: "comment", postId: post.id, text: content });
-    const others = await db.selectFrom("comments").select("user_id").distinct()
-      .where("post_id", "=", post.id).where("user_id", "not in", [user.id, post.user_id]).execute();
-    for (const o of others) {
-      await notify(db, siteUrl(c), { userId: o.user_id, actorId: user.id, kind: "also_commented", postId: post.id, text: content });
+    const body = z.object({ content: z.string().trim().min(1).max(5000), parent_id: z.string().nullable().optional() })
+      .parse(await c.req.json());
+    const { content } = body;
+    // A reply to a reply joins the same thread: replies are one level deep.
+    let parent: { id: string; user_id: string } | null = null;
+    if (body.parent_id) {
+      const p = await db.selectFrom("comments").select(["id", "user_id", "parent_id", "post_id"])
+        .where("id", "=", body.parent_id).where("post_id", "=", post.id).executeTakeFirst();
+      if (!p) throw new HTTPException(404, { message: "The comment you're replying to is gone" });
+      parent = p.parent_id
+        ? await db.selectFrom("comments").select(["id", "user_id"]).where("id", "=", p.parent_id).executeTakeFirst() ?? p
+        : p;
+      if (p.user_id !== parent.user_id) parent = { id: parent.id, user_id: p.user_id }; // tell whoever was answered
     }
+    const mentions = await findMentions(db, content);
+    const id = newId();
+    await db.insertInto("comments").values({
+      id, post_id: post.id, user_id: user.id, content, parent_id: parent?.id ?? null,
+      mentions: JSON.stringify(mentions), created_at: now(),
+    }).execute();
+    // Each person hears once: as the one answered, as someone mentioned, as
+    // the post's author, or as someone else in the conversation.
+    const told = new Set<string>([user.id]);
+    const tell = async (userId: string, kind: "reply" | "mention" | "comment" | "also_commented") => {
+      if (told.has(userId)) return;
+      told.add(userId);
+      await notify(db, siteUrl(c), { userId, actorId: user.id, kind, postId: post.id, text: content });
+    };
+    if (parent) await tell(parent.user_id, "reply");
+    for (const m of mentions) await tell(m.id, "mention");
+    await tell(post.user_id, "comment");
+    const others = await db.selectFrom("comments").select("user_id").distinct().where("post_id", "=", post.id).execute();
+    for (const o of others) await tell(o.user_id, "also_commented");
     publish({ type: "posts" });
-    return c.json({ ok: true }, 201);
+    return c.json({ ok: true, id }, 201);
   })
 
   .delete("/comments/:id", async (c) => {

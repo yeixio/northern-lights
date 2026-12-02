@@ -1,3 +1,4 @@
+import { sized } from "../lib/media";
 import { Link } from "react-router-dom";
 import { Images } from "lucide-react";
 import type { Album } from "../lib/types";
@@ -9,7 +10,7 @@ export default function AlbumGrid({ albums, base = "/gallery" }: { albums: Album
         <Link key={a.id} to={`${base}/${a.id}`} className="group block text-ink-900">
           <div className="aspect-[4/3] overflow-hidden rounded-2xl bg-ink-200 shadow-sm ring-1 ring-ink-950/5">
             {a.cover_url ? (
-              <img src={a.cover_url} alt="" loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
+              <img src={sized(a.cover_url, 960)} alt="" loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
             ) : (
               <div className="flex h-full items-center justify-center text-ink-400"><Images size={28} /></div>
             )}

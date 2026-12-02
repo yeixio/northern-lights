@@ -80,6 +80,11 @@ the end of the next day (UTC) and stays the same all day, so it caches well.
 Signed links can be sent back as-is (as a post's `media_urls`, an avatar, an
 album cover); the site stores them without the signature.
 
+Add `w=<width>` to a photo's link (after the signature, with `&`) for a smaller
+copy: the site rounds up to 160, 480, 960 or 1920 pixels wide and answers with
+WebP, without the photo's location or other metadata. Videos and GIFs come back
+unchanged. `/files` also answers `Range` requests, so videos can seek.
+
 ## Paging the feed
 
 `GET /api/posts` returns 30 posts, newest first. For the next page pass

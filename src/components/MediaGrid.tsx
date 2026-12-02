@@ -1,3 +1,4 @@
+import { sized } from "../lib/media";
 const isVideo = (url: string) => /\.(mp4|webm|mov|m4v)(\?|$)/i.test(url); // signed links end in ?exp=…
 
 export default function MediaGrid({ urls }: { urls: string[] }) {
@@ -9,8 +10,8 @@ export default function MediaGrid({ urls }: { urls: string[] }) {
         isVideo(url) ? (
           <video key={url} src={url} controls className="max-h-[32rem] w-full bg-black object-contain" />
         ) : (
-          <a key={url} href={url} target="_blank" rel="noreferrer">
-            <img src={url} alt="" loading="lazy" className="max-h-[32rem] w-full object-cover" />
+          <a key={url} href={sized(url, 1920)} target="_blank" rel="noreferrer">
+            <img src={sized(url, 960)} alt="" loading="lazy" className="max-h-[32rem] w-full object-cover" />
           </a>
         ),
       )}

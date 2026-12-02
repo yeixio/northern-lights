@@ -58,6 +58,9 @@ made up, and the photos are painted in code. Run it yourself with
   pass along yourself. Connect an email account in Site settings (or set
   `SMTP_URL`) and they're emailed too.
 - Feed with text, photos and video, likes, and comments, updated live
+- Photos are shown in sizes that fit the screen instead of the full upload,
+  iPhone HEIC photos are converted so every browser can show them, and videos
+  can be skipped through
 - Choose per post or per album whether it also appears on the public page
 - Profiles with avatar and bio
 - Live direct messages with unread indicators

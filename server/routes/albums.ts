@@ -7,6 +7,7 @@ import type { User } from "../db/schema.js";
 import { album } from "../serialize.js";
 import type { Storage } from "../storage.js";
 import { fileKey } from "./files.js";
+import { removeVariants } from "../images.js";
 import { fileUrlSchema as fileUrl } from "../signing.js";
 
 
@@ -128,4 +129,5 @@ async function removeFile(db: DB, storage: Storage, url: string) {
   if (inUse) return;
   await db.deleteFrom("files").where("key", "=", key).execute();
   await storage.remove(key).catch(() => undefined);
+  await removeVariants(storage, key);
 }

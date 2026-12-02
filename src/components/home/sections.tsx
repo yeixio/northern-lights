@@ -1,3 +1,4 @@
+import { sized } from "../../lib/media";
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -63,7 +64,7 @@ function Hero({ s, set }: Props<HeroSection>) {
     >
       {hasImage && (
         <>
-          <img src={s.image!} alt="" className="absolute inset-0 -z-10 h-full w-full object-cover" />
+          <img src={sized(s.image!, 1920)} alt="" className="absolute inset-0 -z-10 h-full w-full object-cover" />
           <div className="absolute inset-0 -z-10 bg-gradient-to-b from-black/30 via-black/35 to-black/70" />
         </>
       )}
@@ -147,7 +148,7 @@ function Split({ s, set }: Props<SplitSection>) {
       <div className="grid items-center gap-10 md:grid-cols-2 md:gap-16">
         <div className={`relative ${s.side === "right" ? "md:order-2" : ""}`}>
           {s.image ? (
-            <img src={s.image} alt="" className="aspect-[4/3] w-full rounded-3xl object-cover shadow-xl" />
+            <img src={sized(s.image, 960)} alt="" className="aspect-[4/3] w-full rounded-3xl object-cover shadow-xl" />
           ) : (
             <ArtPanel className="aspect-[4/3] w-full rounded-3xl shadow-xl" />
           )}
@@ -243,7 +244,7 @@ function Photo({ s, set }: Props<ImageSection>) {
     <Shell s={s}>
       <figure className="relative">
         {s.image ? (
-          <img src={s.image} alt={s.caption} className="w-full rounded-3xl object-cover shadow-xl" />
+          <img src={sized(s.image, 1920)} alt={s.caption} className="w-full rounded-3xl object-cover shadow-xl" />
         ) : (
           <div className="flex aspect-[16/7] items-center justify-center rounded-3xl border-2 border-dashed border-current/25 text-sm opacity-60">
             Add a photo to show it here

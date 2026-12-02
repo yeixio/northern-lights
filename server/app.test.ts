@@ -637,6 +637,72 @@ describe("albums and files", () => {
     assert.equal((await anon.get(url)).status, 200);
   });
 
+  test("photos come in smaller sizes on request, without their metadata", async () => {
+    const { default: sharp } = await import("sharp");
+    const big = await sharp({ create: { width: 2400, height: 1200, channels: 3, background: "#3366aa" } })
+      .withExif({ IFD0: { Copyright: "secret-owner" } }).jpeg().toBuffer();
+    const form = new FormData();
+    form.append("file", new File([new Uint8Array(big)], "big.jpg", { type: "image/jpeg" }));
+    const [up] = (await admin.post("/api/uploads", form)).data;
+    const get = (url: string, headers: Record<string, string> = {}) => app.request(url, { headers: { cookie: admin.cookie(), ...headers } });
+
+    const small = await get(`${up.url}?w=400`); // rounded up to the nearest size the site makes
+    assert.equal(small.headers.get("content-type"), "image/webp");
+    const bytes = Buffer.from(await small.arrayBuffer());
+    assert.equal(Number(small.headers.get("content-length")), bytes.length);
+    const meta = await sharp(bytes).metadata();
+    assert.equal(meta.width, 480);
+    assert.equal(meta.exif, undefined);
+    assert.ok(bytes.length < big.length);
+
+    // Asked again, the stored copy is served; a photo is never enlarged; no width means the original.
+    assert.equal((await sharp(Buffer.from(await (await get(`${up.url}?w=480`)).arrayBuffer())).metadata()).width, 480);
+    assert.equal((await sharp(Buffer.from(await (await get(`${up.url}?w=9999`)).arrayBuffer())).metadata()).width, 2400);
+    const original = await get(up.url);
+    assert.equal(original.headers.get("content-type"), "image/jpeg");
+    assert.equal(Number(original.headers.get("content-length")), big.length);
+    // Strangers can't get a copy of a private photo either.
+    assert.equal((await anon.get(`${up.url}?w=480`)).status, 404);
+  });
+
+  test("iPhone HEIC photos are stored as JPEG", async () => {
+    const { default: sharp } = await import("sharp");
+    const heic = Buffer.from("AAAAHGZ0eXBoZWljAAAAAG1pZjFoZWljbWlhZgAAAVdtZXRhAAAAAAAAACFoZGxyAAAAAAAAAABwaWN0AAAAAAAAAAAAAAAAAAAAACJpbG9jAAAAAERAAAEAAQAAAAABewABAAAAAAAAAPoAAAAjaWluZgAAAAAAAQAAABVpbmZlAgAAAAABAABodmMxAAAAAA5waXRtAAAAAAABAAAA12lwcnAAAAC4aXBjbwAAAHlodmNDAQNwAAAAkAAAAAAAWvAA/P34+AAADwNgAAEAGEABDAH//wNwAAADAJAAAAMAAAMAWroCQGEAAQAsQgEBA3AAAAMAkAAAAwAAAwBaoAUCAeFlupJKa5uAhoMCAAADADIAAAMAAhBiAAEAB0QBwXKwYkAAAAATY29scm5jbHgAAQANAAaAAAAAFGlzcGUAAAAAAAACgAAAAeAAAAAQcGl4aQAAAAADCAgIAAAAF2lwbWEAAAAAAAAAAQABBIECAwQAAAECbWRhdAAAAPYoAa8JxBsXnHG2moAjNqI///ggfZH8wYX//TqKQU/8VU1Ezl5eV+E+2AAAEkAAHmABPAAAAwAAAwAAAwAYsKL2OvtgAAA+AACLgAWQAAADAAADAAADAAADAAADAg6TAAEXAAtAAAADAAADAAADAAADAAADAAADAAAeEIcAAAMAAAMAAAMAAAMAAAMAAAMAAAMAAAMAACAgAAADAAADAAADAAADAAADAAADAAADAAADAABwwAAAAwAAAwAAAwAAAwAAAwAAAwAAAwAAAwARcAAAAwAAAwAAAwAAAwAAAwAAAwAAAwAAAwCdgAAAAwAAAwAAAwAABWQ=", "base64");
+    const form = new FormData();
+    form.append("file", new File([new Uint8Array(heic)], "IMG_0001.HEIC", { type: "image/heic" }));
+    const res = await admin.post("/api/uploads", form);
+    assert.equal(res.status, 201);
+    assert.match(res.data[0].url, /\.jpg$/);
+    const stored = await app.request(res.data[0].url, { headers: { cookie: admin.cookie() } });
+    assert.equal(stored.headers.get("content-type"), "image/jpeg");
+    const meta = await sharp(Buffer.from(await stored.arrayBuffer())).metadata();
+    assert.deepEqual([meta.format, meta.width, meta.height], ["jpeg", 640, 480]);
+  });
+
+  test("videos can be fetched in pieces, so players can seek", async () => {
+    const data = new Uint8Array(1000).map((_, i) => i % 251);
+    const form = new FormData();
+    form.append("file", new File([data], "clip.mp4", { type: "video/mp4" }));
+    const [up] = (await admin.post("/api/uploads", form)).data;
+    const get = (range?: string) => app.request(up.url, { headers: { cookie: admin.cookie(), ...(range ? { range } : {}) } });
+
+    const whole = await get();
+    assert.equal(whole.status, 200);
+    assert.equal(whole.headers.get("accept-ranges"), "bytes");
+    const part = await get("bytes=100-199");
+    assert.equal(part.status, 206);
+    assert.equal(part.headers.get("content-range"), "bytes 100-199/1000");
+    assert.equal(part.headers.get("content-length"), "100");
+    assert.deepEqual(new Uint8Array(await part.arrayBuffer()), data.slice(100, 200));
+    const tail = await get("bytes=-10");
+    assert.equal(tail.headers.get("content-range"), "bytes 990-999/1000");
+    assert.deepEqual(new Uint8Array(await tail.arrayBuffer()), data.slice(990));
+    const open = await get("bytes=950-");
+    assert.equal(open.headers.get("content-range"), "bytes 950-999/1000");
+    assert.equal((await open.arrayBuffer()).byteLength, 50);
+    assert.equal((await get("bytes=5000-")).status, 416);
+  });
+
   test("rejects files that aren't photos or videos", async () => {
     const form = new FormData();
     form.append("file", new File(["<svg onload=alert(1)>"], "x.svg", { type: "image/svg+xml" }));

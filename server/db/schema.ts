@@ -20,6 +20,10 @@ export interface UsersTable {
   notified_at: string | null; // when the last activity email went out
   birthday: string | null; // "MM-DD"; the year is never stored
   pending: Generated<number>; // 1 = asked to join with a shared link and waits for an admin
+  totp_secret: string | null; // two-step sign-in: the authenticator's secret (base32)
+  totp_enabled: Generated<number>; // 1 = a code is asked for at sign-in
+  recovery_codes: string | null; // JSON list of hashed one-time codes
+  known_devices: string | null; // JSON list of hashed browser ids this member signed in from
   created_at: string;
   updated_at: string;
 }

@@ -4,6 +4,7 @@ import { z } from "zod";
 import { Readable } from "node:stream";
 import { createBackup } from "../backup.js";
 import type { Storage } from "../storage.js";
+import { clearTwoStep } from "./twostep.js";
 import { homeSchema, themeSchema } from "../appearance.js";
 import { newToken, requireAdmin, resetExpiry, type AppEnv } from "../auth.js";
 import { now, type DB } from "../db/index.js";
@@ -135,7 +136,7 @@ export const adminRoutes = (storage: Storage) => new Hono<AppEnv>()
   .get("/members", async (c) => {
     const rows = await c.get("db").selectFrom("users").selectAll().orderBy("created_at").execute();
     // `pending`: asked to join with a shared link and waits for a yes (restore) or no (remove).
-    return c.json(rows.map((u) => ({ ...profile(u), pending: Boolean(u.pending) })));
+    return c.json(rows.map((u) => ({ ...profile(u), pending: Boolean(u.pending), two_step: Boolean(u.totp_enabled) })));
   })
 
   .patch("/members/:id", async (c) => {
@@ -168,6 +169,12 @@ export const adminRoutes = (storage: Storage) => new Hono<AppEnv>()
     if (id === admin.id) throw new HTTPException(400, { message: "You can't remove yourself" });
     await c.get("db").deleteFrom("users").where("id", "=", id).execute();
     publish({ type: "posts" });
+    return c.json({ ok: true });
+  })
+
+  // For a member who lost their phone and their recovery codes.
+  .post("/members/:id/two-step-off", async (c) => {
+    await clearTwoStep(c.get("db"), c.req.param("id"));
     return c.json({ ok: true });
   })
 

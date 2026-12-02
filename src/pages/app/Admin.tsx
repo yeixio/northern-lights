@@ -8,7 +8,7 @@ import { timeAgo } from "../../lib/format";
 import Avatar from "../../components/Avatar";
 
 /** A member as admins see them: also people who asked to join and wait for a yes. */
-type Member = Profile & { pending?: boolean };
+type Member = Profile & { pending?: boolean; two_step?: boolean };
 
 export default function Admin() {
   const { user: me } = useAuth();
@@ -39,6 +39,12 @@ export default function Admin() {
   async function remove(p: Profile, declining = false) {
     if (!confirm(declining ? `Decline ${displayName(p)}'s request to join?` : `Remove ${displayName(p)}? Their posts, comments and messages will be deleted.`)) return;
     await api.del(`/api/admin/members/${p.id}`);
+    await loadMembers();
+  }
+
+  async function twoStepOff(p: Profile) {
+    if (!confirm(`Turn off two-step sign-in for ${displayName(p)}? They will sign in with only their password until they turn it on again.`)) return;
+    await api.post(`/api/admin/members/${p.id}/two-step-off`);
     await loadMembers();
   }
 
@@ -133,6 +139,9 @@ export default function Admin() {
               ) : p.id !== me?.id ? (
                 <div className="flex flex-wrap gap-2">
                   <button className="btn-secondary" onClick={() => makeResetLink(p)}>Reset link</button>
+                  {p.two_step && (
+                    <button className="btn-secondary" title="For someone who lost their phone and recovery codes" onClick={() => twoStepOff(p)}>Turn off two-step</button>
+                  )}
                   <button className="btn-secondary" onClick={() => setFlag(p, { is_active: !p.is_active })}>
                     {p.is_active ? "Suspend" : "Restore"}
                   </button>

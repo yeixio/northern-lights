@@ -1,5 +1,6 @@
 export class ApiError extends Error {
-  constructor(message: string, public status: number) {
+  /** `twoStep`: the sign-in needs the member's code from their authenticator app. */
+  constructor(message: string, public status: number, public twoStep = false) {
     super(message);
   }
 }
@@ -13,7 +14,7 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
   }
   const res = await fetch(url, init);
   const data = res.headers.get("content-type")?.includes("json") ? await res.json() : null;
-  if (!res.ok) throw new ApiError(data?.error ?? `Request failed (${res.status})`, res.status);
+  if (!res.ok) throw new ApiError(data?.error ?? `Request failed (${res.status})`, res.status, Boolean(data?.two_step));
   return data as T;
 }
 

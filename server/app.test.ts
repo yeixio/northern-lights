@@ -1606,6 +1606,135 @@ describe("circles", () => {
   });
 });
 
+describe("two-step sign-in and new sign-in alerts", () => {
+  const me = client();
+  const login = { email: "twostep@example.com", password: "two-step-pass-1" };
+  let id = "";
+
+  before(async () => {
+    const token = new URL((await admin.post("/api/invitations", { email: login.email })).data.link).searchParams.get("token");
+    assert.equal((await me.post("/api/auth/invitations/accept", { token, password: login.password, first_name: "Tova", last_name: "Step" })).status, 200);
+    id = (await me.get("/api/auth/session")).data.user.id;
+  });
+  after(async () => {
+    await db.deleteFrom("users").where("id", "=", id).execute();
+  });
+
+  test("codes follow the standard, so any authenticator app works", async () => {
+    const { codeAt, matchCode, stepAt } = await import("./twostep.js");
+    // RFC 6238's test secret ("12345678901234567890") and times, last six digits.
+    const secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
+    assert.equal(codeAt(secret, stepAt(59_000)), "287082");
+    assert.equal(codeAt(secret, stepAt(1111111109_000)), "081804");
+    assert.equal(codeAt(secret, stepAt(2000000000_000)), "279037");
+    assert.equal(matchCode(secret, "081804", 1111111109_000), stepAt(1111111109_000));
+    assert.equal(matchCode(secret, "081 804", 1111111109_000 + 30_000), stepAt(1111111109_000)); // a slow clock
+    assert.equal(matchCode(secret, "081804", 1111111109_000 + 90_000), null);
+    assert.equal(matchCode(secret, "12345", 0), null);
+  });
+
+  test("a member turns it on, signs in with a code or a recovery code, and turns it off", async () => {
+    const { codeAt, stepAt } = await import("./twostep.js");
+    assert.deepEqual((await me.get("/api/me/two-step")).data, { enabled: false, recovery_codes_left: 0 });
+    assert.equal((await me.post("/api/me/two-step/start", { password: "wrong" })).status, 400);
+    const start = await me.post("/api/me/two-step/start", login);
+    assert.equal(start.status, 200);
+    assert.match(start.data.uri, /^otpauth:\/\/totp\/.+secret=[A-Z2-7]{32}&issuer=/);
+    const secret = start.data.secret as string;
+
+    // Until a code confirms it, signing in is unchanged.
+    assert.equal((await client().post("/api/auth/login", login)).status, 200);
+    assert.equal((await me.post("/api/me/two-step/confirm", { code: "000000" })).status, 400);
+    const done = await me.post("/api/me/two-step/confirm", { code: codeAt(secret, stepAt()) });
+    assert.equal(done.status, 200);
+    const recovery = done.data.recovery_codes as string[];
+    assert.equal(recovery.length, 10);
+    assert.equal((await me.get("/api/auth/session")).data.user.two_step, true);
+    assert.equal((await admin.get("/api/admin/members")).data.find((m: any) => m.id === id).two_step, true);
+    // Nobody else's profile says so, and the secret is in no response.
+    assert.ok(!JSON.stringify((await admin.get(`/api/people/${id}`)).data).includes("two_step"));
+
+    const web = client();
+    const asked = await web.post("/api/auth/login", login);
+    assert.equal(asked.status, 403);
+    assert.equal(asked.data.two_step, true);
+    assert.equal((await web.get("/api/auth/session")).data.user, null);
+    assert.equal((await web.post("/api/auth/login", { ...login, code: "000000" })).status, 403);
+    // The next 30 seconds' code: the confirming code itself can't be used a second time.
+    assert.equal((await web.post("/api/auth/login", { ...login, code: codeAt(secret, stepAt()) })).status, 403);
+    assert.equal((await web.post("/api/auth/login", { ...login, code: codeAt(secret, stepAt() + 1) })).status, 200);
+    assert.equal((await web.get("/api/auth/session")).data.user.id, id);
+
+    // The app asks for the code too. A recovery code works once.
+    const app1 = await anon.post("/api/app/login", { ...login, device_name: "Test phone" });
+    assert.equal(app1.status, 403);
+    assert.equal(app1.data.two_step, true);
+    assert.equal((await anon.post("/api/app/login", { ...login, code: recovery[0].toUpperCase(), device_name: "Test phone" })).status, 201);
+    assert.equal((await anon.post("/api/app/login", { ...login, code: recovery[0], device_name: "Test phone" })).status, 403);
+    assert.equal((await me.get("/api/me/two-step")).data.recovery_codes_left, 9);
+
+    assert.equal((await me.post("/api/me/two-step/off", { password: "wrong" })).status, 400);
+    assert.equal((await me.post("/api/me/two-step/off", login)).status, 200);
+    const row = await db.selectFrom("users").select(["totp_secret", "totp_enabled", "recovery_codes"]).where("id", "=", id).executeTakeFirstOrThrow();
+    assert.deepEqual({ ...row, totp_enabled: Number(row.totp_enabled) }, { totp_secret: null, totp_enabled: 0, recovery_codes: null });
+  });
+
+  test("an admin can turn it off for a member who lost their phone", async () => {
+    const { codeAt, stepAt } = await import("./twostep.js");
+    const secret = (await me.post("/api/me/two-step/start", login)).data.secret;
+    assert.equal((await me.post("/api/me/two-step/confirm", { code: codeAt(secret, stepAt()) })).status, 200);
+    assert.equal((await me.post(`/api/admin/members/${id}/two-step-off`)).status, 403);
+    assert.equal((await admin.post(`/api/admin/members/${id}/two-step-off`)).status, 200);
+    assert.equal((await me.get("/api/me/two-step")).data.enabled, false);
+  });
+
+  test("a sign-in from a new browser or the app is emailed; a known browser is not", async () => {
+    const smtp = await fakeSmtp();
+    const mail = { host: "127.0.0.1", port: smtp.port, security: "none", user: "me@example.com", pass: "app-pass", from_name: "", from_email: "me@example.com" };
+    const alerts = () => smtp.messages.filter((m) => m.to === login.email && /New sign-in/.test(m.data));
+    const settle = () => new Promise((r) => setTimeout(r, 300));
+    // A second member, so this test's sign-ins don't run into the limit on tries per email.
+    const login = { email: "alerts@example.com", password: "alerts-pass-1" };
+    const token = new URL((await admin.post("/api/invitations", { email: login.email })).data.link).searchParams.get("token");
+    const joined = await app.request("/api/auth/invitations/accept", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ token, password: login.password, first_name: "Alva", last_name: "Alert" }),
+    });
+    assert.equal(joined.status, 200);
+    const deviceCookie = (joined.headers.getSetCookie().find((c) => c.startsWith("nl_device=")) ?? "").split(";")[0];
+    assert.ok(deviceCookie);
+    try {
+      assert.equal((await admin.put("/api/admin/mail", mail)).status, 200);
+      // The browser the account was made in is known.
+      const again = await app.request("/api/auth/login", {
+        method: "POST", headers: { "content-type": "application/json", cookie: deviceCookie },
+        body: JSON.stringify(login),
+      });
+      assert.equal(again.status, 200);
+      await settle();
+      assert.equal(alerts().length, 0);
+
+      const other = await app.request("/api/auth/login", {
+        method: "POST", headers: { "content-type": "application/json", "user-agent": "Mozilla/5.0 (Windows NT 10.0) Gecko/20100101 Firefox/130.0" },
+        body: JSON.stringify(login),
+      });
+      assert.equal(other.status, 200);
+      await settle();
+      assert.equal(alerts().length, 1);
+      assert.match(alerts()[0].data, /Firefox on Windows/);
+
+      assert.equal((await anon.post("/api/app/login", { ...login, device_name: "Alva's phone" })).status, 201);
+      await settle();
+      assert.equal(alerts().length, 2);
+      assert.match(alerts()[1].data, /Alva's phone/);
+    } finally {
+      await admin.del("/api/admin/mail");
+      await db.deleteFrom("users").where("email", "=", login.email).execute();
+      smtp.close();
+    }
+  });
+});
+
 describe("backup and restore", () => {
   test("every table is either in a backup or skipped on purpose", async () => {
     const { BACKUP_TABLES, BACKUP_SKIPPED } = await import("./backup.js");

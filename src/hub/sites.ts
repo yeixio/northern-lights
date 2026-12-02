@@ -88,7 +88,8 @@ export async function removeSite(site: Site) {
 // ---- talking to a site ------------------------------------------------------
 
 export class SiteError extends Error {
-  constructor(message: string, public status: number) {
+  /** `twoStep`: the sign-in needs the member's code from their authenticator app. */
+  constructor(message: string, public status: number, public twoStep = false) {
     super(message);
   }
 }
@@ -117,7 +118,7 @@ async function request<T>(base: string, method: string, path: string, body?: unk
     throw new SiteError(`Can't reach ${new URL(base).host}`, 0);
   }
   const data = res.headers.get("content-type")?.includes("json") ? await res.json() : null;
-  if (!res.ok) throw new SiteError(data?.error ?? `Request failed (${res.status})`, res.status);
+  if (!res.ok) throw new SiteError(data?.error ?? `Request failed (${res.status})`, res.status, Boolean(data?.two_step));
   return data as T;
 }
 
@@ -169,8 +170,9 @@ export async function pair(address: string, code: string) {
   return signedIn(address, await request<SignIn>(address, "POST", "/api/app/pair", { code, device_name: deviceName() }));
 }
 
-export async function login(address: string, email: string, password: string) {
-  return signedIn(address, await request<SignIn>(address, "POST", "/api/app/login", { email, password, device_name: deviceName() }));
+/** `code` is for members with two-step sign-in; without it such a site answers with an error whose `twoStep` is true. */
+export async function login(address: string, email: string, password: string, code?: string) {
+  return signedIn(address, await request<SignIn>(address, "POST", "/api/app/login", { email, password, ...(code && { code }), device_name: deviceName() }));
 }
 
 export async function inviteFor(address: string, token: string) {

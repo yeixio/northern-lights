@@ -5,6 +5,7 @@ import { closeLive } from "../../lib/live";
 import { useAuth } from "../../auth/AuthProvider";
 import { useSite } from "../../lib/site";
 import DeleteAccount from "../../components/DeleteAccount";
+import TwoStep from "../../components/TwoStep";
 
 /** A member's own account: password, a copy of their data, and deleting the account. */
 export default function Account() {
@@ -47,6 +48,11 @@ export default function Account() {
           {note && <p className={`text-sm ${note.ok ? "text-primary-700" : "text-rose-600"}`}>{note.text}</p>}
           <button className="btn-primary">Change password</button>
         </form>
+      </section>
+
+      <section className="card space-y-3 p-6">
+        <h2 className="font-semibold">Two-step sign-in</h2>
+        <TwoStep on={Boolean(user?.two_step)} onChange={refresh} />
       </section>
 
       <section className="card space-y-3 p-6">

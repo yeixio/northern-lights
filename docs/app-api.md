@@ -168,3 +168,17 @@ conversation read, or `{ "ids": [...] }`.
 `PATCH /api/posts/<id>` with `content` and/or `is_public`, by the author only.
 `updated_at` moves only when the words change, so a post whose `updated_at` is
 later than its `created_at` has been edited.
+
+## Reactions, replies and mentions
+
+- **Reactions** (`reactions` feature): `POST /api/posts/<id>/like` takes an
+  optional `{ "type": "like" | "haha" | "wow" | "sad" | "yay" | "thumbs" }`.
+  Each member has one reaction per post; posting again changes it and `DELETE`
+  removes it. Posts carry `reactions` (`{ "like": 3, "haha": 1 }`) and
+  `my_reaction`; `like_count` is the total and `liked` is true for any reaction.
+- **Replies** (`replies` feature): `POST /api/posts/<id>/comments` takes an
+  optional `parent_id`. Replies are one level deep: a reply to a reply gets the
+  same parent. Comments carry `parent_id`.
+- **Mentions** (`mentions` feature): writing `@` and a member's name as the
+  site shows it mentions them. Posts and comments carry
+  `mentions: [{ "id", "name" }]` for the names found when they were saved.

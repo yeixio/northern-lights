@@ -87,6 +87,7 @@ export interface PostsTable {
   content: string;
   media_urls: string; // JSON array
   is_public: number;
+  mentions: string | null; // JSON [{ id, name }], see server/mentions.ts
   created_at: string;
   updated_at: string;
 }
@@ -96,6 +97,8 @@ export interface CommentsTable {
   post_id: string;
   user_id: string;
   content: string;
+  parent_id: string | null; // the comment this one answers
+  mentions: string | null;
   created_at: string;
 }
 
@@ -184,7 +187,7 @@ export interface NotificationsTable {
   id: string;
   user_id: string; // who it is for
   actor_id: string; // who did it
-  kind: "comment" | "also_commented" | "like" | "joined" | "report";
+  kind: "comment" | "also_commented" | "reply" | "mention" | "like" | "joined" | "report";
   post_id: string | null;
   text: string;
   read: number;

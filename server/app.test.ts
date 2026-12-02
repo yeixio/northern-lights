@@ -274,6 +274,70 @@ describe("feed and message basics", () => {
   });
 });
 
+describe("reactions, replies and mentions", () => {
+  test("a post gets one reaction per person, of several kinds", async () => {
+    const id = (await friend.post("/api/posts", { content: "we got a puppy" })).data.id;
+    await admin.post(`/api/posts/${id}/like`); // no body: a plain like, as older apps send
+    let post = (await admin.get(`/api/posts/${id}`)).data;
+    assert.deepEqual([post.reactions, post.my_reaction, post.liked, post.like_count], [{ like: 1 }, "like", true, 1]);
+    await admin.post(`/api/posts/${id}/like`, { type: "yay" }); // changes it, doesn't add one
+    await friend.post(`/api/posts/${id}/like`, { type: "haha" });
+    post = (await admin.get("/api/posts")).data.find((p: any) => p.id === id);
+    assert.deepEqual(post.reactions, { yay: 1, haha: 1 });
+    assert.equal(post.my_reaction, "yay");
+    assert.equal(post.like_count, 2);
+    assert.equal((await admin.post(`/api/posts/${id}/like`, { type: "angry" })).status, 400);
+    await admin.del(`/api/posts/${id}/like`);
+    post = (await admin.get(`/api/posts/${id}`)).data;
+    assert.deepEqual([post.reactions, post.my_reaction, post.liked], [{ haha: 1 }, null, false]);
+    await friend.del(`/api/posts/${id}`);
+  });
+
+  test("comments can be answered, one level deep, and the person answered is told", async () => {
+    await admin.post("/api/notifications/read");
+    await friend.post("/api/notifications/read");
+    const post = (await friend.post("/api/posts", { content: "who is coming on Sunday?" })).data.id;
+    const first = (await admin.post(`/api/posts/${post}/comments`, { content: "I am" })).data.id;
+    const reply = (await friend.post(`/api/posts/${post}/comments`, { content: "great", parent_id: first })).data.id;
+    // Answering a reply stays in the same thread.
+    await admin.post(`/api/posts/${post}/comments`, { content: "see you", parent_id: reply });
+    assert.equal((await admin.post(`/api/posts/${post}/comments`, { content: "x", parent_id: "nope" })).status, 404);
+
+    const comments = (await friend.get(`/api/posts/${post}/comments`)).data;
+    assert.deepEqual(comments.map((c: any) => [c.content, c.parent_id === first]), [["I am", false], ["great", true], ["see you", true]]);
+    const mine = (await admin.get("/api/notifications")).data.items.filter((n: any) => !n.read);
+    assert.deepEqual(mine.map((n: any) => n.kind), ["reply"]);
+    const theirs = (await friend.get("/api/notifications")).data.items.filter((n: any) => !n.read).map((n: any) => n.kind).sort();
+    assert.deepEqual(theirs, ["comment", "reply"]);
+
+    // Deleting a comment takes its replies with it.
+    await admin.del(`/api/comments/${first}`);
+    assert.equal((await friend.get(`/api/posts/${post}/comments`)).data.length, 0);
+    await friend.del(`/api/posts/${post}`);
+  });
+
+  test("mentioning a member by name links them and tells them once", async () => {
+    await admin.post("/api/notifications/read");
+    const post = (await friend.post("/api/posts", { content: "Thanks @Ada Admin for hosting! (not @Ada Adminson)" })).data.id;
+    const adminId = (await admin.get("/api/auth/session")).data.user.id;
+    const got = (await friend.get(`/api/posts/${post}`)).data;
+    assert.deepEqual(got.mentions, [{ id: adminId, name: "Ada Admin" }]);
+    let unread = (await admin.get("/api/notifications")).data.items.filter((n: any) => !n.read);
+    assert.deepEqual(unread.map((n: any) => n.kind), ["mention"]);
+
+    // Editing the post doesn't tell them again; a comment that mentions them does, once, not also as "comment".
+    await friend.patch(`/api/posts/${post}`, { content: "Thank you @ada admin for hosting!" });
+    assert.equal((await friend.get(`/api/posts/${post}`)).data.mentions[0].name, "ada admin");
+    const own = (await admin.post("/api/posts", { content: "my own" })).data.id;
+    await friend.post(`/api/posts/${own}/comments`, { content: "nice one @Ada Admin" });
+    unread = (await admin.get("/api/notifications")).data.items.filter((n: any) => !n.read);
+    assert.deepEqual(unread.map((n: any) => n.kind).sort(), ["mention", "mention"]);
+    assert.deepEqual((await admin.get(`/api/posts/${own}/comments`)).data[0].mentions, [{ id: adminId, name: "Ada Admin" }]);
+    await friend.del(`/api/posts/${post}`);
+    await admin.del(`/api/posts/${own}`);
+  });
+});
+
 describe("report, block and hide", () => {
   let adminId = "";
   let postId = "";

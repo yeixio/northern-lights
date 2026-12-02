@@ -17,7 +17,9 @@ const name = (u: { first_name: string; last_name: string; display_name: string |
 const SUMMARY: Record<NotificationsTable["kind"], string> = {
   comment: "commented on your post",
   also_commented: "also commented on a post you commented on",
-  like: "liked your post",
+  reply: "replied to your comment",
+  mention: "mentioned you",
+  like: "reacted to your post",
   joined: "accepted your invitation and joined",
   report: "reported something for admins to review",
 };

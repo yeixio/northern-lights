@@ -1,12 +1,12 @@
 import { Link } from "react-router-dom";
 import type { ReactNode } from "react";
-import { Flag, Heart, MessageCircle, UserPlus } from "lucide-react";
+import { AtSign, Flag, Heart, MessageCircle, Reply, UserPlus } from "lucide-react";
 import { timeAgo } from "../lib/format";
 import { notificationText } from "../lib/notifications";
 import { displayName, type Notification } from "../lib/types";
 import Avatar from "./Avatar";
 
-const ICON = { comment: MessageCircle, also_commented: MessageCircle, like: Heart, joined: UserPlus, report: Flag } as const;
+const ICON = { comment: MessageCircle, also_commented: MessageCircle, reply: Reply, mention: AtSign, like: Heart, joined: UserPlus, report: Flag } as const;
 
 /** One line in a notification list, on the website and in the app. */
 export default function NotificationRow({ n, to, extra }: { n: Notification; to: string; extra?: ReactNode }) {

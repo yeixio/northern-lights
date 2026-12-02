@@ -17,7 +17,9 @@ export function useUnreadNotifications() {
 const WHAT: Record<Notification["kind"], string> = {
   comment: "commented on your post",
   also_commented: "also commented on a post you commented on",
-  like: "liked your post",
+  reply: "replied to your comment",
+  mention: "mentioned you",
+  like: "reacted to your post",
   joined: "accepted your invitation and joined",
   report: "sent a report for admins to review",
 };

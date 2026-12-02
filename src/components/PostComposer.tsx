@@ -5,9 +5,12 @@ import { uploadFiles } from "../lib/storage";
 import { useAuth } from "../auth/AuthProvider";
 import Avatar from "./Avatar";
 import ImagePicker from "./ImagePicker";
+import MentionInput from "./MentionInput";
+import { usePeople } from "../lib/people";
 
 export default function PostComposer({ onPosted }: { onPosted: () => void }) {
   const { user } = useAuth();
+  const people = usePeople();
   const [content, setContent] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const [isPublic, setIsPublic] = useState(false);
@@ -37,11 +40,13 @@ export default function PostComposer({ onPosted }: { onPosted: () => void }) {
     <form onSubmit={submit} className="card space-y-3 p-4">
       <div className="flex gap-3">
         <Avatar profile={user} />
-        <textarea
+        <MentionInput
+          multiline
           className="input min-h-20 resize-y"
           placeholder={`What's on your mind, ${user?.first_name || "friend"}?`}
           value={content}
-          onChange={(e) => setContent(e.target.value)}
+          onChange={setContent}
+          people={people}
         />
       </div>
       {files.length > 0 && (

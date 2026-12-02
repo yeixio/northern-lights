@@ -54,6 +54,8 @@ made up, and the photos are painted in code. Run it yourself with
 - Invite-only accounts: members create invite links; there is no public sign-up.
   Admins can also make one link or QR code for a whole group, with an end
   date, a limit on how many people it lets in, and approval of each person
+- One-file backups: download the whole site from the Admin page, and restore it
+  on a new server to move or recover it
 - Site settings for everything else an admin might want to change: name, logo,
   link-preview text, footer, and email, with a live preview. No config files.
 - Works without email: invite and password-reset links are shown on screen to
@@ -278,6 +280,8 @@ All settings are environment variables (or lines in `.env`). Everything is optio
 | `S3_PREFIX` | none | A folder for this site's files, for hosts that keep many sites in one bucket |
 | `SETUP_TOKEN` | off | For hosted sites: only the link `/setup?token=<SETUP_TOKEN>` can create the first admin, so nobody else can claim a new site |
 | `STORAGE_QUOTA_MB` | no limit | Total size of all uploads; new uploads are refused once it's reached |
+| `BACKUP_DIR` | off | A folder the site saves a [backup](#backups) into once a day |
+| `BACKUP_KEEP` | `7` | How many daily backups to keep in `BACKUP_DIR` |
 | `READ_ONLY` | `false` | `true` lets people sign in and look, but not post, upload or change anything |
 
 The database schema is created and upgraded automatically when the server starts.
@@ -296,11 +300,44 @@ family.example.com {
 
 ## Backups
 
-- **SQLite:** copy the `data` folder (`/var/lib/northern-lights` with the Linux
-  packages). With Docker, the files are in the
-  `northern-data` volume; `docker compose cp app:/data ./backup` copies them out. For a backup while
-  it's running, use `sqlite3 data/northern-lights.db ".backup backup.db"`.
-- **Postgres:** `pg_dump`, plus the uploads folder or bucket.
+A backup is one `.tar.gz` file with everything on the site: members, posts,
+messages, albums, settings, and every photo and video. It is the same file
+whether the site runs on SQLite or Postgres, and whether uploads are in a
+folder or a bucket, so it also moves a site from one setup to another.
+
+**Make one**
+
+- In the browser: **Admin → Backup → Download a backup**.
+- Every day, by itself: set `BACKUP_DIR` to a folder, ideally on another disk
+  or a mounted bucket. The site saves a backup there once a day and keeps the
+  newest 7 (`BACKUP_KEEP`).
+- On the server, whenever you like:
+
+  | Install | Command |
+  | --- | --- |
+  | Docker | `docker compose exec app node dist/server/index.js backup /data/backup.tar.gz` |
+  | Linux packages, Homebrew | `northern-lights backup backup.tar.gz` |
+  | From source | `npm run backup -- backup.tar.gz` |
+
+The file holds private posts and messages, so keep it as safe as the site.
+Passwords in it are hashed, as they are in the database.
+
+**Restore or move**
+
+1. Install Northern Lights on the new server and open it. Don't create an account.
+2. On the setup page, choose **Restore from a backup** and pick the file.
+3. Everyone signs in with the email and password they had. If the address of
+   the site changed, set `APP_URL` to the new one, and members of the phone app
+   add the site again.
+
+From the command line, `restore backup.tar.gz` (in place of `backup` above)
+does the same on an empty site. To put a backup over a site that already has
+members, add `--replace`: everything on the site is replaced by what the backup
+holds. Restart the site afterwards. A backup from a newer version is refused;
+update first.
+
+Copying the `data` folder (SQLite) or using `pg_dump` plus the uploads folder
+or bucket (Postgres) still works too.
 
 ## Customizing the site
 

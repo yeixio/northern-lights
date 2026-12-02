@@ -53,6 +53,11 @@ export const config = {
       prefix: env.S3_PREFIX ?? "",
     },
   },
+  /** With a folder here, the site saves a backup into it once a day and keeps the newest few. */
+  backup: {
+    dir: env.BACKUP_DIR ? path.resolve(env.BACKUP_DIR) : undefined,
+    keep: Number(env.BACKUP_KEEP ?? 7),
+  },
   mail: {
     /** e.g. smtps://user:pass@smtp.example.com:465. Without it, invite links are shown to the inviter instead. */
     smtpUrl: env.SMTP_URL,

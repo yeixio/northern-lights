@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
-import { inviteExpiry, newToken, requireUser, type AppEnv } from "../auth.js";
+import { inviteExpiry, newToken, requireAdmin, requireUser, type AppEnv } from "../auth.js";
 import { newId, now } from "../db/index.js";
 import { sendMail } from "../mail.js";
 import { displayName } from "../names.js";
@@ -59,5 +59,45 @@ export const inviteRoutes = new Hono<AppEnv>()
     if (!inv) throw new HTTPException(404, { message: "Invitation not found" });
     if (inv.invited_by !== user.id && !user.is_admin) throw new HTTPException(403, { message: "Not your invitation" });
     await db.deleteFrom("invitations").where("id", "=", inv.id).execute();
+    return c.json({ ok: true });
+  })
+
+  // ---- shared links -----------------------------------------------------------
+  // One link (or QR code) that many people can join with. Admins make them,
+  // and can limit how long it works, how many people it lets in, and whether
+  // each person waits for an admin's approval.
+  .get("/invite-links", async (c) => {
+    requireAdmin(c);
+    const rows = await c.get("db").selectFrom("invite_links")
+      .select(["id", "label", "message", "max_uses", "uses", "needs_approval", "expires_at", "created_by", "created_at"])
+      .orderBy("created_at", "desc").execute();
+    return c.json(rows.map((r) => ({ ...r, needs_approval: Boolean(r.needs_approval) })));
+  })
+
+  // The link itself is answered once, here; only its hash is kept.
+  .post("/invite-links", async (c) => {
+    const admin = requireAdmin(c);
+    const body = z.object({
+      label: z.string().trim().max(80).default(""),
+      message: z.string().trim().max(1000).optional(),
+      expires_in_days: z.number().int().min(1).max(365).nullable().default(7),
+      max_uses: z.number().int().min(1).max(10_000).nullable().default(null),
+      needs_approval: z.boolean().default(false),
+    }).parse(await c.req.json());
+    const { token, hash } = newToken();
+    const id = newId();
+    await c.get("db").insertInto("invite_links").values({
+      id, token_hash: hash, created_by: admin.id, label: body.label, message: body.message || null,
+      max_uses: body.max_uses, needs_approval: body.needs_approval ? 1 : 0,
+      expires_at: body.expires_in_days ? new Date(Date.now() + body.expires_in_days * 86_400_000).toISOString() : null,
+      created_at: now(),
+    }).execute();
+    return c.json({ id, link: `${appUrl(c)}/welcome?token=${token}` }, 201);
+  })
+
+  .delete("/invite-links/:id", async (c) => {
+    requireAdmin(c);
+    const res = await c.get("db").deleteFrom("invite_links").where("id", "=", c.req.param("id")).executeTakeFirst();
+    if (!Number(res.numDeletedRows)) throw new HTTPException(404, { message: "Link not found" });
     return c.json({ ok: true });
   });

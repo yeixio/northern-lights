@@ -18,6 +18,7 @@ export interface UsersTable {
   preferences: string | null; // JSON, see server/appearance.ts
   notify_email: Generated<number>; // 1 = email me about new activity
   notified_at: string | null; // when the last activity email went out
+  pending: Generated<number>; // 1 = asked to join with a shared link and waits for an admin
   created_at: string;
   updated_at: string;
 }
@@ -44,6 +45,21 @@ export interface PairingCodesTable {
 export interface SecretsTable {
   name: string;
   value: string;
+}
+
+export interface InviteLinksTable {
+  id: string;
+  token_hash: string;
+  created_by: string | null;
+  label: Generated<string>;
+  message: string | null;
+  /** How many people may join with it; null for no limit. */
+  max_uses: number | null;
+  uses: Generated<number>;
+  needs_approval: Generated<number>;
+  /** null = until an admin removes it. */
+  expires_at: string | null;
+  created_at: string;
 }
 
 export interface InvitationsTable {
@@ -212,7 +228,7 @@ export interface NotificationsTable {
   id: string;
   user_id: string; // who it is for
   actor_id: string; // who did it
-  kind: "comment" | "also_commented" | "reply" | "mention" | "like" | "joined" | "report";
+  kind: "comment" | "also_commented" | "reply" | "mention" | "like" | "joined" | "join_request" | "report";
   post_id: string | null;
   text: string;
   read: number;
@@ -225,6 +241,7 @@ export interface Database {
   pairing_codes: PairingCodesTable;
   secrets: SecretsTable;
   invitations: InvitationsTable;
+  invite_links: InviteLinksTable;
   password_resets: PasswordResetsTable;
   site_settings: SiteSettingsTable;
   posts: PostsTable;

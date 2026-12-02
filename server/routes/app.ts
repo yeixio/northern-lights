@@ -18,7 +18,7 @@ import { acceptInvite, acceptSchema, checkLogin, loginSchema } from "./auth.js";
 
 /** Bump when the app-facing API changes in a way the app has to know about. */
 export const APP_API_VERSION = 1;
-const FEATURES = ["device-tokens", "pairing", "signed-files", "summary", "feed-cursor", "moderation", "account-deletion", "notifications", "conversations", "reactions", "replies", "mentions", "group-chats", "message-photos"];
+const FEATURES = ["device-tokens", "pairing", "signed-files", "summary", "feed-cursor", "moderation", "account-deletion", "notifications", "conversations", "reactions", "replies", "mentions", "group-chats", "message-photos", "invite-links"];
 const PAIRING_MINUTES = 5;
 
 const deviceName = z.string().trim().min(1).max(100).default("Northern Lights app");
@@ -97,7 +97,9 @@ export const appRoutes = new Hono<AppEnv>()
 
   .post("/app/invitations/accept", async (c) => {
     const body = acceptSchema.extend({ device_name: deviceName }).parse(await c.req.json());
-    const id = await acceptInvite(c.get("db"), body, siteUrl(c));
+    const { id, pending } = await acceptInvite(c.get("db"), body, siteUrl(c));
+    // Joined with a link that asks for approval: no sign-in until an admin says yes.
+    if (pending) return c.json({ pending: true }, 202);
     return signedIn(c, id, body.device_name);
   })
 

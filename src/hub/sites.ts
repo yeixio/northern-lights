@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import type { Author, Profile } from "../lib/types";
+import type { Author, InviteInfo, Profile } from "../lib/types";
 import { keep } from "./native";
 
 // The Northern Lights app keeps one sign-in per site and talks to each site's
@@ -174,9 +174,11 @@ export async function login(address: string, email: string, password: string) {
 }
 
 export async function inviteFor(address: string, token: string) {
-  return request<{ email: string; message: string | null }>(address, "GET", `/api/auth/invitations/${encodeURIComponent(token)}`);
+  return request<InviteInfo>(address, "GET", `/api/auth/invitations/${encodeURIComponent(token)}`);
 }
 
-export async function acceptInvite(address: string, body: { token: string; password: string; first_name: string; last_name: string }) {
-  return signedIn(address, await request<SignIn>(address, "POST", "/api/app/invitations/accept", { ...body, device_name: deviceName() }));
+/** Joins a site with an invite. Answers null when the site's admins approve new members first: no sign-in yet. */
+export async function acceptInvite(address: string, body: { token: string; password: string; first_name: string; last_name: string; email?: string }) {
+  const res = await request<SignIn | { pending: true }>(address, "POST", "/api/app/invitations/accept", { ...body, device_name: deviceName() });
+  return "pending" in res ? null : signedIn(address, res);
 }

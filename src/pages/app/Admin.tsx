@@ -7,14 +7,17 @@ import { displayName, type Profile, type Report } from "../../lib/types";
 import { timeAgo } from "../../lib/format";
 import Avatar from "../../components/Avatar";
 
+/** A member as admins see them: also people who asked to join and wait for a yes. */
+type Member = Profile & { pending?: boolean };
+
 export default function Admin() {
   const { user: me } = useAuth();
-  const [members, setMembers] = useState<Profile[]>([]);
+  const [members, setMembers] = useState<Member[]>([]);
   const [resetLink, setResetLink] = useState<{ name: string; link: string } | null>(null);
 
   const [reports, setReports] = useState<Report[]>([]);
 
-  const loadMembers = () => api.get<Profile[]>("/api/admin/members").then(setMembers);
+  const loadMembers = () => api.get<Member[]>("/api/admin/members").then(setMembers);
   const loadReports = () => api.get<Report[]>("/api/admin/reports").then(setReports);
 
   useEffect(() => {
@@ -33,8 +36,8 @@ export default function Admin() {
     await loadMembers();
   }
 
-  async function remove(p: Profile) {
-    if (!confirm(`Remove ${displayName(p)}? Their posts, comments and messages will be deleted.`)) return;
+  async function remove(p: Profile, declining = false) {
+    if (!confirm(declining ? `Decline ${displayName(p)}'s request to join?` : `Remove ${displayName(p)}? Their posts, comments and messages will be deleted.`)) return;
     await api.del(`/api/admin/members/${p.id}`);
     await loadMembers();
   }
@@ -110,18 +113,24 @@ export default function Admin() {
           </div>
         )}
         <div className="card divide-y divide-ink-100">
-          {members.map((p) => (
+          {[...members].sort((a, b) => Number(Boolean(b.pending)) - Number(Boolean(a.pending))).map((p) => (
             <div key={p.id} className="flex flex-wrap items-center gap-3 p-3">
               <Avatar profile={p} size="sm" />
               <div className="min-w-0 flex-1">
                 <div className="font-medium">
                   {displayName(p)}
                   {p.is_admin && <span className="ml-2 rounded bg-accent-100 px-1.5 py-0.5 text-xs text-accent-700">Admin</span>}
-                  {!p.is_active && <span className="ml-2 rounded bg-rose-100 px-1.5 py-0.5 text-xs text-rose-700">Suspended</span>}
+                  {p.pending && <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-800">Wants to join</span>}
+                  {!p.is_active && !p.pending && <span className="ml-2 rounded bg-rose-100 px-1.5 py-0.5 text-xs text-rose-700">Suspended</span>}
                 </div>
                 <div className="text-xs text-ink-500">{p.email.endsWith("@deleted.invalid") ? "Deleted their account and left their posts. Remove to delete the posts too." : p.email}</div>
               </div>
-              {p.id !== me?.id ? (
+              {p.pending ? (
+                <div className="flex flex-wrap gap-2">
+                  <button className="btn-primary" onClick={() => setFlag(p, { is_active: true })}>Approve</button>
+                  <button className="btn-danger" onClick={() => remove(p, true)}>Decline</button>
+                </div>
+              ) : p.id !== me?.id ? (
                 <div className="flex flex-wrap gap-2">
                   <button className="btn-secondary" onClick={() => makeResetLink(p)}>Reset link</button>
                   <button className="btn-secondary" onClick={() => setFlag(p, { is_active: !p.is_active })}>

@@ -21,6 +21,7 @@ const SUMMARY: Record<NotificationsTable["kind"], string> = {
   mention: "mentioned you",
   like: "reacted to your post",
   joined: "accepted your invitation and joined",
+  join_request: "asked to join and waits for your approval",
   report: "reported something for admins to review",
 };
 

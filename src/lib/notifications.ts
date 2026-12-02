@@ -21,6 +21,7 @@ const WHAT: Record<Notification["kind"], string> = {
   mention: "mentioned you",
   like: "reacted to your post",
   joined: "accepted your invitation and joined",
+  join_request: "asked to join and waits for your approval",
   report: "sent a report for admins to review",
 };
 

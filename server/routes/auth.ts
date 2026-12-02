@@ -20,7 +20,8 @@ const name = z.string().trim().min(1).max(100);
 const email = z.string().trim().toLowerCase().pipe(z.email());
 
 export const loginSchema = z.object({ email, password: z.string() });
-export const acceptSchema = z.object({ token: z.string(), password, first_name: name, last_name: name });
+/** `email` is only for a shared invite link; an invitation already knows who it is for. */
+export const acceptSchema = z.object({ token: z.string(), password, first_name: name, last_name: name, email: email.optional() });
 
 /** Checks an email and password, shared by the website's and the app's sign-in. */
 export async function checkLogin(db: DB, body: z.infer<typeof loginSchema>) {
@@ -28,15 +29,62 @@ export async function checkLogin(db: DB, body: z.infer<typeof loginSchema>) {
   const user = await db.selectFrom("users").selectAll().where("email", "=", body.email).executeTakeFirst();
   const ok = user && (await verifyPassword(body.password, user.password_hash));
   if (!user || !ok) throw new HTTPException(401, { message: "Wrong email or password" });
+  if (!user.is_active && user.pending) throw new HTTPException(403, { message: "Your request to join is waiting for an admin to approve it" });
   if (!user.is_active) throw new HTTPException(403, { message: "This account has been suspended" });
   return user;
 }
 
-/** Creates the account an invite is for and returns its id. */
-export async function acceptInvite(db: DB, body: z.infer<typeof acceptSchema>, siteUrl: string) {
+/** A shared invite link that can still be used, by its token. */
+export const openInviteLink = (db: DB, token: string) =>
+  db.selectFrom("invite_links").selectAll()
+    .where("token_hash", "=", hashToken(token))
+    .where((eb) => eb.or([eb("expires_at", "is", null), eb("expires_at", ">", now())]))
+    .where((eb) => eb.or([eb("max_uses", "is", null), eb("uses", "<", eb.ref("max_uses"))]))
+    .executeTakeFirst();
+
+/** Creates an account from a shared link. With approval asked, it waits (signed out) for an admin. */
+async function joinWithLink(db: DB, body: z.infer<typeof acceptSchema>, siteUrl: string) {
+  const link = await openInviteLink(db, body.token);
+  if (!link) throw new HTTPException(400, { message: "This invite has expired or was already used" });
+  rateLimit(`join:${link.id}`, 60);
+  if (!body.email) throw new HTTPException(400, { message: "Enter your email address to join" });
+  const id = newId();
+  const t = now();
+  const pending = Boolean(link.needs_approval);
+  await db.transaction().execute(async (trx) => {
+    const taken = await trx.selectFrom("users").select("id").where("email", "=", body.email!).executeTakeFirst();
+    if (taken) throw new HTTPException(409, { message: "An account with this email already exists. Try signing in." });
+    // Counted here, with the limit checked again, so two people can't take the last place.
+    const counted = await trx.updateTable("invite_links").set((eb) => ({ uses: eb("uses", "+", 1) })).where("id", "=", link.id)
+      .where((eb) => eb.or([eb("max_uses", "is", null), eb("uses", "<", eb.ref("max_uses"))])).executeTakeFirst();
+    if (!Number(counted.numUpdatedRows)) throw new HTTPException(400, { message: "This invite link is full. Ask for a new one." });
+    await trx.insertInto("users").values({
+      id, email: body.email!, password_hash: await hashPassword(body.password),
+      first_name: body.first_name, last_name: body.last_name,
+      is_admin: 0, is_active: pending ? 0 : 1, pending: pending ? 1 : 0, created_at: t, updated_at: t,
+    }).execute();
+    // An invitation to the same address is used up too.
+    await trx.updateTable("invitations").set({ accepted_at: t }).where("email", "=", body.email!).where("accepted_at", "is", null).execute();
+  });
+  if (pending) {
+    const admins = await db.selectFrom("users").select("id").where("is_admin", "=", 1).where("is_active", "=", 1).execute();
+    for (const a of admins) await notify(db, siteUrl, { userId: a.id, actorId: id, kind: "join_request", text: link.label });
+  } else if (link.created_by) {
+    await notify(db, siteUrl, { userId: link.created_by, actorId: id, kind: "joined", text: link.label });
+  }
+  return { id, pending };
+}
+
+/**
+ * Creates the account an invite is for. `pending` means it came from a shared
+ * link that asks for approval: the account exists but can't sign in yet.
+ */
+export async function acceptInvite(db: DB, body: z.infer<typeof acceptSchema>, siteUrl: string): Promise<{ id: string; pending: boolean }> {
   const id = newId();
   const t = now();
   let invitedBy: string | null = null;
+  const personal = await db.selectFrom("invitations").select("id").where("token_hash", "=", hashToken(body.token)).executeTakeFirst();
+  if (!personal) return joinWithLink(db, body, siteUrl);
   await db.transaction().execute(async (trx) => {
     const invite = await trx.selectFrom("invitations").selectAll()
       .where("token_hash", "=", hashToken(body.token))
@@ -56,7 +104,7 @@ export async function acceptInvite(db: DB, body: z.infer<typeof acceptSchema>, s
       .where("accepted_at", "is", null).execute();
   });
   if (invitedBy) await notify(db, siteUrl, { userId: invitedBy, actorId: id, kind: "joined" });
-  return id;
+  return { id, pending: false };
 }
 
 export const authRoutes = new Hono<AppEnv>()
@@ -170,13 +218,17 @@ export const authRoutes = new Hono<AppEnv>()
       .where("accepted_at", "is", null)
       .where("expires_at", ">", now())
       .executeTakeFirst();
-    if (!invite) throw new HTTPException(404, { message: "This invite has expired or was already used" });
-    return c.json(invite);
+    if (invite) return c.json(invite);
+    // Or a shared link: anyone with it can join, so it has no email of its own.
+    const link = await openInviteLink(c.get("db"), c.req.param("token"));
+    if (!link) throw new HTTPException(404, { message: "This invite has expired or was already used" });
+    return c.json({ email: null, message: link.message, shared: true, needs_approval: Boolean(link.needs_approval) });
   })
 
   .post("/invitations/accept", async (c) => {
     const db = c.get("db");
-    const id = await acceptInvite(db, acceptSchema.parse(await c.req.json()), siteUrl(c));
+    const { id, pending } = await acceptInvite(db, acceptSchema.parse(await c.req.json()), siteUrl(c));
+    if (pending) return c.json({ ok: true, pending: true }, 202);
     await startSession(c, db, id);
     return c.json({ ok: true });
   });

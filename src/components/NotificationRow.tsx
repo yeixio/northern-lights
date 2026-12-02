@@ -6,7 +6,7 @@ import { notificationText } from "../lib/notifications";
 import { displayName, type Notification } from "../lib/types";
 import Avatar from "./Avatar";
 
-const ICON = { comment: MessageCircle, also_commented: MessageCircle, reply: Reply, mention: AtSign, like: Heart, joined: UserPlus, report: Flag } as const;
+const ICON = { comment: MessageCircle, also_commented: MessageCircle, reply: Reply, mention: AtSign, like: Heart, joined: UserPlus, join_request: UserPlus, report: Flag } as const;
 
 /** One line in a notification list, on the website and in the app. */
 export default function NotificationRow({ n, to, extra }: { n: Notification; to: string; extra?: ReactNode }) {

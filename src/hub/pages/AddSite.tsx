@@ -9,7 +9,8 @@ type Step =
   | { kind: "address" }
   | { kind: "pairing"; address: string }
   | { kind: "login"; info: SiteInfo }
-  | { kind: "invite"; info: SiteInfo; token: string; email: string; message: string | null };
+  | { kind: "invite"; info: SiteInfo; token: string; email: string | null; message: string | null; shared?: boolean; needs_approval?: boolean }
+  | { kind: "waiting"; info: SiteInfo };
 
 /** An invite link from a site, e.g. https://family.example.org/welcome?token=…. */
 function parseInvite(text: string) {
@@ -161,17 +162,23 @@ export default function AddSite() {
           className="card space-y-3 p-4"
           onSubmit={(e) => {
             e.preventDefault();
-            void attempt(async () => done(await acceptInvite(step.info.url, { token: step.token, password, first_name: first, last_name: last })));
+            void attempt(async () => {
+              const site = await acceptInvite(step.info.url, { token: step.token, password, first_name: first, last_name: last, ...(step.shared && { email }) });
+              if (site) done(site);
+              else setStep({ kind: "waiting", info: step.info });
+            });
           }}
         >
           <div className="flex items-center gap-3">
             <SiteLogo site={preview(step.info)} className="h-10 w-10" />
             <div className="min-w-0">
               <div className="truncate font-semibold">Join {step.info.name}</div>
-              <div className="truncate text-sm text-ink-500">as {step.email}</div>
+              {step.email && <div className="truncate text-sm text-ink-500">as {step.email}</div>}
             </div>
           </div>
           {step.message && <p className="rounded-lg bg-ink-100 px-3 py-2 text-sm italic">"{step.message}"</p>}
+          {step.needs_approval && <p className="text-sm text-ink-500">An admin approves each new member before they can sign in.</p>}
+          {step.shared && <input className="input" type="email" autoComplete="email" required placeholder="Your email" value={email} onChange={(e) => setEmail(e.target.value)} />}
           <div className="flex gap-2">
             <input className="input" required placeholder="First name" value={first} onChange={(e) => setFirst(e.target.value)} />
             <input className="input" required placeholder="Last name" value={last} onChange={(e) => setLast(e.target.value)} />
@@ -181,6 +188,17 @@ export default function AddSite() {
           <button className="btn-primary w-full" disabled={busy}>{busy ? "Joining…" : `Join ${step.info.name}`}</button>
           <button type="button" className="btn-ghost w-full" onClick={() => setStep({ kind: "address" })}>Back</button>
         </form>
+      )}
+
+      {step.kind === "waiting" && (
+        <div className="card space-y-3 p-4 text-center">
+          <SiteLogo site={preview(step.info)} className="mx-auto h-10 w-10" />
+          <p className="font-semibold">Thanks, {first}!</p>
+          <p className="text-sm text-ink-600">
+            An admin of {step.info.name} will look at your request. Once they approve it, add the site here with the email and password you just chose.
+          </p>
+          <button className="btn-secondary w-full" onClick={() => navigate("/")}>Done</button>
+        </div>
       )}
     </div>
   );

@@ -197,6 +197,26 @@ Group messages count in `unread_messages`, arrive as `messages` events, and
 are reported like any message (`"kind": "message"`). Messages from someone the
 member blocked are left out.
 
+## Events and birthdays
+
+Sites that list `events` in `features`:
+
+| Request | What it does |
+|---|---|
+| `GET /api/events` | What's coming up, soonest first. `?past=1` gives the 50 most recent that are over |
+| `GET /api/events/<id>` | One event |
+| `POST /api/events` with `{ "title", "starts_at", "ends_at"?, "all_day"?, "location"?, "description"? }` | Adds an event (any member); times are ISO 8601 with an offset. Answers `{ "id" }` |
+| `PATCH /api/events/<id>`, `DELETE /api/events/<id>` | Changes or removes it (its author, or an admin) |
+| `PUT /api/events/<id>/rsvp` with `{ "status": "going" \| "maybe" \| "no" \| null }` | The member's answer; `null` takes it back |
+
+An event carries `going`, `maybe` and `not_going` (lists of member ids) and
+`my_rsvp`. A new event notifies the other members (`event`), and the people
+who are going or might get an `event_reminder` in the day before it starts.
+
+Sites that list `birthdays`: a profile has `birthday` as `"MM-DD"` (no year)
+or `null`, set with `PATCH /api/me`. On the day, the other members get a
+`birthday` notification.
+
 ## Editing a post
 
 `PATCH /api/posts/<id>` with `content` and/or `is_public`, by the author only.

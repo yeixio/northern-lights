@@ -7,8 +7,12 @@ export function siteUrl(c: Context) {
   const url = new URL(c.req.url);
   const proto = c.req.header("x-forwarded-proto") ?? url.protocol.replace(":", "");
   const host = c.req.header("x-forwarded-host") ?? c.req.header("host") ?? url.host;
-  return `${proto}://${host}`;
+  return (seen = `${proto}://${host}`);
 }
+
+let seen = "";
+/** The site's address for work done outside a request (reminders): APP_URL, or the address people last used. */
+export const knownSiteUrl = () => config.appUrl ?? seen;
 
 /** Base URL for links in emails and invite links. */
 export function appUrl(c: Context) {

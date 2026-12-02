@@ -350,6 +350,42 @@ const migrations: Record<string, Migration> = {
       await db.schema.alterTable("users").addColumn("pending", "integer", (c) => c.notNull().defaultTo(0)).execute();
     },
   },
+
+  "2026_12_02_011_events_birthdays": {
+    async up(db: Kysely<any>) {
+      // A birthday is a day and a month ("MM-DD"); the year is never asked for.
+      await db.schema.alterTable("users").addColumn("birthday", "text").execute();
+
+      await db.schema
+        .createTable("events")
+        .addColumn("id", "text", (c) => c.primaryKey())
+        .addColumn("created_by", "text", (c) => c.notNull().references("users.id").onDelete("cascade"))
+        .addColumn("title", "text", (c) => c.notNull())
+        .addColumn("description", "text", (c) => c.notNull().defaultTo(""))
+        .addColumn("location", "text", (c) => c.notNull().defaultTo(""))
+        .addColumn("starts_at", "text", (c) => c.notNull())
+        .addColumn("ends_at", "text")
+        .addColumn("all_day", "integer", (c) => c.notNull().defaultTo(0))
+        .addColumn("created_at", "text", (c) => c.notNull())
+        .addColumn("updated_at", "text", (c) => c.notNull())
+        .execute();
+      await db.schema.createIndex("events_starts_idx").on("events").column("starts_at").execute();
+      await db.schema
+        .createTable("event_rsvps")
+        .addColumn("event_id", "text", (c) => c.notNull().references("events.id").onDelete("cascade"))
+        .addColumn("user_id", "text", (c) => c.notNull().references("users.id").onDelete("cascade"))
+        .addColumn("status", "text", (c) => c.notNull())
+        .addColumn("updated_at", "text", (c) => c.notNull())
+        .addPrimaryKeyConstraint("event_rsvps_pk", ["event_id", "user_id"])
+        .execute();
+      // One row per reminder that went out ("birthday:<person>:<year>", "event:<id>"), so none is sent twice.
+      await db.schema
+        .createTable("reminders_sent")
+        .addColumn("key", "text", (c) => c.primaryKey())
+        .addColumn("created_at", "text", (c) => c.notNull())
+        .execute();
+    },
+  },
 };
 
 export const migrationProvider: MigrationProvider = {

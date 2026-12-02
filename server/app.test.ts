@@ -99,7 +99,7 @@ let friendId = "";
 
 before(async () => {
   // Start from an empty database when reusing a Postgres test db.
-  for (const t of ["invite_links", "chat_groups", "notifications", "reports", "hidden_posts", "blocks", "imports", "media", "albums", "messages", "reactions", "comments", "posts", "files",
+  for (const t of ["reminders_sent", "events", "invite_links", "chat_groups", "notifications", "reports", "hidden_posts", "blocks", "imports", "media", "albums", "messages", "reactions", "comments", "posts", "files",
     "password_resets", "invitations", "pairing_codes", "sessions", "users"] as const) {
     await db.deleteFrom(t).execute();
   }
@@ -271,6 +271,94 @@ describe("feed and message basics", () => {
     assert.equal((await friend.get("/api/conversations")).data.find((x: any) => x.with === adminId).unread, 30);
     await friend.post("/api/messages/read", { with: adminId });
     await db.deleteFrom("messages").where("id", "like", "page-%").execute();
+  });
+});
+
+describe("events and birthdays", () => {
+  const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString();
+
+  test("members add events and say whether they're coming", async () => {
+    assert.equal((await anon.get("/api/events")).status, 401);
+    assert.equal((await friend.post("/api/events", { title: "", starts_at: inDays(3) })).status, 400);
+    assert.equal((await friend.post("/api/events", { title: "Backwards", starts_at: inDays(3), ends_at: inDays(2) })).status, 400);
+    const made = await friend.post("/api/events", { title: "Midsummer picnic", location: "The lake", starts_at: inDays(3), ends_at: inDays(3.2) });
+    assert.equal(made.status, 201);
+    const id = made.data.id;
+    await friend.post("/api/events", { title: "Long ago", starts_at: inDays(-30) });
+
+    let list = (await admin.get("/api/events")).data;
+    assert.deepEqual(list.map((e: any) => e.title), ["Midsummer picnic"]);
+    assert.deepEqual(list[0].going, [friendId]); // whoever adds it is coming
+    assert.equal(list[0].my_rsvp, null);
+    assert.deepEqual((await admin.get("/api/events?past=1")).data.map((e: any) => e.title), ["Long ago"]);
+    // Everyone else hears about a new event.
+    assert.ok((await admin.get("/api/notifications")).data.items.some((n: any) => n.kind === "event" && n.text === "Midsummer picnic"));
+
+    await admin.put(`/api/events/${id}/rsvp`, { status: "maybe" });
+    list = (await admin.get("/api/events")).data;
+    assert.equal(list[0].my_rsvp, "maybe");
+    await admin.put(`/api/events/${id}/rsvp`, { status: "going" });
+    const one = (await friend.get(`/api/events/${id}`)).data;
+    assert.equal(one.going.length, 2);
+    assert.deepEqual(one.maybe, []);
+    await admin.put(`/api/events/${id}/rsvp`, { status: null });
+    assert.equal((await friend.get(`/api/events/${id}`)).data.going.length, 1);
+    assert.equal((await admin.put(`/api/events/${id}/rsvp`, { status: "perhaps" })).status, 400);
+
+    // Only its author or an admin changes or removes it.
+    const { status } = await (async () => {
+      const other = client();
+      const inv = await admin.post("/api/invitations", { email: "eve@example.com" });
+      await other.post("/api/auth/invitations/accept", { token: new URL(inv.data.link).searchParams.get("token"), password: "eventful1", first_name: "Eve", last_name: "Event" });
+      const res = await other.patch(`/api/events/${id}`, { title: "Mine now" });
+      assert.equal((await other.del(`/api/events/${id}`)).status, 403);
+      await admin.del(`/api/admin/members/${(await other.get("/api/auth/session")).data.user.id}`);
+      return res;
+    })();
+    assert.equal(status, 403);
+    assert.equal((await friend.patch(`/api/events/${id}`, { title: "Midsummer picnic!", all_day: true })).status, 200);
+    const after = (await friend.get(`/api/events/${id}`)).data;
+    assert.equal(after.title, "Midsummer picnic!");
+    assert.equal(after.all_day, true);
+    assert.equal(after.location, "The lake");
+    assert.equal((await admin.del(`/api/events/${id}`)).status, 200);
+    assert.equal((await friend.get(`/api/events/${id}`)).status, 404);
+    await db.deleteFrom("events").execute();
+    await db.deleteFrom("notifications").execute();
+  });
+
+  test("a birthday is a day and a month, and reminders go out once", async () => {
+    assert.equal((await friend.patch("/api/me", { birthday: "1990-06-15" })).status, 400);
+    assert.equal((await friend.patch("/api/me", { birthday: "06-15" })).data.birthday, "06-15");
+    assert.equal((await admin.get("/api/people")).data.find((p: any) => p.id === friendId).birthday, "06-15");
+
+    const id = (await friend.post("/api/events", { title: "Tomorrow's walk", starts_at: inDays(0.5) })).data.id;
+    await friend.post("/api/events", { title: "Next month", starts_at: inDays(30) });
+    await admin.put(`/api/events/${id}/rsvp`, { status: "going" });
+    await db.deleteFrom("notifications").execute();
+
+    const { runReminders } = await import("./reminders.js");
+    const day = new Date();
+    day.setMonth(5, 15);
+    await runReminders(db, "http://localhost", day); // the birthday
+    await runReminders(db, "http://localhost", day);
+    await runReminders(db, "http://localhost"); // the event
+    await runReminders(db, "http://localhost");
+    const mine = (await admin.get("/api/notifications")).data.items;
+    assert.deepEqual(mine.map((n: any) => n.kind).sort(), ["birthday", "event_reminder"]);
+    assert.equal(mine.find((n: any) => n.kind === "event_reminder").text, "Tomorrow's walk");
+    // Nobody is told about their own birthday or their own event.
+    assert.deepEqual((await friend.get("/api/notifications")).data.items, []);
+
+    // Moving an event to another day reminds again when that day comes.
+    await friend.patch(`/api/events/${id}`, { starts_at: inDays(0.6) });
+    await runReminders(db, "http://localhost");
+    assert.equal((await admin.get("/api/notifications")).data.items.filter((n: any) => n.kind === "event_reminder").length, 2);
+
+    await friend.patch("/api/me", { birthday: null });
+    await db.deleteFrom("events").execute();
+    await db.deleteFrom("reminders_sent").execute();
+    await db.deleteFrom("notifications").execute();
   });
 });
 

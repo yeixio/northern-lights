@@ -22,6 +22,9 @@ const SUMMARY: Record<NotificationsTable["kind"], string> = {
   like: "reacted to your post",
   joined: "accepted your invitation and joined",
   join_request: "asked to join and waits for your approval",
+  event: "added an event",
+  event_reminder: "has an event coming up that you said you'd join",
+  birthday: "has a birthday today",
   report: "reported something for admins to review",
 };
 
@@ -65,5 +68,5 @@ export async function notify(db: DB, siteUrl: string, n: {
   publish({ type: "notifications", userIds: [n.userId] });
   if (n.kind === "like" || n.kind === "report") return; // likes are too frequent for email; reports have their own
   const actor = await db.selectFrom("users").select(["first_name", "last_name", "display_name"]).where("id", "=", n.actorId).executeTakeFirst();
-  if (actor) void emailActivity(db, n.userId, siteUrl, `${name(actor)} ${SUMMARY[n.kind]}`, n.postId ? `/app/posts/${n.postId}` : "/app/notifications");
+  if (actor) void emailActivity(db, n.userId, siteUrl, `${name(actor)} ${SUMMARY[n.kind]}`, n.postId ? `/app/posts/${n.postId}` : n.kind.startsWith("event") ? "/app/events" : "/app/notifications");
 }

@@ -12,6 +12,7 @@ type Row = Notification & { site: Site };
 function target(n: Row) {
   const site = encodeURIComponent(n.site.url);
   if (n.post_id && n.kind !== "report") return `/post?site=${site}&id=${n.post_id}`;
+  if (n.kind === "event" || n.kind === "event_reminder" || n.kind === "birthday") return "/events";
   return `/?site=${site}`;
 }
 

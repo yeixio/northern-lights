@@ -12,6 +12,8 @@ export interface Author {
 
 export interface Profile extends Author {
   bio: string | null;
+  /** "MM-DD"; missing on sites from before birthdays. */
+  birthday?: string | null;
   is_admin: boolean;
   is_active: boolean;
   created_at: string;
@@ -153,6 +155,25 @@ export interface Invitation {
   created_at: string;
 }
 
+export type Rsvp = "going" | "maybe" | "no";
+
+/** Something with a date that members say they will or won't come to. */
+export interface CalendarEvent {
+  id: string;
+  created_by: string;
+  title: string;
+  description: string;
+  location: string;
+  starts_at: string;
+  ends_at: string | null;
+  all_day: boolean;
+  /** Ids of the members who answered each way. */
+  going: string[];
+  maybe: string[];
+  not_going: string[];
+  my_rsvp: Rsvp | null;
+}
+
 /** A link (or QR code) many people can join with. */
 export interface InviteLink {
   id: string;
@@ -176,7 +197,7 @@ export interface InviteInfo {
 /** Something that happened that the member may want to know about. */
 export interface Notification {
   id: string;
-  kind: "comment" | "also_commented" | "reply" | "mention" | "like" | "joined" | "join_request" | "report";
+  kind: "comment" | "also_commented" | "reply" | "mention" | "like" | "joined" | "join_request" | "report" | "event" | "event_reminder" | "birthday";
   post_id: string | null;
   text: string;
   read: boolean;

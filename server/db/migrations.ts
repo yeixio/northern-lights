@@ -217,6 +217,47 @@ const migrations: Record<string, Migration> = {
         .execute();
     },
   },
+
+  "2026_12_02_006_moderation": {
+    async up(db: Kysely<any>) {
+      // What members can do about content they don't want to see: block a
+      // person, hide a post, and report something to the site's admins.
+      await db.schema
+        .createTable("blocks")
+        .addColumn("user_id", "text", (c) => c.notNull().references("users.id").onDelete("cascade"))
+        .addColumn("blocked_id", "text", (c) => c.notNull().references("users.id").onDelete("cascade"))
+        .addColumn("created_at", "text", (c) => c.notNull())
+        .addPrimaryKeyConstraint("blocks_pk", ["user_id", "blocked_id"])
+        .execute();
+
+      await db.schema
+        .createTable("hidden_posts")
+        .addColumn("user_id", "text", (c) => c.notNull().references("users.id").onDelete("cascade"))
+        .addColumn("post_id", "text", (c) => c.notNull().references("posts.id").onDelete("cascade"))
+        .addColumn("created_at", "text", (c) => c.notNull())
+        .addPrimaryKeyConstraint("hidden_posts_pk", ["user_id", "post_id"])
+        .execute();
+
+      // A report keeps a copy of what was reported, so admins can still judge
+      // it after the author edits or deletes the original.
+      await db.schema
+        .createTable("reports")
+        .addColumn("id", "text", (c) => c.primaryKey())
+        .addColumn("reporter_id", "text", (c) => c.references("users.id").onDelete("set null"))
+        .addColumn("kind", "text", (c) => c.notNull())
+        .addColumn("target_id", "text", (c) => c.notNull())
+        .addColumn("target_user_id", "text", (c) => c.references("users.id").onDelete("set null"))
+        .addColumn("excerpt", "text", (c) => c.notNull().defaultTo(""))
+        .addColumn("reason", "text", (c) => c.notNull().defaultTo(""))
+        .addColumn("status", "text", (c) => c.notNull().defaultTo("open"))
+        .addColumn("resolution", "text")
+        .addColumn("resolved_by", "text", (c) => c.references("users.id").onDelete("set null"))
+        .addColumn("resolved_at", "text")
+        .addColumn("created_at", "text", (c) => c.notNull())
+        .execute();
+      await db.schema.createIndex("reports_status_idx").on("reports").columns(["status", "created_at"]).execute();
+    },
+  },
 };
 
 export const migrationProvider: MigrationProvider = {

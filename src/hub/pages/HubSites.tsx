@@ -39,6 +39,9 @@ export default function HubSites() {
                 {site.signedOut
                   ? <div className="text-sm text-rose-600">Signed out. <Link className="font-medium underline" to={`/add?site=${encodeURIComponent(site.url)}`}>Sign in again</Link></div>
                   : news && <div className="text-sm text-primary-700">{news}</div>}
+                {site.info.contact_email && (
+                  <div className="truncate text-xs text-ink-500">Run by <a className="underline" href={`mailto:${site.info.contact_email}`}>{site.info.contact_email}</a></div>
+                )}
               </div>
               <a className="btn-ghost hidden sm:inline-flex" href={site.url} target="_blank" rel="noreferrer">Website</a>
               <button

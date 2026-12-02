@@ -14,6 +14,8 @@ export interface SiteInfo {
   url: string;
   name: string;
   tagline: string | null;
+  /** Where to reach the people who run the site. Missing on older sites. */
+  contact_email?: string | null;
   logo_url: string | null;
   theme: { preset: string; primary: string | null };
 }

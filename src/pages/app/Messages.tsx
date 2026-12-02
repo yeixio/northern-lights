@@ -6,6 +6,7 @@ import { useAuth } from "../../auth/AuthProvider";
 import { displayName, type Message, type Profile } from "../../lib/types";
 import { timeAgo } from "../../lib/format";
 import Avatar from "../../components/Avatar";
+import ContentMenu, { ReportButton, webRequest } from "../../components/ContentMenu";
 
 export default function Messages() {
   const { id: otherId } = useParams();
@@ -13,7 +14,10 @@ export default function Messages() {
   const [people, setPeople] = useState<Record<string, Profile>>({});
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState("");
+  const [sendError, setSendError] = useState<string | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
+  const [blockedIds, setBlockedIds] = useState<string[]>([]);
+  const loadBlocked = useCallback(() => api.get<Profile[]>("/api/blocks").then((list) => setBlockedIds(list.map((p) => p.id))), []);
 
   const load = useCallback(async () => {
     setMessages(await api.get<Message[]>("/api/messages"));
@@ -24,7 +28,8 @@ export default function Messages() {
       setPeople(Object.fromEntries(list.map((p) => [p.id, p])));
     });
     void load();
-  }, [load]);
+    void loadBlocked();
+  }, [load, loadBlocked]);
   useLive("messages", () => void load());
 
   // Latest message per conversation partner, newest first.
@@ -48,9 +53,14 @@ export default function Messages() {
   async function send(e: React.FormEvent) {
     e.preventDefault();
     if (!otherId || !draft.trim()) return;
-    await api.post("/api/messages", { recipient_id: otherId, content: draft });
-    setDraft("");
-    await load();
+    setSendError(null);
+    try {
+      await api.post("/api/messages", { recipient_id: otherId, content: draft });
+      setDraft("");
+      await load();
+    } catch (err) {
+      setSendError((err as Error).message);
+    }
   }
 
   const other = otherId ? people[otherId] : undefined;
@@ -84,22 +94,38 @@ export default function Messages() {
           <header className="flex items-center gap-3 border-b border-ink-200 p-3">
             <Link to="/app/messages" className="text-sm text-ink-500 sm:hidden">Back</Link>
             <Avatar profile={other} size="sm" />
-            <span className="font-medium">{displayName(other)}</span>
+            <span className="min-w-0 flex-1 truncate font-medium">{displayName(other)}</span>
+            {other && (
+              <ContentMenu
+                request={webRequest}
+                person={{ id: other.id, name: displayName(other) }}
+                blocked={blockedIds.includes(other.id)}
+                onChange={() => { void loadBlocked(); void load(); }}
+              />
+            )}
           </header>
           <div className="flex-1 space-y-2 overflow-y-auto p-4">
             {conversation.map((m) => (
-              <div key={m.id} className={`flex ${m.sender_id === me?.id ? "justify-end" : "justify-start"}`}>
+              <div key={m.id} className={`group flex items-center gap-2 ${m.sender_id === me?.id ? "justify-end" : "justify-start"}`}>
                 <div className={`max-w-[75%] rounded-2xl px-3 py-2 text-sm whitespace-pre-wrap ${m.sender_id === me?.id ? "bg-primary-600 text-on-primary" : "bg-ink-100"}`}>
                   {m.content}
                 </div>
+                {m.sender_id !== me?.id && (
+                  <span className="opacity-60 sm:opacity-0 sm:group-hover:opacity-100"><ReportButton request={webRequest} kind="message" id={m.id} /></span>
+                )}
               </div>
             ))}
             <div ref={bottom} />
           </div>
-          <form onSubmit={send} className="flex gap-2 border-t border-ink-200 p-3">
-            <input className="input" placeholder="Type a message" value={draft} onChange={(e) => setDraft(e.target.value)} />
-            <button className="btn-primary" disabled={!draft.trim()}>Send</button>
-          </form>
+          {otherId && blockedIds.includes(otherId) ? (
+            <p className="border-t border-ink-200 p-3 text-sm text-ink-500">You blocked this person. Unblock them from the menu above to write to them.</p>
+          ) : (
+            <form onSubmit={send} className="flex gap-2 border-t border-ink-200 p-3">
+              <input className="input" placeholder="Type a message" value={draft} onChange={(e) => setDraft(e.target.value)} />
+              <button className="btn-primary" disabled={!draft.trim()}>Send</button>
+            </form>
+          )}
+          {sendError && <p className="px-3 pb-3 text-sm text-rose-600">{sendError}</p>}
         </section>
       ) : (
         <section className="hidden flex-1 items-center justify-center text-ink-400 sm:flex">Pick a conversation</section>

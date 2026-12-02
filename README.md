@@ -65,6 +65,9 @@ made up, and the photos are painted in code. Run it yourself with
 - Import your photos, videos and albums (and optionally posts) from a Facebook
   "Download your information" export, with captions and original dates
 - Admin tools: suspend, restore, promote, or remove members, and make reset links
+- Members can hide a post, block a person, and report a post, comment, message
+  or person; admins review reports under **Admin** and are emailed when email
+  is set up
 - Uploaded photos are private to members unless they're used on the public page
 - The Northern Lights app for iPhone and Android shows every site you belong
   to in one feed and one inbox. Members connect it by scanning a QR code on

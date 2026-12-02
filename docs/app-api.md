@@ -104,3 +104,18 @@ enough to ask every site often (`since` defaults to a week ago):
   "new_likes_on_my_posts": 3
 }
 ```
+
+## Hiding, blocking and reporting
+
+Sites that list `moderation` in `features` let a member deal with content they
+don't want to see:
+
+| Call | What it does |
+| --- | --- |
+| `POST /api/posts/<id>/hide`, `DELETE` to undo | Leaves one post out of this member's feed |
+| `POST /api/people/<id>/block`, `DELETE` to undo | Hides that person's posts, comments and messages from this member, and stops that person messaging them |
+| `GET /api/blocks` | The people this member blocked |
+| `POST /api/reports` with `{ "kind": "post" \| "comment" \| "message" \| "member", "id": "...", "reason": "..." }` | Sends a report to the site's admins |
+
+Admins review reports on the website. `contact_email` in
+`/.well-known/northern-lights` is where to reach the people who run the site.

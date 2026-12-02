@@ -7,6 +7,7 @@ import { displayName, type Comment, type Post } from "../lib/types";
 import { timeAgo } from "../lib/format";
 import Avatar from "./Avatar";
 import MediaGrid from "./MediaGrid";
+import ContentMenu, { ReportButton, webRequest } from "./ContentMenu";
 
 export default function PostCard({ post, onChange }: { post: Post; onChange: () => void }) {
   const { user: profile } = useAuth();
@@ -59,6 +60,9 @@ export default function PostCard({ post, onChange }: { post: Post; onChange: () 
             {post.is_public && <><span>·</span><Globe size={12} /> Public</>}
           </div>
         </div>
+        {profile && profile.id !== post.user_id && (
+          <ContentMenu request={webRequest} postId={post.id} person={{ id: post.user_id, name: displayName(post.author) }} onChange={onChange} />
+        )}
         {canDelete && (
           <button onClick={deletePost} className="text-ink-400 hover:text-rose-600" aria-label="Delete post">
             <Trash2 size={18} />
@@ -90,8 +94,10 @@ export default function PostCard({ post, onChange }: { post: Post; onChange: () 
                 <div className="flex items-center gap-2">
                   <span className="font-semibold">{displayName(c.author)}</span>
                   <span className="text-xs text-ink-500">{timeAgo(c.created_at)}</span>
+                  <span className="ml-auto" />
+                  {profile?.id !== c.user_id && <ReportButton request={webRequest} kind="comment" id={c.id} />}
                   {(profile?.id === c.user_id || profile?.is_admin) && (
-                    <button onClick={() => deleteComment(c.id)} className="ml-auto text-ink-400 hover:text-rose-600" aria-label="Delete comment">
+                    <button onClick={() => deleteComment(c.id)} className="text-ink-400 hover:text-rose-600" aria-label="Delete comment">
                       <Trash2 size={14} />
                     </button>
                   )}

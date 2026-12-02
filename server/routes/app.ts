@@ -8,6 +8,7 @@ import { now, type DB } from "../db/index.js";
 import { profile } from "../serialize.js";
 import { signFileUrls } from "../signing.js";
 import { appUrl } from "../url.js";
+import { blockedBy } from "./moderation.js";
 import { acceptInvite, acceptSchema, checkLogin, loginSchema } from "./auth.js";
 
 // Routes for the Northern Lights app, which adds several sites and shows them
@@ -16,14 +17,14 @@ import { acceptInvite, acceptSchema, checkLogin, loginSchema } from "./auth.js";
 
 /** Bump when the app-facing API changes in a way the app has to know about. */
 export const APP_API_VERSION = 1;
-const FEATURES = ["device-tokens", "pairing", "signed-files", "summary", "feed-cursor"];
+const FEATURES = ["device-tokens", "pairing", "signed-files", "summary", "feed-cursor", "moderation"];
 const PAIRING_MINUTES = 5;
 
 const deviceName = z.string().trim().min(1).max(100).default("Northern Lights app");
 
 /** What the app shows about a site before and after signing in. */
 export async function instanceInfo(c: Context<AppEnv>) {
-  const s = await c.get("db").selectFrom("site_settings").select(["site_name", "tagline", "logo_url", "theme"])
+  const s = await c.get("db").selectFrom("site_settings").select(["site_name", "tagline", "logo_url", "theme", "contact_email"])
     .executeTakeFirstOrThrow();
   const theme = parseJson<z.infer<typeof themeSchema>>(s.theme);
   const origin = appUrl(c);
@@ -34,6 +35,8 @@ export async function instanceInfo(c: Context<AppEnv>) {
     url: origin,
     name: s.site_name,
     tagline: s.tagline,
+    /** Where to reach the people who run the site, for questions and complaints. */
+    contact_email: s.contact_email,
     logo_url: s.logo_url ? origin + s.logo_url : null,
     theme: { preset: theme?.preset ?? "aurora", primary: theme?.primary ?? null },
   };
@@ -107,9 +110,11 @@ export const appRoutes = new Hono<AppEnv>()
       ?? new Date(Date.now() - 7 * 86_400_000).toISOString();
     const count = (n: { n: number | string | bigint } | undefined) => Number(n?.n ?? 0);
     const unread = await db.selectFrom("messages").select((eb) => eb.fn.countAll<number>().as("n"))
-      .where("recipient_id", "=", user.id).where("read", "=", 0).executeTakeFirst();
+      .where("recipient_id", "=", user.id).where("read", "=", 0)
+      .where("sender_id", "not in", blockedBy(db, user.id)).executeTakeFirst();
     const posts = await db.selectFrom("posts").select((eb) => eb.fn.countAll<number>().as("n"))
-      .where("user_id", "!=", user.id).where("created_at", ">", since).executeTakeFirst();
+      .where("user_id", "!=", user.id).where("created_at", ">", since)
+      .where("user_id", "not in", blockedBy(db, user.id)).executeTakeFirst();
     const comments = await db.selectFrom("comments").innerJoin("posts", "posts.id", "comments.post_id")
       .select((eb) => eb.fn.countAll<number>().as("n"))
       .where("posts.user_id", "=", user.id).where("comments.user_id", "!=", user.id)

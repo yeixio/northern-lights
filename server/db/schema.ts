@@ -151,6 +151,33 @@ export interface ImportsTable {
   created_at: string;
 }
 
+export interface BlocksTable {
+  user_id: string; // the member who blocked
+  blocked_id: string;
+  created_at: string;
+}
+
+export interface HiddenPostsTable {
+  user_id: string;
+  post_id: string;
+  created_at: string;
+}
+
+export interface ReportsTable {
+  id: string;
+  reporter_id: string | null;
+  kind: "post" | "comment" | "message" | "member";
+  target_id: string;
+  target_user_id: string | null;
+  excerpt: string; // what was reported, copied when the report was made
+  reason: string;
+  status: "open" | "resolved";
+  resolution: "dismissed" | "removed" | null;
+  resolved_by: string | null;
+  resolved_at: string | null;
+  created_at: string;
+}
+
 export interface Database {
   users: UsersTable;
   sessions: SessionsTable;
@@ -167,6 +194,9 @@ export interface Database {
   media: MediaTable;
   files: FilesTable;
   imports: ImportsTable;
+  blocks: BlocksTable;
+  hidden_posts: HiddenPostsTable;
+  reports: ReportsTable;
 }
 
 export type User = Selectable<UsersTable>;

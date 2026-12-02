@@ -45,7 +45,7 @@ export interface ImportPlan {
   unsupported: number;
 }
 
-const MIME: Record<string, string> = {
+export const MIME: Record<string, string> = {
   jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", gif: "image/gif", webp: "image/webp",
   heic: "image/heic", heif: "image/heif", avif: "image/avif",
   mp4: "video/mp4", mov: "video/quicktime", webm: "video/webm",
@@ -65,14 +65,14 @@ export function fixText(s: string | null | undefined): string {
   }
 }
 
-const toDate = (ts: unknown) =>
+export const toDate = (ts: unknown) =>
   typeof ts === "number" && ts > 0 ? new Date(ts * 1000).toISOString() : null;
 
-const basename = (p: string) => p.slice(p.lastIndexOf("/") + 1);
-const dirname = (p: string) => p.slice(0, Math.max(0, p.lastIndexOf("/")));
+export const basename = (p: string) => p.slice(p.lastIndexOf("/") + 1);
+export const dirname = (p: string) => p.slice(0, Math.max(0, p.lastIndexOf("/")));
 
 /** Looks up the files that export JSON points to, wherever the export's root folder ended up. */
-class FileIndex {
+export class FileIndex {
   private byPath = new Map<string, ArchiveEntry>();
   constructor(entries: ArchiveEntry[]) {
     // Register every path and each tail of it, so "posts/media/x.jpg" also
@@ -105,7 +105,7 @@ interface FbMedia {
   media_metadata?: { photo_metadata?: { exif_data?: { taken_timestamp?: number }[] } };
 }
 
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+export const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
 const FILES = {
   album: /(^|\/)album\/[^/]+\.json$/,

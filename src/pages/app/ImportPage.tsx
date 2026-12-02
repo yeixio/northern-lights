@@ -1,8 +1,11 @@
 import { useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import type { ReactNode } from "react";
+import { Link, Navigate, useParams } from "react-router-dom";
 import { ArrowLeft, FileArchive, FolderOpen } from "lucide-react";
 import { errorText } from "../../lib/api";
 import { buildPlan, type ImportPlan } from "../../lib/facebook";
+import { buildGooglePhotosPlan } from "../../lib/googlePhotos";
+import { buildInstagramPlan } from "../../lib/instagram";
 import { runImport, type ImportProgress } from "../../lib/importer";
 import { folderEntries, readZip, type ArchiveEntry } from "../../lib/zip";
 import Spinner from "../../components/Spinner";
@@ -16,7 +19,60 @@ type State =
 
 const plural = (n: number, word: string, many = `${word}s`) => `${n.toLocaleString()} ${n === 1 ? word : many}`;
 
-export default function ImportFacebook() {
+interface Source {
+  name: string;
+  intro: string;
+  steps: ReactNode;
+  plan: (entries: ArchiveEntry[]) => Promise<ImportPlan>;
+}
+
+/** Where photos can be brought in from. Each reads its own kind of export into the same plan. */
+export const SOURCES: Record<string, Source> = {
+  facebook: {
+    name: "Facebook",
+    intro: "Bring your Facebook photos and videos here, with their albums, captions and dates.",
+    steps: (
+      <>
+        <li>On Facebook, open <b>Settings → Accounts Center → Your information and permissions → Export your information</b> (called <b>Download your information</b> in some versions).</li>
+        <li>Choose <b>Photos and videos</b> (and <b>Posts</b> if you want those too), set the format to <b>JSON</b>, media quality to <b>High</b>, and the date range to <b>All time</b>.</li>
+        <li>When Facebook says it's ready, download the zip file. Big accounts get several; choose them all at once below.</li>
+      </>
+    ),
+    plan: buildPlan,
+  },
+  instagram: {
+    name: "Instagram",
+    intro: "Bring your Instagram posts, reels and stories here, with their captions and dates.",
+    steps: (
+      <>
+        <li>On Instagram, open <b>Settings → Accounts Center → Your information and permissions → Export your information</b> (called <b>Download your information</b> in some versions).</li>
+        <li>Choose to export to your device, pick <b>Posts</b>, <b>Reels</b> and <b>Stories</b> (or everything), set the format to <b>JSON</b>, media quality to <b>High</b>, and the date range to <b>All time</b>.</li>
+        <li>When Instagram says it's ready, download the zip file. Big accounts get several; choose them all at once below.</li>
+      </>
+    ),
+    plan: buildInstagramPlan,
+  },
+  "google-photos": {
+    name: "Google Photos",
+    intro: "Bring your Google Photos here, album by album, with the dates they were taken and their descriptions.",
+    steps: (
+      <>
+        <li>Open <b>takeout.google.com</b>, choose <b>Deselect all</b>, then tick only <b>Google Photos</b>. With "All photo albums included" you can pick just some albums.</li>
+        <li>Choose <b>.zip</b> as the file type and create the export.</li>
+        <li>When Google says it's ready, download the zip file. Big libraries get several; choose them all at once below.</li>
+      </>
+    ),
+    plan: buildGooglePhotosPlan,
+  },
+};
+
+export default function ImportPage() {
+  const source = SOURCES[useParams().source ?? ""];
+  if (!source) return <Navigate to="/app/albums" replace />;
+  return <Import key={source.name} source={source} />;
+}
+
+function Import({ source }: { source: Source }) {
   const [state, setState] = useState<State>({ step: "pick" });
   const [error, setError] = useState<string | null>(null);
   const [withPosts, setWithPosts] = useState(false);
@@ -28,7 +84,7 @@ export default function ImportFacebook() {
     setError(null);
     setState({ step: "scanning" });
     try {
-      const plan = await buildPlan(await load());
+      const plan = await source.plan(await load());
       if (plan.albums.length === 0) throw new Error("No photos or videos were found in this export.");
       setState({ step: "ready", plan });
     } catch (err) {
@@ -60,17 +116,13 @@ export default function ImportFacebook() {
   return (
     <div className="max-w-2xl space-y-4">
       <Link to="/app/albums" className="inline-flex items-center gap-1 text-sm text-ink-600 hover:underline"><ArrowLeft size={16} /> Albums</Link>
-      <h1 className="text-2xl font-semibold">Import from Facebook</h1>
+      <h1 className="text-2xl font-semibold">Import from {source.name}</h1>
 
       {state.step === "pick" && (
         <>
           <div className="card space-y-3 p-4 text-sm text-ink-700">
-            <p>Bring your Facebook photos and videos here, with their albums, captions and dates.</p>
-            <ol className="list-decimal space-y-1 pl-5">
-              <li>On Facebook, open <b>Settings → Accounts Center → Your information and permissions → Export your information</b> (called <b>Download your information</b> in some versions).</li>
-              <li>Choose <b>Photos and videos</b> (and <b>Posts</b> if you want those too), set the format to <b>JSON</b>, media quality to <b>High</b>, and the date range to <b>All time</b>.</li>
-              <li>When Facebook says it's ready, download the zip file. Big accounts get several; choose them all at once below.</li>
-            </ol>
+            <p>{source.intro}</p>
+            <ol className="list-decimal space-y-1 pl-5">{source.steps}</ol>
             <p className="text-ink-500">The zip is read in your browser, so nothing except the photos themselves is sent to this site.</p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -103,7 +155,7 @@ export default function ImportFacebook() {
           {state.plan.missing > 0 && (
             <p className="text-amber-700">
               {plural(state.plan.missing, "file")} mentioned in the export {state.plan.missing === 1 ? "wasn't" : "weren't"} in
-              what you chose. If Facebook gave
+              what you chose. If {source.name} gave
               you several zip files, start again and choose all of them together.
             </p>
           )}

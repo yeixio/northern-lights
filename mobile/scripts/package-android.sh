@@ -13,6 +13,7 @@
 #   PLAY_SERVICE_ACCOUNT_JSON       path to the service account's JSON key
 #   UPLOAD_PLAY=1
 #   PLAY_TRACK                      internal (default), alpha, beta, or production
+#   PLAY_RELEASE_NOTES              optional What's New file for the release
 #   PLAY_RELEASE_STATUS             completed (default), or draft while the
 #                                   app has never been published
 set -euo pipefail
@@ -79,4 +80,5 @@ python3 mobile/scripts/push-play.py \
   --bundle "$BUNDLE" \
   --track "${PLAY_TRACK:-internal}" \
   --status "${PLAY_RELEASE_STATUS:-completed}" \
-  --name "$VERSION_NAME ($VERSION_CODE)"
+  --name "$VERSION_NAME ($VERSION_CODE)" \
+  --notes-file "${PLAY_RELEASE_NOTES:-}"

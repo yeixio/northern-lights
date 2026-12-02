@@ -41,24 +41,44 @@ npx @capacitor/assets generate --ios --android --assetPath mobile/assets \
 
 ## Releasing
 
-Push a tag `app-vX.Y.Z` (app versions are separate from the server's `vX.Y.Z`
-tags):
+Press **Run workflow** under **Actions → App release** (`app-release.yml`),
+modeled on yeixio/matinee's Release. App versions are separate from the
+server's `vX.Y.Z` tags. It picks the next version (patch by default, or
+minor, major, or an exact one; the first is `version` in
+`packaging/appstore/metadata-ios.json`), checks that `main` passed **CI** and
+**Mobile**, and that the release's What's New is in
+`mobile/release-notes/<version>.txt` (500 characters at most, Play's limit).
+It then tags `main` as `app-vX.Y.Z` and:
 
-```sh
-git tag app-v1.0.0 && git push origin app-v1.0.0
-```
+- **iPhone** (`ios-appstore.yml`) archives and signs the app on a macOS
+  runner, uploads it to App Store Connect (TestFlight), and pushes the store
+  listing, screenshots and What's New to that version (below). Once Apple has
+  processed the build, `mobile/scripts/submit-appstore.py` selects it and
+  **submits the version for App Review**. It goes live as soon as Apple
+  approves it; set the repository variable `APPSTORE_RELEASE_TYPE` to
+  `MANUAL` to hold approved versions for a press of **Release** in App Store
+  Connect instead.
+- **Android** (`android-play.yml`) builds a signed App Bundle and sends it,
+  with the What's New, to Play's **production** track, where Play reviews it
+  and publishes it once approved. The repository variable
+  `PLAY_RELEASE_TRACK` can send releases to another track (such as `beta`).
+  The bundle is also attached to the run.
 
-- **iPhone App Store** (`ios-appstore.yml`) archives and signs the app on a
-  macOS runner and uploads it to App Store Connect, where it shows up in
-  TestFlight after Apple processes it. It then pushes the store listing and
-  screenshots to that version (below).
-- **Google Play** (`android-play.yml`) builds a signed App Bundle and uploads
-  it to Play's internal testing track. The bundle is also attached to the run.
+A version with a suffix, such as `1.2.0-beta.1`, is a pre-release: it goes to
+TestFlight and Play's internal testing track only and isn't submitted.
+Pushing a tag by hand (`git tag app-v1.2.0 && git push origin app-v1.2.0`)
+releases it the same way, without the checks.
 
-Both can also be run by hand from the Actions tab with a version. Build
-numbers come from the time, so every build is higher than the last. Moving a
-build from TestFlight or internal testing to the public store is done by hand
-in each store, on purpose.
+Each store workflow can also be run by hand from the Actions tab with a
+version: the iPhone one with **Submit for App Review** ticked or not, the
+Android one with a track. Build numbers come from the time, so every build is
+higher than the last.
+
+The first submission of each app still needs its one-time setup (below):
+Apple refuses to review a version until App Privacy, the age rating and the
+review demo account are filled in, and Play keeps the first production
+release as a draft until the app's store presence is complete, so roll that
+one out by hand in Play Console.
 
 ## Store listings
 

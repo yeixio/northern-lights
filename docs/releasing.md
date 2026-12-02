@@ -18,6 +18,10 @@ git push origin v0.1.0
 
 Keep `version` in `package.json` in step with the tag.
 
+The phone apps have their own release, `app-vX.Y.Z` tags made by the **App
+release** workflow, which also submits them to the App Store and Google Play;
+see [mobile.md](mobile.md#releasing).
+
 ## One-time setup
 
 ### Package signing key

@@ -1,7 +1,9 @@
 name: Google Play
 
 # Builds the Android app (mobile/android) as a signed App Bundle and uploads it
-# to a Google Play testing track. Runs for app tags (app-v1.2.3) and by hand.
+# to a Google Play track. App release (app-release.yml) calls it for each app
+# release, sending stable releases to production, where Play reviews them and
+# publishes them once approved. It can also be run by hand.
 # Adapted from yeixio/prox .github/workflows/android-play.yml; the signing
 # secrets are the yeixio organization ones (docs/mobile.md).
 #
@@ -11,8 +13,17 @@ name: Google Play
 # The repository variable PLAY_RELEASE_STATUS can be "draft" while Play still
 # treats the app as a draft; it's "completed" otherwise.
 on:
-  push:
-    tags: ["app-v*"]
+  workflow_call:
+    inputs:
+      version:
+        description: "Version, like 1.0.0"
+        required: true
+        type: string
+      track:
+        description: "Play track"
+        required: false
+        type: string
+        default: internal
   workflow_dispatch:
     inputs:
       version:
@@ -24,7 +35,7 @@ on:
         required: false
         type: choice
         default: internal
-        options: [internal, alpha, beta]
+        options: [internal, alpha, beta, production]
 
 permissions:
   contents: read
@@ -52,7 +63,7 @@ jobs:
           cache-dependency-path: mobile/android/**/*.gradle*
       - name: Build the signed bundle and upload
         env:
-          VERSION: ${{ inputs.version || github.ref_name }}
+          VERSION: ${{ inputs.version }}
           ANDROID_UPLOAD_KEYSTORE_BASE64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 }}
           ANDROID_UPLOAD_STORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_STORE_PASSWORD }}
           ANDROID_UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
@@ -64,6 +75,8 @@ jobs:
           set -euo pipefail
           export VERSION="${VERSION#app-}"
           export VERSION="${VERSION#v}"
+          # What's New comes from mobile/release-notes/<version>.txt when there is one.
+          export PLAY_RELEASE_NOTES="mobile/release-notes/${VERSION%%-*}.txt"
           missing=0
           for name in ANDROID_UPLOAD_KEYSTORE_BASE64 ANDROID_UPLOAD_STORE_PASSWORD ANDROID_UPLOAD_KEY_ALIAS ANDROID_UPLOAD_KEY_PASSWORD; do
             if [ -z "${!name:-}" ]; then

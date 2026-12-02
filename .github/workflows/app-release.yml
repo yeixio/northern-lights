@@ -1,0 +1,101 @@
+name: App release
+
+# Releases the iPhone and Android apps, modeled on yeixio/matinee's Release.
+# Press Run workflow under Actions → App release to release main. It picks
+# the next app version (patch by default; the first is metadata-ios.json's),
+# checks that main passed CI and Mobile and has its What's New in
+# mobile/release-notes/<version>.txt, tags it app-vX.Y.Z and ships it:
+#
+#  - iPhone: built, uploaded to TestFlight, the listing pushed, and once
+#    Apple has processed the build, submitted for App Review. It goes live
+#    when approved (repository variable APPSTORE_RELEASE_TYPE=MANUAL holds it
+#    for a press of Release in App Store Connect instead).
+#  - Android: built and sent to Play's production track (repository variable
+#    PLAY_RELEASE_TRACK picks another), where Play reviews it and publishes it
+#    when approved.
+#
+# Pushing a tag such as app-v1.2.0 by hand still works too. A version with a
+# suffix (1.2.0-beta.1) is a pre-release: it goes to TestFlight and Play's
+# internal track only, isn't submitted, and needs no notes file.
+on:
+  push:
+    tags: ["app-v*"]
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Which part of the last app version goes up
+        type: choice
+        options: [patch, minor, major]
+        default: patch
+      version:
+        description: Or an exact version, such as 1.3.0 or 1.3.0-beta.1 (leave empty to bump)
+        type: string
+        required: false
+      force:
+        description: Release even if CI didn't pass on this commit
+        type: boolean
+        default: false
+
+permissions:
+  # actions: read lets a pressed release check CI on the commit.
+  actions: read
+  contents: write
+
+# One release at a time, so two presses can't pick the same version.
+concurrency:
+  group: app-release
+  cancel-in-progress: false
+
+jobs:
+  # The tag this run releases: the pushed tag, or a new one on main.
+  tag:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      version: ${{ steps.tag.outputs.version }}
+      prerelease: ${{ steps.tag.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: tag
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BUMP: ${{ inputs.bump }}
+          VERSION: ${{ inputs.version }}
+          FORCE: ${{ inputs.force && '1' || '' }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            version="${GITHUB_REF_NAME#app-v}"
+            prerelease=false
+            [[ "$version" == *-* ]] && prerelease=true
+            {
+              echo "tag=$GITHUB_REF_NAME"
+              echo "version=$version"
+              echo "prerelease=$prerelease"
+            } | tee -a "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::Release from main, not $GITHUB_REF_NAME."
+            exit 1
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          scripts/cut-app-release.sh
+
+  ios:
+    needs: tag
+    uses: ./.github/workflows/ios-appstore.yml
+    with:
+      version: ${{ needs.tag.outputs.version }}
+      submit: ${{ needs.tag.outputs.prerelease != 'true' }}
+    secrets: inherit
+
+  android:
+    needs: tag
+    uses: ./.github/workflows/android-play.yml
+    with:
+      version: ${{ needs.tag.outputs.version }}
+      track: ${{ needs.tag.outputs.prerelease == 'true' && 'internal' || vars.PLAY_RELEASE_TRACK || 'production' }}
+    secrets: inherit

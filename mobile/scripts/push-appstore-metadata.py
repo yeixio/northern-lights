@@ -9,7 +9,8 @@ Uses the App Store Connect API key:
 
 APPSTORE_BUNDLE_ID defaults to com.yeix.northernlights. APPSTORE_VERSION
 overrides the file's version; the release workflow sets it to the version it
-built.
+built. APPSTORE_WHATS_NEW_FILE, when it names a file, replaces the main
+listing's "whatsNew" with its text (the release's mobile/release-notes/<version>.txt).
 
 "reviewNotes" become the App Review notes on an editable version. The app
 needs a site to sign in to, so App Review gets a demo account on a demo site
@@ -124,6 +125,9 @@ def validate(meta: dict) -> None:
 
 def load_meta() -> dict:
     meta = json.loads(METADATA.read_text())
+    notes = os.environ.get("APPSTORE_WHATS_NEW_FILE")
+    if notes and Path(notes).is_file():
+        meta["whatsNew"] = Path(notes).read_text(encoding="utf-8").strip()
     validate(meta)
     return meta
 

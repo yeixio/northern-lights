@@ -12,15 +12,18 @@ import { blockedBy } from "./moderation.js";
 import { findMentions, parseMentions, type Mention } from "../mentions.js";
 import { notify } from "../notify.js";
 import { siteUrl } from "../url.js";
+import { circlesOf, inCircle } from "./circles.js";
+import type { User } from "../db/schema.js";
 
 
 export function postQuery(db: DB, viewerId: string) {
   return db
     .selectFrom("posts")
     .innerJoin("users", "users.id", "posts.user_id")
+    .leftJoin("circles", "circles.id", "posts.circle_id")
     .select([
       "posts.id", "posts.user_id", "posts.content", "posts.media_urls", "posts.is_public", "posts.mentions",
-      "posts.created_at", "posts.updated_at",
+      "posts.created_at", "posts.updated_at", "posts.circle_id", "circles.name as circle_name",
       ...authorColumns,
       (eb) => eb.selectFrom("reactions").select(eb.fn.countAll<number>().as("n"))
         .whereRef("reactions.post_id", "=", "posts.id").as("like_count"),
@@ -29,6 +32,8 @@ export function postQuery(db: DB, viewerId: string) {
       (eb) => eb.exists(eb.selectFrom("reactions").select("reactions.id")
         .whereRef("reactions.post_id", "=", "posts.id").where("reactions.user_id", "=", viewerId)).as("liked"),
     ])
+    // A post for a circle is only for the people in it.
+    .where((eb) => eb.or([eb("posts.circle_id", "is", null), eb("posts.circle_id", "in", circlesOf(db, viewerId))]))
     // Posts by people the viewer blocked, and posts the viewer hid, are left out.
     .where("posts.user_id", "not in", blockedBy(db, viewerId))
     .where("posts.id", "not in", db.selectFrom("hidden_posts").select("post_id").where("hidden_posts.user_id", "=", viewerId))
@@ -41,9 +46,11 @@ type PostRow = Awaited<ReturnType<ReturnType<typeof postQuery>["execute"]>>[numb
 export const REACTIONS = ["like", "haha", "wow", "sad", "yay", "thumbs"] as const;
 
 export const serializePost = (p: PostRow) => {
-  const row = withAuthor(p);
+  const { circle_id, circle_name, ...row } = withAuthor(p);
   return {
     ...row,
+    /** The circle this post is for, or null when it is for every member. */
+    circle: circle_id ? { id: circle_id, name: circle_name ?? "" } : null,
     // Filled in by withReactions for lists; a post with no reactions keeps these.
     reactions: {} as Record<string, number>,
     my_reaction: null as string | null,
@@ -73,14 +80,20 @@ export async function withReactions(db: DB, viewerId: string, rows: PostRow[]) {
 
 /** Tells everyone newly mentioned, except the writer and anyone in `skip`. */
 async function notifyMentions(db: DB, url: string, actorId: string, postId: string, text: string, mentions: Mention[], skip: string[] = []) {
+  const circle = (await db.selectFrom("posts").select("circle_id").where("id", "=", postId).executeTakeFirst())?.circle_id;
   for (const m of mentions) {
+    // Someone outside the circle can't open the post, so they aren't told about it.
+    if (circle && !(await inCircle(db, circle, m.id))) continue;
     if (!skip.includes(m.id)) await notify(db, url, { userId: m.id, actorId, kind: "mention", postId, text });
   }
 }
 
-async function findPost(db: DB, id: string) {
+/** The post, if `viewer` may see it. A circle's post is "not found" for anyone outside the circle, admins included. */
+async function findPost(db: DB, id: string, viewer: User) {
   const post = await db.selectFrom("posts").selectAll().where("id", "=", id).executeTakeFirst();
-  if (!post) throw new HTTPException(404, { message: "Post not found" });
+  if (!post || (post.circle_id && !(await inCircle(db, post.circle_id, viewer.id)))) {
+    throw new HTTPException(404, { message: "Post not found" });
+  }
   return post;
 }
 
@@ -93,9 +106,10 @@ export const socialRoutes = new Hono<AppEnv>()
   // ---- posts -------------------------------------------------------------
   .get("/posts", async (c) => {
     const user = requireUser(c);
-    const { author, before } = c.req.query();
+    const { author, before, circle } = c.req.query();
     let q = postQuery(c.get("db"), user.id).orderBy("posts.id", "desc").limit(30);
     if (author) q = q.where("posts.user_id", "=", author);
+    if (circle) q = q.where("posts.circle_id", "=", circle);
     // `before` is the last post's created_at, or "<created_at>,<id>" so posts
     // that share a timestamp are neither skipped nor repeated across pages.
     if (before) {
@@ -120,9 +134,14 @@ export const socialRoutes = new Hono<AppEnv>()
       content: z.string().max(10_000).default(""),
       media_urls: z.array(fileUrl).max(20).default([]),
       is_public: z.boolean().default(false),
+      circle_id: z.string().nullable().optional(),
     }).parse(await c.req.json());
     if (!body.content.trim() && body.media_urls.length === 0) {
       throw new HTTPException(400, { message: "Write something or add a photo" });
+    }
+    if (body.circle_id) {
+      if (!(await inCircle(c.get("db"), body.circle_id, user.id))) throw new HTTPException(404, { message: "Circle not found" });
+      if (body.is_public) throw new HTTPException(400, { message: "A post for a circle can't also be on the public page" });
     }
     const t = now();
     const id = newId();
@@ -130,7 +149,7 @@ export const socialRoutes = new Hono<AppEnv>()
     const mentions = await findMentions(db, body.content);
     await db.insertInto("posts").values({
       id, user_id: user.id, content: body.content.trim(), media_urls: JSON.stringify(body.media_urls),
-      is_public: body.is_public ? 1 : 0, mentions: JSON.stringify(mentions), created_at: t, updated_at: t,
+      is_public: body.is_public ? 1 : 0, mentions: JSON.stringify(mentions), circle_id: body.circle_id ?? null, created_at: t, updated_at: t,
     }).execute();
     await notifyMentions(db, siteUrl(c), user.id, id, body.content.trim(), mentions);
     publish({ type: "posts" });
@@ -140,11 +159,12 @@ export const socialRoutes = new Hono<AppEnv>()
   .patch("/posts/:id", async (c) => {
     const user = requireUser(c);
     const db = c.get("db");
-    const post = await findPost(db, c.req.param("id"));
+    const post = await findPost(db, c.req.param("id"), user);
     if (post.user_id !== user.id) throw new HTTPException(403, { message: "Not your post" });
     const body = z.object({ content: z.string().max(10_000).optional(), is_public: z.boolean().optional() })
       .parse(await c.req.json());
     const hasMedia = (JSON.parse(post.media_urls) as string[]).length > 0;
+    if (body.is_public && post.circle_id) throw new HTTPException(400, { message: "A post for a circle can't also be on the public page" });
     if (body.content !== undefined && !body.content.trim() && !hasMedia) {
       throw new HTTPException(400, { message: "A post needs some text or a photo" });
     }
@@ -166,7 +186,7 @@ export const socialRoutes = new Hono<AppEnv>()
   .delete("/posts/:id", async (c) => {
     const user = requireUser(c);
     const db = c.get("db");
-    const post = await findPost(db, c.req.param("id"));
+    const post = await findPost(db, c.req.param("id"), user);
     if (post.user_id !== user.id && !user.is_admin) throw new HTTPException(403, { message: "Not your post" });
     await db.deleteFrom("posts").where("id", "=", post.id).execute();
     publish({ type: "posts" });
@@ -177,7 +197,7 @@ export const socialRoutes = new Hono<AppEnv>()
   .post("/posts/:id/like", async (c) => {
     const user = requireUser(c);
     const db = c.get("db");
-    const post = await findPost(db, c.req.param("id"));
+    const post = await findPost(db, c.req.param("id"), user);
     // No body means a plain like; { "type": "haha" } picks another reaction or changes the one given.
     const { type } = z.object({ type: z.enum(REACTIONS).default("like") }).parse(await c.req.json().catch(() => ({})));
     await db.insertInto("reactions")
@@ -203,6 +223,7 @@ export const socialRoutes = new Hono<AppEnv>()
   // ---- comments ----------------------------------------------------------
   .get("/posts/:id/comments", async (c) => {
     const user = requireUser(c);
+    await findPost(c.get("db"), c.req.param("id"), user);
     const rows = await c.get("db").selectFrom("comments")
       .innerJoin("users", "users.id", "comments.user_id")
       .select(["comments.id", "comments.post_id", "comments.user_id", "comments.content", "comments.parent_id",
@@ -217,7 +238,7 @@ export const socialRoutes = new Hono<AppEnv>()
   .post("/posts/:id/comments", async (c) => {
     const user = requireUser(c);
     const db = c.get("db");
-    const post = await findPost(db, c.req.param("id"));
+    const post = await findPost(db, c.req.param("id"), user);
     const body = z.object({ content: z.string().trim().min(1).max(5000), parent_id: z.string().nullable().optional() })
       .parse(await c.req.json());
     const { content } = body;

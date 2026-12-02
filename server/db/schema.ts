@@ -130,8 +130,23 @@ export interface PostsTable {
   media_urls: string; // JSON array
   is_public: number;
   mentions: string | null; // JSON [{ id, name }], see server/mentions.ts
+  /** Set when the post is only for the people in one circle. */
+  circle_id: string | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface CirclesTable {
+  id: string;
+  name: string;
+  created_by: string | null;
+  created_at: string;
+}
+
+export interface CircleMembersTable {
+  circle_id: string;
+  user_id: string;
+  added_at: string;
 }
 
 export interface CommentsTable {
@@ -285,6 +300,8 @@ export interface Database {
   hidden_posts: HiddenPostsTable;
   reports: ReportsTable;
   notifications: NotificationsTable;
+  circles: CirclesTable;
+  circle_members: CircleMembersTable;
   chat_groups: ChatGroupsTable;
   chat_group_members: ChatGroupMembersTable;
   chat_group_messages: ChatGroupMessagesTable;

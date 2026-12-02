@@ -60,6 +60,8 @@ export interface Post {
   /** The reaction this member gave, if any. */
   my_reaction?: string | null;
   mentions?: Mention[];
+  /** The circle this post is for; null or missing when it is for every member. */
+  circle?: { id: string; name: string } | null;
   created_at: string;
   /** Later than created_at once the author has edited the words. */
   updated_at: string;
@@ -103,6 +105,15 @@ export interface GroupMessage {
   content: string;
   media_urls: string[];
   created_at: string;
+}
+
+/** A named part of the membership that a post can be for. Only its people see it. */
+export interface Circle {
+  id: string;
+  name: string;
+  created_by: string | null;
+  created_at: string;
+  member_ids: string[];
 }
 
 /** A group chat as the inbox lists it. */

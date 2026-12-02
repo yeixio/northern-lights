@@ -99,7 +99,7 @@ let friendId = "";
 
 before(async () => {
   // Start from an empty database when reusing a Postgres test db.
-  for (const t of ["reminders_sent", "events", "invite_links", "chat_groups", "notifications", "reports", "hidden_posts", "blocks", "imports", "media", "albums", "messages", "reactions", "comments", "posts", "files",
+  for (const t of ["circles", "reminders_sent", "events", "invite_links", "chat_groups", "notifications", "reports", "hidden_posts", "blocks", "imports", "media", "albums", "messages", "reactions", "comments", "posts", "files",
     "password_resets", "invitations", "pairing_codes", "sessions", "users"] as const) {
     await db.deleteFrom(t).execute();
   }
@@ -1502,6 +1502,107 @@ describe("hosted sites", () => {
       config.readOnly = false;
     }
     assert.equal((await admin.post("/api/posts", { content: "Back to normal" })).status, 201);
+  });
+});
+
+describe("circles", () => {
+  // Three people: the admin makes a circle with `inside`; `outside` is a member of the site only.
+  const inside = client();
+  const outside = client();
+  let insideId = "", outsideId = "", circle = "", post = "";
+
+  async function join(c: ReturnType<typeof client>, email: string, first: string) {
+    const token = new URL((await admin.post("/api/invitations", { email })).data.link).searchParams.get("token");
+    const res = await c.post("/api/auth/invitations/accept", { token, password: "circle-pass-1", first_name: first, last_name: "Circle" });
+    assert.equal(res.status, 200);
+    return (await c.get("/api/auth/session")).data.user.id as string;
+  }
+
+  before(async () => {
+    insideId = await join(inside, "inside@example.com", "Inga");
+    outsideId = await join(outside, "outside@example.com", "Otto");
+  });
+  after(async () => {
+    await db.deleteFrom("circles").execute();
+    await db.deleteFrom("users").where("id", "in", [insideId, outsideId]).execute();
+    await db.deleteFrom("notifications").execute();
+  });
+
+  test("a circle is seen only by the people in it", async () => {
+    assert.equal((await admin.post("/api/circles", { name: " ", member_ids: [] })).status, 400);
+    const made = await admin.post("/api/circles", { name: "Close family", member_ids: [insideId, "no-such-person"] });
+    assert.equal(made.status, 201);
+    circle = made.data.id;
+    const mine = (await admin.get("/api/circles")).data;
+    assert.equal(mine.length, 1);
+    assert.equal(mine[0].member_ids.length, 2);
+    assert.deepEqual((await inside.get("/api/circles")).data.map((x: any) => x.name), ["Close family"]);
+    assert.deepEqual((await outside.get("/api/circles")).data, []);
+    // Only its maker changes it.
+    assert.equal((await inside.patch(`/api/circles/${circle}`, { name: "Mine now" })).status, 403);
+    assert.equal((await inside.post(`/api/circles/${circle}/members`, { member_ids: [outsideId] })).status, 403);
+    assert.equal((await outside.patch(`/api/circles/${circle}`, { name: "Mine now" })).status, 404);
+    assert.equal((await admin.patch(`/api/circles/${circle}`, { name: "Family" })).status, 200);
+  });
+
+  test("a post for a circle reaches its people and nobody else", async () => {
+    assert.equal((await outside.post("/api/posts", { content: "Sneaking in", circle_id: circle })).status, 404);
+    assert.equal((await admin.post("/api/posts", { content: "Both?", circle_id: circle, is_public: true })).status, 400);
+    const made = await admin.post("/api/posts", { content: "Grandma's surprise party is on the 12th @Otto", circle_id: circle });
+    assert.equal(made.status, 201);
+    post = made.data.id;
+
+    const seen = (await inside.get("/api/posts")).data.find((p: any) => p.id === post);
+    assert.deepEqual(seen.circle, { id: circle, name: "Family" });
+    assert.equal((await inside.get(`/api/posts?circle=${circle}`)).data.length, 1);
+    assert.equal((await inside.get(`/api/posts/${post}`)).status, 200);
+
+    // Outside the circle: not in the feed, by id, by author, in search, or in the app's counts.
+    assert.ok(!(await outside.get("/api/posts")).data.some((p: any) => p.id === post));
+    assert.deepEqual((await outside.get(`/api/posts?circle=${circle}`)).data, []);
+    assert.equal((await outside.get(`/api/posts/${post}`)).status, 404);
+    assert.equal((await outside.get(`/api/posts/${post}/comments`)).status, 404);
+    assert.equal((await outside.post(`/api/posts/${post}/comments`, { content: "What party?" })).status, 404);
+    assert.equal((await outside.post(`/api/posts/${post}/like`)).status, 404);
+    assert.deepEqual((await outside.get("/api/search?q=surprise")).data.posts, []);
+    assert.equal((await inside.get("/api/search?q=surprise")).data.posts.length, 1);
+    // A mention doesn't tell someone who can't open the post.
+    assert.ok(!(await outside.get("/api/notifications")).data.items.some((n: any) => n.post_id === post));
+    // It can't be made public later, and isn't on the public page or in the feed.
+    assert.equal((await admin.patch(`/api/posts/${post}`, { is_public: true })).status, 400);
+    assert.equal((await anon.get(`/api/public/posts/${post}`)).status, 404);
+
+    // The people in it can talk under it as usual.
+    assert.equal((await inside.post(`/api/posts/${post}/comments`, { content: "I'll bring cake" })).status, 201);
+    assert.equal((await inside.post(`/api/posts/${post}/like`)).status, 200);
+  });
+
+  test("joining shows the circle's posts, leaving hides them, and removing the circle removes them", async () => {
+    assert.equal((await admin.post(`/api/circles/${circle}/members`, { member_ids: [outsideId] })).data.added, 1);
+    assert.equal((await outside.get(`/api/posts/${post}`)).status, 200);
+    // Anyone can leave; only the maker takes someone out.
+    assert.equal((await inside.del(`/api/circles/${circle}/members/${outsideId}`)).status, 403);
+    assert.equal((await outside.del(`/api/circles/${circle}/members/${outsideId}`)).status, 200);
+    assert.equal((await outside.get(`/api/posts/${post}`)).status, 404);
+    assert.equal((await admin.del(`/api/circles/${circle}/members/${insideId}`)).status, 200);
+    assert.equal((await inside.get(`/api/posts/${post}`)).status, 404);
+
+    assert.equal((await inside.del(`/api/circles/${circle}`)).status, 404);
+    assert.equal((await admin.del(`/api/circles/${circle}`)).status, 200);
+    assert.equal((await admin.get(`/api/posts/${post}`)).status, 404);
+    assert.equal(await db.selectFrom("posts").select("id").where("id", "=", post).executeTakeFirst(), undefined);
+  });
+
+  test("when its maker leaves, the circle passes to whoever has been in it longest", async () => {
+    const id = (await admin.post("/api/circles", { name: "Committee", member_ids: [insideId] })).data.id;
+    const adminId = (await admin.get("/api/auth/session")).data.user.id;
+    assert.equal((await admin.del(`/api/circles/${id}/members/${adminId}`)).status, 200);
+    assert.deepEqual((await admin.get("/api/circles")).data, []);
+    assert.equal((await inside.get("/api/circles")).data[0].created_by, insideId);
+    assert.equal((await inside.patch(`/api/circles/${id}`, { name: "Committee 2" })).status, 200);
+    // The last person leaving ends it.
+    assert.equal((await inside.del(`/api/circles/${id}/members/${insideId}`)).status, 200);
+    assert.equal(await db.selectFrom("circles").select("id").where("id", "=", id).executeTakeFirst(), undefined);
   });
 });
 

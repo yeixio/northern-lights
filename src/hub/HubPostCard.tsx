@@ -95,6 +95,7 @@ export default function HubPostCard({ post, onChange, openComments = false }: { 
             <SiteBadge site={site} />
             <span>·</span>
             <span className="shrink-0">{timeAgo(post.created_at)}{edited && " · edited"}</span>
+            {post.circle && <><span>·</span><span className="truncate" title="Only the people in this circle see this post">{post.circle.name}</span></>}
           </div>
         </div>
         {me.id !== post.user_id && (
@@ -111,7 +112,7 @@ export default function HubPostCard({ post, onChange, openComments = false }: { 
       </header>
 
       {editing
-        ? <PostEditor content={post.content} isPublic={post.is_public} hasMedia={post.media_urls.length > 0} people={people} onSave={saveEdit} onCancel={() => setEditing(false)} />
+        ? <PostEditor content={post.content} isPublic={post.is_public} hasMedia={post.media_urls.length > 0} forCircle={Boolean(post.circle)} people={people} onSave={saveEdit} onCancel={() => setEditing(false)} />
         : post.content && <RichText text={post.content} mentions={post.mentions} />}
       <MediaGrid urls={post.media_urls} />
 

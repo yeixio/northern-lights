@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Globe, MessageCircle, Pencil, Trash2 } from "lucide-react";
+import { Globe, MessageCircle, Pencil, Trash2, Users } from "lucide-react";
 import { api } from "../lib/api";
 import { useAuth } from "../auth/AuthProvider";
 import { displayName, type Comment, type Post } from "../lib/types";
@@ -72,6 +72,7 @@ export default function PostCard({ post, onChange, openComments = false }: { pos
           <div className="flex items-center gap-1 text-xs text-ink-500">
             {timeAgo(post.created_at)}
             {edited && <><span>·</span>edited</>}
+            {post.circle && <><span>·</span><Link to={`/app?circle=${post.circle.id}`} className="inline-flex items-center gap-1 hover:underline" title="Only the people in this circle see this post"><Users size={12} /> {post.circle.name}</Link></>}
             {post.is_public && <><span>·</span><Link to={`/updates/${post.id}`} className="inline-flex items-center gap-1 hover:underline" title="Open the public page for this post, to share its link"><Globe size={12} /> Public</Link></>}
           </div>
         </div>
@@ -89,7 +90,7 @@ export default function PostCard({ post, onChange, openComments = false }: { pos
       </header>
 
       {editing
-        ? <PostEditor content={post.content} isPublic={post.is_public} hasMedia={post.media_urls.length > 0} people={people} onSave={saveEdit} onCancel={() => setEditing(false)} />
+        ? <PostEditor content={post.content} isPublic={post.is_public} hasMedia={post.media_urls.length > 0} forCircle={Boolean(post.circle)} people={people} onSave={saveEdit} onCancel={() => setEditing(false)} />
         : post.content && <RichText text={post.content} mentions={post.mentions} personLink={personLink} />}
       <MediaGrid urls={post.media_urls} />
 

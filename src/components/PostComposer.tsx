@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Globe, Lock, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Globe, Lock, Users, X } from "lucide-react";
 import { api, errorText } from "../lib/api";
 import { uploadFiles } from "../lib/storage";
 import { useAuth } from "../auth/AuthProvider";
@@ -7,13 +7,23 @@ import Avatar from "./Avatar";
 import ImagePicker from "./ImagePicker";
 import MentionInput from "./MentionInput";
 import { usePeople } from "../lib/people";
+import type { Circle } from "../lib/types";
 
-export default function PostComposer({ onPosted }: { onPosted: () => void }) {
+export default function PostComposer({ onPosted, circles = [], circleId = null }: {
+  onPosted: () => void;
+  /** The member's circles, to choose who the post is for. */
+  circles?: Circle[];
+  /** The circle picked to begin with, when the feed shows one circle. */
+  circleId?: string | null;
+}) {
   const { user } = useAuth();
   const people = usePeople();
   const [content, setContent] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const [isPublic, setIsPublic] = useState(false);
+  const [forCircle, setForCircle] = useState(circleId);
+  useEffect(() => setForCircle(circleId), [circleId]);
+  const circle = circles.find((c) => c.id === forCircle) ?? null;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -24,7 +34,7 @@ export default function PostComposer({ onPosted }: { onPosted: () => void }) {
     setError(null);
     try {
       const uploaded = await uploadFiles(files);
-      await api.post("/api/posts", { content, media_urls: uploaded.map((u) => u.url), is_public: isPublic });
+      await api.post("/api/posts", { content, media_urls: uploaded.map((u) => u.url), is_public: isPublic && !circle, circle_id: circle?.id ?? null });
       setContent("");
       setFiles([]);
       setIsPublic(false);
@@ -71,15 +81,31 @@ export default function PostComposer({ onPosted }: { onPosted: () => void }) {
       {error && <p className="text-sm text-rose-600">{error}</p>}
       <div className="flex flex-wrap items-center gap-2">
         <ImagePicker multiple onPick={(picked) => setFiles([...files, ...picked])} />
-        <button
-          type="button"
-          className="btn-secondary"
-          onClick={() => setIsPublic(!isPublic)}
-          title={isPublic ? "Shown on the public page" : "Only members can see this"}
-        >
-          {isPublic ? <Globe size={16} /> : <Lock size={16} />}
-          {isPublic ? "Public" : "Members only"}
-        </button>
+        {circles.length > 0 && (
+          <label className="btn-secondary cursor-pointer gap-1.5 py-0 pr-1" title="Who sees this post">
+            <Users size={16} />
+            <select
+              className="max-w-40 cursor-pointer truncate bg-transparent py-2 pr-1 outline-none"
+              aria-label="Who sees this post"
+              value={circle?.id ?? ""}
+              onChange={(e) => setForCircle(e.target.value || null)}
+            >
+              <option value="">All members</option>
+              {circles.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          </label>
+        )}
+        {!circle && (
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={() => setIsPublic(!isPublic)}
+            title={isPublic ? "Shown on the public page" : "Only members can see this"}
+          >
+            {isPublic ? <Globe size={16} /> : <Lock size={16} />}
+            {isPublic ? "Public" : "Members only"}
+          </button>
+        )}
         <button className="btn-primary ml-auto" disabled={busy}>
           {busy ? "Posting…" : "Post"}
         </button>

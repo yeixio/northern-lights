@@ -386,6 +386,30 @@ export const migrations: Record<string, Migration> = {
         .execute();
     },
   },
+
+  "2026_12_02_012_circles": {
+    async up(db: Kysely<any>) {
+      // A circle is a named part of the membership that a post can be for.
+      await db.schema
+        .createTable("circles")
+        .addColumn("id", "text", (c) => c.primaryKey())
+        .addColumn("name", "text", (c) => c.notNull())
+        .addColumn("created_by", "text", (c) => c.references("users.id").onDelete("set null"))
+        .addColumn("created_at", "text", (c) => c.notNull())
+        .execute();
+      await db.schema
+        .createTable("circle_members")
+        .addColumn("circle_id", "text", (c) => c.notNull().references("circles.id").onDelete("cascade"))
+        .addColumn("user_id", "text", (c) => c.notNull().references("users.id").onDelete("cascade"))
+        .addColumn("added_at", "text", (c) => c.notNull())
+        .addPrimaryKeyConstraint("circle_members_pk", ["circle_id", "user_id"])
+        .execute();
+      await db.schema.createIndex("circle_members_user_idx").on("circle_members").column("user_id").execute();
+      // A post for a circle goes when the circle does, so it can never become a post for everyone.
+      await db.schema.alterTable("posts")
+        .addColumn("circle_id", "text", (c) => c.references("circles.id").onDelete("cascade")).execute();
+    },
+  },
 };
 
 export const migrationProvider: MigrationProvider = {

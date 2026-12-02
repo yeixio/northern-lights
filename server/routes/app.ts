@@ -9,6 +9,7 @@ import { profile } from "../serialize.js";
 import { signFileUrls } from "../signing.js";
 import { appUrl, siteUrl } from "../url.js";
 import { unreadGroupMessages } from "./groups.js";
+import { circlesOf } from "./circles.js";
 import { blockedBy } from "./moderation.js";
 import { acceptInvite, acceptSchema, checkLogin, loginSchema } from "./auth.js";
 
@@ -18,7 +19,7 @@ import { acceptInvite, acceptSchema, checkLogin, loginSchema } from "./auth.js";
 
 /** Bump when the app-facing API changes in a way the app has to know about. */
 export const APP_API_VERSION = 1;
-const FEATURES = ["device-tokens", "pairing", "signed-files", "summary", "feed-cursor", "moderation", "account-deletion", "notifications", "conversations", "reactions", "replies", "mentions", "group-chats", "message-photos", "invite-links", "events", "birthdays", "search"];
+const FEATURES = ["device-tokens", "pairing", "signed-files", "summary", "feed-cursor", "moderation", "account-deletion", "notifications", "conversations", "reactions", "replies", "mentions", "group-chats", "message-photos", "invite-links", "events", "birthdays", "search", "circles"];
 const PAIRING_MINUTES = 5;
 
 const deviceName = z.string().trim().min(1).max(100).default("Northern Lights app");
@@ -118,6 +119,7 @@ export const appRoutes = new Hono<AppEnv>()
       .where("sender_id", "not in", blockedBy(db, user.id)).executeTakeFirst();
     const posts = await db.selectFrom("posts").select((eb) => eb.fn.countAll<number>().as("n"))
       .where("user_id", "!=", user.id).where("created_at", ">", since)
+      .where((eb) => eb.or([eb("circle_id", "is", null), eb("circle_id", "in", circlesOf(db, user.id))]))
       .where("user_id", "not in", blockedBy(db, user.id)).executeTakeFirst();
     const comments = await db.selectFrom("comments").innerJoin("posts", "posts.id", "comments.post_id")
       .select((eb) => eb.fn.countAll<number>().as("n"))

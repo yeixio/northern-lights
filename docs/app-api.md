@@ -225,6 +225,26 @@ Sites that list `birthdays`: a profile has `birthday` as `"MM-DD"` (no year)
 or `null`, set with `PATCH /api/me`. On the day, the other members get a
 `birthday` notification.
 
+## Circles
+
+Sites that list `circles` in `features`. A circle is a named part of the
+membership; a post made for a circle is seen only by the people in it.
+
+| Request | What it does |
+|---|---|
+| `GET /api/circles` | The circles the member is in, each with `name`, `created_by` and `member_ids` |
+| `POST /api/circles` with `{ "name", "member_ids": [...] }` | Makes a circle with the member in it. Answers `{ "id" }` |
+| `PATCH /api/circles/<id>` with `{ "name" }` | Renames it (the person who made it) |
+| `POST /api/circles/<id>/members` with `{ "member_ids": [...] }` | Adds people (the person who made it). They also see what was posted before |
+| `DELETE /api/circles/<id>/members/<person id>` | Leave (your own id), or take someone out (the person who made it) |
+| `DELETE /api/circles/<id>` | Removes the circle and the posts made for it (the person who made it) |
+
+`POST /api/posts` takes `"circle_id"`. A post carries `circle` as
+`{ "id", "name" }`, or `null` when it is for every member.
+`GET /api/posts?circle=<id>` lists one circle's posts. To anyone outside the
+circle the post does not exist: it is left out of lists and search, and asking
+for it by id answers 404.
+
 ## Editing a post
 
 `PATCH /api/posts/<id>` with `content` and/or `is_public`, by the author only.

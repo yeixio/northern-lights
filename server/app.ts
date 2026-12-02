@@ -23,6 +23,7 @@ import { liveRoutes } from "./routes/live.js";
 import { messageRoutes } from "./routes/messages.js";
 import { groupRoutes } from "./routes/groups.js";
 import { eventRoutes } from "./routes/events.js";
+import { circleRoutes } from "./routes/circles.js";
 import { searchRoutes } from "./routes/search.js";
 import { moderationAdminRoutes, moderationRoutes } from "./routes/moderation.js";
 import { notificationRoutes } from "./routes/notifications.js";
@@ -73,6 +74,7 @@ export function createApp(db: DB, storage: Storage, opts: { serveClient?: boolea
     .route("/", messageRoutes)
     .route("/", groupRoutes)
     .route("/", eventRoutes)
+    .route("/", circleRoutes)
     .route("/", searchRoutes)
     .route("/", moderationRoutes)
     .route("/", notificationRoutes)

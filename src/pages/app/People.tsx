@@ -1,13 +1,23 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../../lib/api";
-import { displayName, type Profile } from "../../lib/types";
+import { displayName, type Circle, type Profile } from "../../lib/types";
+import { Plus, Users } from "lucide-react";
+import { useAuth } from "../../auth/AuthProvider";
+import { useCircles } from "../../lib/circles";
+import CircleModal from "../../components/CircleModal";
+import { webRequest } from "../../components/ContentMenu";
 import Avatar from "../../components/Avatar";
 
 export default function People() {
   const [people, setPeople] = useState<Profile[]>([]);
   const [q, setQ] = useState("");
   const [blocked, setBlocked] = useState<Profile[]>([]);
+  const { user } = useAuth();
+  const { circles, reload: reloadCircles } = useCircles();
+  // "new" while making a circle, or the circle being looked at.
+  const [open, setOpen] = useState<Circle | "new" | null>(null);
+  const openNow = open && open !== "new" ? circles.find((c) => c.id === open.id) ?? open : open;
   const loadBlocked = () => api.get<Profile[]>("/api/blocks").then(setBlocked);
   useEffect(() => {
     api.get<Profile[]>("/api/people").then(setPeople);
@@ -37,6 +47,41 @@ export default function People() {
           </Link>
         ))}
       </div>
+      <section className="space-y-2 pt-6">
+        <div className="flex items-center justify-between gap-4">
+          <h2 className="text-lg font-semibold">Circles</h2>
+          <button className="btn-secondary" onClick={() => setOpen("new")}><Plus size={16} /> New circle</button>
+        </div>
+        <p className="text-sm text-ink-500">A circle is a few of the members, like close family or a committee. When you post, you can choose a circle so only its people see the post.</p>
+        {circles.length > 0 && (
+          <div className="card divide-y divide-ink-100">
+            {circles.map((c) => (
+              <div key={c.id} className="flex items-center gap-3 p-3">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary-100 text-primary-700"><Users size={16} /></span>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate font-medium">{c.name}</div>
+                  <div className="text-sm text-ink-500">{c.member_ids.length} {c.member_ids.length === 1 ? "person" : "people"}</div>
+                </div>
+                <Link className="btn-secondary" to={`/app?circle=${c.id}`}>Posts</Link>
+                <button className="btn-secondary" onClick={() => setOpen(c)}>{!c.created_by || c.created_by === user?.id ? "Manage" : "People"}</button>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+      {openNow && user && (
+        <CircleModal
+          circle={openNow === "new" ? undefined : openNow}
+          people={people}
+          me={user}
+          request={webRequest}
+          onClose={() => setOpen(null)}
+          onDone={(id) => {
+            void reloadCircles();
+            if (!id || openNow === "new") setOpen(null);
+          }}
+        />
+      )}
       {blocked.length > 0 && (
         <section className="space-y-2 pt-6">
           <h2 className="text-lg font-semibold">People you blocked</h2>

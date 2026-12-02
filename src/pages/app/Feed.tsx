@@ -1,4 +1,6 @@
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { X } from "lucide-react";
+import { useCircles } from "../../lib/circles";
 import SearchBox from "../../components/SearchBox";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../../lib/api";
@@ -11,10 +13,10 @@ import Spinner from "../../components/Spinner";
 const PAGE = 30;
 
 /** Newest posts first, live, with older ones loaded on request. */
-export function usePosts(authorId?: string) {
+export function usePosts(authorId?: string, circleId?: string | null) {
   const [posts, setPosts] = useState<Post[] | null>(null);
   const [hasMore, setHasMore] = useState(false);
-  const author = authorId ? `author=${authorId}&` : "";
+  const author = (authorId ? `author=${authorId}&` : "") + (circleId ? `circle=${circleId}&` : "");
 
   // Reloads the newest page and keeps the older posts already on screen.
   const load = useCallback(async () => {
@@ -63,13 +65,25 @@ export function MorePosts({ hasMore, loadMore, count }: { hasMore: boolean; load
 
 export default function Feed() {
   const navigate = useNavigate();
-  const { posts, reload, hasMore, loadMore } = usePosts();
+  const circleId = useSearchParams()[0].get("circle");
+  const { circles } = useCircles();
+  const circle = circles.find((c) => c.id === circleId);
+  const { posts, reload, hasMore, loadMore } = usePosts(undefined, circleId);
   return (
     <div className="mx-auto max-w-2xl space-y-4">
       <SearchBox placeholder="Search posts, people, albums and events" onSubmit={(q) => navigate(q ? `/app/search?q=${encodeURIComponent(q)}` : "/app/search")} />
-      <PostComposer onPosted={reload} />
+      {circleId && (
+        <div className="card flex items-center gap-3 px-4 py-3 text-sm">
+          <span className="min-w-0 flex-1 truncate">
+            Posts for <strong>{circle?.name ?? "this circle"}</strong>
+            {circle && <span className="text-ink-500"> · {circle.member_ids.length} {circle.member_ids.length === 1 ? "person" : "people"}</span>}
+          </span>
+          <Link to="/app" className="btn-ghost px-2" aria-label="Show all posts" title="Show all posts"><X size={16} /></Link>
+        </div>
+      )}
+      <PostComposer onPosted={reload} circles={circles} circleId={circle?.id ?? null} />
       {!posts && <Spinner full />}
-      {posts?.length === 0 && <p className="py-12 text-center text-ink-500">No posts yet. Say hello!</p>}
+      {posts?.length === 0 && <p className="py-12 text-center text-ink-500">{circleId ? "Nothing posted to this circle yet." : "No posts yet. Say hello!"}</p>}
       {posts?.map((p) => <PostCard key={p.id} post={p} onChange={reload} />)}
       <MorePosts hasMore={hasMore} loadMore={loadMore} count={posts?.length ?? 0} />
     </div>

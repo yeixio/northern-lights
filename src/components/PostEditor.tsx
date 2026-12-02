@@ -4,7 +4,9 @@ import type { Author } from "../lib/types";
 import MentionInput from "./MentionInput";
 
 /** Edits a post's words and who can see it, in place of the post's text. */
-export default function PostEditor({ content, isPublic, hasMedia, people = [], onSave, onCancel }: {
+export default function PostEditor({ content, isPublic, hasMedia, people = [], forCircle = false, onSave, onCancel }: {
+  /** A post for a circle can't be put on the public page, so the choice isn't offered. */
+  forCircle?: boolean;
   /** Members to suggest after "@". */
   people?: Author[];
   content: string;
@@ -35,9 +37,11 @@ export default function PostEditor({ content, isPublic, hasMedia, people = [], o
       <MentionInput multiline className="input min-h-24 resize-y" autoFocus maxLength={10_000} value={text} onChange={setText} people={people} />
       {error && <p className="text-sm text-rose-600">{error}</p>}
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" className="btn-secondary" onClick={() => setOpen(!open)} title={open ? "Shown on the public page" : "Only members can see this"}>
-          {open ? <Globe size={16} /> : <Lock size={16} />} {open ? "Public" : "Members only"}
-        </button>
+        {!forCircle && (
+          <button type="button" className="btn-secondary" onClick={() => setOpen(!open)} title={open ? "Shown on the public page" : "Only members can see this"}>
+            {open ? <Globe size={16} /> : <Lock size={16} />} {open ? "Public" : "Members only"}
+          </button>
+        )}
         <button type="button" className="btn-secondary ml-auto" onClick={onCancel}>Cancel</button>
         <button className="btn-primary" disabled={busy || (!text.trim() && !hasMedia)}>Save</button>
       </div>

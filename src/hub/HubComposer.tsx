@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import type { Circle } from "../lib/types";
 import MentionInput from "../components/MentionInput";
 import { useSitePeople } from "./people";
 import { X } from "lucide-react";
@@ -26,6 +27,20 @@ export default function HubComposer({ sites, onPosted }: { sites: Site[]; onPost
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // The circles on the chosen site. A site from before circles has none.
+  const [circles, setCircles] = useState<Circle[]>([]);
+  const [circleId, setCircleId] = useState("");
+  useEffect(() => {
+    setCircles([]);
+    setCircleId("");
+    if (!site) return;
+    let on = true;
+    call<Circle[]>(site, "GET", "/api/circles").then((list) => on && setCircles(list)).catch(() => {});
+    return () => {
+      on = false;
+    };
+  }, [site?.url]); // only when another site is chosen
+
   if (!site) return null;
 
   async function submit(e: React.FormEvent) {
@@ -40,7 +55,7 @@ export default function HubComposer({ sites, onPosted }: { sites: Site[]; onPost
         files.forEach((f) => form.append("file", f));
         media_urls = (await call<{ url: string }[]>(site, "POST", "/api/uploads", form)).map((u) => u.url);
       }
-      await call(site, "POST", "/api/posts", { content, media_urls });
+      await call(site, "POST", "/api/posts", { content, media_urls, ...(circleId && { circle_id: circleId }) });
       try {
         localStorage.setItem(LAST, site.url);
       } catch {
@@ -98,6 +113,15 @@ export default function HubComposer({ sites, onPosted }: { sites: Site[]; onPost
             Post to
             <select className="input w-auto py-1.5" value={site.url} onChange={(e) => setSiteUrl(e.target.value)}>
               {sites.map((s) => <option key={s.url} value={s.url}>{s.info.name}</option>)}
+            </select>
+          </label>
+        )}
+        {circles.length > 0 && (
+          <label className="flex items-center gap-2 text-sm text-ink-600">
+            For
+            <select className="input w-auto max-w-40 py-1.5" value={circleId} onChange={(e) => setCircleId(e.target.value)}>
+              <option value="">All members</option>
+              {circles.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </label>
         )}

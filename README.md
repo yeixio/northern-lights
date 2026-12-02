@@ -76,6 +76,8 @@ made up, and the photos are painted in code. Run it yourself with
 - Search across posts, comments, people, albums and events
 - Events with RSVPs (going, maybe, can't come), reminders the day before, an
   "add to my calendar" file, and members' birthdays (day and month only)
+- Circles: name a few of the members ("Close family", "Committee") and post
+  just to them. Nobody outside a circle sees it or its posts
 - Live direct messages and group chats, with photos and videos, unread
   indicators, and older messages loaded a page at a time
 - Authors can edit their posts; the feed loads older posts as you scroll

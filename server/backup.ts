@@ -27,7 +27,7 @@ export const BACKUP_FORMAT = 1;
  */
 export const BACKUP_TABLES = [
   "users", "secrets", "site_settings", "sessions", "invitations", "invite_links",
-  "posts", "comments", "reactions", "messages", "albums", "media", "files", "imports",
+  "circles", "circle_members", "posts", "comments", "reactions", "messages", "albums", "media", "files", "imports",
   "blocks", "hidden_posts", "reports", "notifications",
   "chat_groups", "chat_group_members", "chat_group_messages",
   "events", "event_rsvps", "reminders_sent",

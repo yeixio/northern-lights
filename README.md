@@ -66,6 +66,7 @@ made up, and the photos are painted in code. Run it yourself with
   can be skipped through
 - Choose per post or per album whether it also appears on the public page
 - Profiles with avatar and bio
+- Search across posts, comments, people, albums and events
 - Events with RSVPs (going, maybe, can't come), reminders the day before, an
   "add to my calendar" file, and members' birthdays (day and month only)
 - Live direct messages and group chats, with photos and videos, unread

@@ -10,6 +10,7 @@ import AddSite from "./pages/AddSite";
 import HubFeed from "./pages/HubFeed";
 import HubMessages from "./pages/HubMessages";
 import HubEvents from "./pages/HubEvents";
+import HubSearch from "./pages/HubSearch";
 import HubNotifications from "./pages/HubNotifications";
 import HubPost from "./pages/HubPost";
 import HubSites from "./pages/HubSites";
@@ -128,6 +129,7 @@ export default function HubApp() {
           <Route path="messages" element={<HubMessages />} />
           <Route path="notifications" element={<HubNotifications />} />
           <Route path="events" element={<HubEvents />} />
+          <Route path="search" element={<HubSearch />} />
           <Route path="post" element={<HubPost />} />
           <Route path="sites" element={<HubSites />} />
         </Route>

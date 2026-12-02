@@ -274,6 +274,63 @@ describe("feed and message basics", () => {
   });
 });
 
+describe("search", () => {
+  test("finds posts, comments, people, albums and events a member can see", async () => {
+    assert.equal((await anon.get("/api/search?q=waffle")).status, 401);
+    assert.deepEqual((await friend.get("/api/search?q=%20")).data, { posts: [], people: [], albums: [], events: [] });
+
+    const post = (await friend.post("/api/posts", { content: "Sunday WAFFLES with cloudberry jam" })).data.id;
+    const other = (await admin.post("/api/posts", { content: "Nothing to see" })).data.id;
+    await friend.post(`/api/posts/${other}/comments`, { content: "except maybe a waffle iron" });
+    const quiet = (await admin.post("/api/posts", { content: "100% unrelated_post" })).data.id;
+    const albumId = (await admin.post("/api/albums", { title: "Waffle house trip" })).data.id;
+    const eventId = (await admin.post("/api/events", { title: "Waffle day", starts_at: new Date(Date.now() + 86_400_000).toISOString() })).data.id;
+
+    let found = (await admin.get("/api/search?q=waffle")).data;
+    assert.deepEqual(found.posts.map((p: any) => p.id).sort(), [post, other].sort());
+    assert.equal(found.posts[0].author.first_name.length > 0, true);
+    assert.deepEqual(found.albums.map((a: any) => a.id), [albumId]);
+    assert.deepEqual(found.events.map((e: any) => e.id), [eventId]);
+    assert.deepEqual(found.people, []);
+
+    // Every word must be there, in any order and any case; % and _ are just characters.
+    found = (await admin.get(`/api/search?q=${encodeURIComponent("JAM waffles")}`)).data;
+    assert.deepEqual(found.posts.map((p: any) => p.id), [post]);
+    assert.deepEqual((await admin.get(`/api/search?q=${encodeURIComponent("waffles herring")}`)).data.posts, []);
+    assert.deepEqual((await admin.get(`/api/search?q=${encodeURIComponent("100%")}`)).data.posts.map((p: any) => p.id), [quiet]);
+    assert.deepEqual((await admin.get(`/api/search?q=${encodeURIComponent("d_p")}`)).data.posts.map((p: any) => p.id), [quiet]);
+    assert.deepEqual((await admin.get(`/api/search?q=${encodeURIComponent("%")}`)).data.posts.map((p: any) => p.id), [quiet]);
+
+    assert.deepEqual((await admin.get("/api/search?q=fran")).data.people.map((p: any) => p.id), [friendId]);
+    assert.deepEqual((await admin.get(`/api/search?q=${encodeURIComponent("friend fran")}`)).data.people.map((p: any) => p.id), [friendId]);
+
+    // Someone the reader blocked isn't found, nor a post only matched by their comment.
+    await admin.post(`/api/people/${friendId}/block`);
+    assert.deepEqual((await admin.get("/api/search?q=waffle")).data.posts, []);
+    await admin.del(`/api/people/${friendId}/block`);
+
+    // More posts come a page at a time.
+    const t = Date.now();
+    await db.insertInto("posts").values(Array.from({ length: 25 }, (_, i) => ({
+      id: `find-${String(i).padStart(2, "0")}`, user_id: friendId, content: `needle ${i}`, media_urls: "[]", is_public: 0,
+      created_at: new Date(t - i * 1000).toISOString(), updated_at: new Date(t - i * 1000).toISOString(),
+    }))).execute();
+    const first = (await admin.get("/api/search?q=needle")).data.posts;
+    assert.equal(first.length, 20);
+    const last = first.at(-1);
+    const rest = (await admin.get(`/api/search?q=needle&before=${encodeURIComponent(`${last.created_at},${last.id}`)}`)).data.posts;
+    assert.equal(rest.length, 5);
+    assert.equal(new Set([...first, ...rest].map((p: any) => p.id)).size, 25);
+
+    await db.deleteFrom("posts").where("id", "like", "find-%").execute();
+    for (const id of [post]) await friend.del(`/api/posts/${id}`);
+    for (const id of [other, quiet]) await admin.del(`/api/posts/${id}`);
+    await admin.del(`/api/albums/${albumId}`);
+    await admin.del(`/api/events/${eventId}`);
+    await db.deleteFrom("notifications").execute();
+  });
+});
+
 describe("events and birthdays", () => {
   const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString();
 

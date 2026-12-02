@@ -1,5 +1,5 @@
 import { NavLink, Outlet, Link } from "react-router-dom";
-import { Bell, CalendarDays, Globe, Home, Images, LogOut, Mail, Moon, Palette, ShieldCheck, Smartphone, Sun, UserCog, UserPlus, Users } from "lucide-react";
+import { Bell, CalendarDays, Globe, Search, Home, Images, LogOut, Mail, Moon, Palette, ShieldCheck, Smartphone, Sun, UserCog, UserPlus, Users } from "lucide-react";
 import { useAuth } from "../auth/AuthProvider";
 import { useSite } from "../lib/site";
 import SiteLogo from "./SiteLogo";
@@ -54,6 +54,7 @@ export default function AppLayout() {
           <span className="truncate">{name}</span>
         </Link>
         <nav className="flex-1 space-y-1 px-3 py-4">
+          <NavLink to="/app/search" className={link}><Search size={18} /> Search</NavLink>
           {nav.map(({ to, label, icon: Icon, end }) => (
             <NavLink key={to} to={to} end={end} className={link}>
               <Icon size={18} /> {label}

@@ -197,6 +197,14 @@ Group messages count in `unread_messages`, arrive as `messages` events, and
 are reported like any message (`"kind": "message"`). Messages from someone the
 member blocked are left out.
 
+## Search
+
+`GET /api/search?q=<words>` (sites that list `search` in `features`) answers
+`{ "posts", "people", "albums", "events" }`: what the member can see that has
+every word, in any order and any case. Posts are also found by the comments
+under them, albums by their photo captions. Posts come 20 at a time; pass
+`before=<created_at>,<id>` of the last one for the next 20.
+
 ## Events and birthdays
 
 Sites that list `events` in `features`:

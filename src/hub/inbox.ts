@@ -71,6 +71,8 @@ export interface Summary {
   /** The signed-in person, from sites that send it. */
   user?: Profile;
   unread_messages: number;
+  /** Missing on sites that don't have notifications yet. */
+  unread_notifications?: number;
   new_posts: number;
   new_comments_on_my_posts: number;
   new_likes_on_my_posts: number;
@@ -107,5 +109,5 @@ export function useSummaries(sites: Site[]) {
   useSiteEvents(sites, (site) => void reload(site));
 
   const total = (k: Exclude<keyof Summary, "user">) => sites.reduce((n, s) => n + (summaries[s.url]?.[k] ?? 0), 0);
-  return { summaries, unreadMessages: total("unread_messages") };
+  return { summaries, unreadMessages: total("unread_messages"), unreadNotifications: total("unread_notifications") };
 }

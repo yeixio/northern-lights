@@ -16,7 +16,7 @@ const CACHE = "nl-hub-feed";
 
 const empty = (): Lane<FeedPost> => ({ posts: [], done: false, error: null, loading: true });
 
-function fromSite(site: Site, p: Post): FeedPost {
+export function fromSite(site: Site, p: Post): FeedPost {
   return {
     ...p,
     media_urls: p.media_urls.map((u) => abs(site, u)!),

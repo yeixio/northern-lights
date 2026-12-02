@@ -20,6 +20,8 @@ import GetApp from "./pages/app/GetApp";
 import Admin from "./pages/app/Admin";
 import Appearance from "./pages/app/Appearance";
 import Account from "./pages/app/Account";
+import Notifications from "./pages/app/Notifications";
+import PostPage from "./pages/app/PostPage";
 import SiteSettings from "./pages/app/SiteSettings";
 import { SiteProvider } from "./lib/site";
 
@@ -42,6 +44,8 @@ export default function App() {
             <Route path="app" element={<RequireMember />}>
               <Route element={<AppLayout />}>
                 <Route index element={<Feed />} />
+                <Route path="posts/:id" element={<PostPage />} />
+                <Route path="notifications" element={<Notifications />} />
                 <Route path="people" element={<People />} />
                 <Route path="people/:id" element={<ProfilePage />} />
                 <Route path="messages" element={<Messages />} />

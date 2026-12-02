@@ -9,6 +9,8 @@ import {
 import { newId, now, type DB } from "../db/index.js";
 import { mailEnabled, sendMail } from "../mail.js";
 import { parseJson } from "../appearance.js";
+import { notify } from "../notify.js";
+import { siteUrl } from "../url.js";
 import { profile } from "../serialize.js";
 import { appUrl } from "../url.js";
 import { config } from "../config.js";
@@ -31,9 +33,10 @@ export async function checkLogin(db: DB, body: z.infer<typeof loginSchema>) {
 }
 
 /** Creates the account an invite is for and returns its id. */
-export async function acceptInvite(db: DB, body: z.infer<typeof acceptSchema>) {
+export async function acceptInvite(db: DB, body: z.infer<typeof acceptSchema>, siteUrl: string) {
   const id = newId();
   const t = now();
+  let invitedBy: string | null = null;
   await db.transaction().execute(async (trx) => {
     const invite = await trx.selectFrom("invitations").selectAll()
       .where("token_hash", "=", hashToken(body.token))
@@ -41,6 +44,7 @@ export async function acceptInvite(db: DB, body: z.infer<typeof acceptSchema>) {
       .where("expires_at", ">", t)
       .executeTakeFirst();
     if (!invite) throw new HTTPException(400, { message: "This invite has expired or was already used" });
+    invitedBy = invite.invited_by;
     const taken = await trx.selectFrom("users").select("id").where("email", "=", invite.email).executeTakeFirst();
     if (taken) throw new HTTPException(409, { message: "An account with this email already exists. Try signing in." });
     await trx.insertInto("users").values({
@@ -51,6 +55,7 @@ export async function acceptInvite(db: DB, body: z.infer<typeof acceptSchema>) {
     await trx.updateTable("invitations").set({ accepted_at: t }).where("email", "=", invite.email)
       .where("accepted_at", "is", null).execute();
   });
+  if (invitedBy) await notify(db, siteUrl, { userId: invitedBy, actorId: id, kind: "joined" });
   return id;
 }
 
@@ -171,7 +176,7 @@ export const authRoutes = new Hono<AppEnv>()
 
   .post("/invitations/accept", async (c) => {
     const db = c.get("db");
-    const id = await acceptInvite(db, acceptSchema.parse(await c.req.json()));
+    const id = await acceptInvite(db, acceptSchema.parse(await c.req.json()), siteUrl(c));
     await startSession(c, db, id);
     return c.json({ ok: true });
   });

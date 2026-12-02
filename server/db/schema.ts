@@ -1,4 +1,4 @@
-import type { Insertable, Selectable, Updateable } from "kysely";
+import type { Generated, Insertable, Selectable, Updateable } from "kysely";
 
 // Column types are kept portable across SQLite and Postgres:
 // ids are text UUIDs, timestamps are ISO-8601 text, booleans are 0/1 integers,
@@ -16,6 +16,8 @@ export interface UsersTable {
   is_admin: number;
   is_active: number;
   preferences: string | null; // JSON, see server/appearance.ts
+  notify_email: Generated<number>; // 1 = email me about new activity
+  notified_at: string | null; // when the last activity email went out
   created_at: string;
   updated_at: string;
 }
@@ -178,6 +180,17 @@ export interface ReportsTable {
   created_at: string;
 }
 
+export interface NotificationsTable {
+  id: string;
+  user_id: string; // who it is for
+  actor_id: string; // who did it
+  kind: "comment" | "also_commented" | "like" | "joined" | "report";
+  post_id: string | null;
+  text: string;
+  read: number;
+  created_at: string;
+}
+
 export interface Database {
   users: UsersTable;
   sessions: SessionsTable;
@@ -197,6 +210,7 @@ export interface Database {
   blocks: BlocksTable;
   hidden_posts: HiddenPostsTable;
   reports: ReportsTable;
+  notifications: NotificationsTable;
 }
 
 export type User = Selectable<UsersTable>;

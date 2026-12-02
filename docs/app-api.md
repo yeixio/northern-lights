@@ -99,6 +99,7 @@ enough to ask every site often (`since` defaults to a week ago):
 {
   "since": "2026-10-23T08:00:00.000Z",
   "unread_messages": 2,
+  "unread_notifications": 1,
   "new_posts": 5,
   "new_comments_on_my_posts": 1,
   "new_likes_on_my_posts": 3
@@ -129,3 +130,18 @@ With `keep_posts: true` the account is closed but its posts, comments and
 photos stay, shown as from a "Former member". The only admin of a site has to
 make someone else an admin first. `GET /api/me/export` returns the member's
 own data as JSON.
+
+## Notifications
+
+Sites that list `notifications` in `features` keep a list per member:
+
+- `GET /api/notifications` returns `{ items, unread, email, mail_enabled }`.
+  Each item has `kind` (`comment`, `also_commented`, `like`, `joined` or
+  `report`), `actor`, `post_id`, `text`, `read` and `created_at`. It returns
+  the newest 50; pass `before=<created_at>` for older ones.
+- `POST /api/notifications/read` marks all read, or only `{ "ids": [...] }`.
+- `GET /api/posts/<id>` returns one post, for opening a notification.
+- `PUT /api/me/notifications` with `{ "email": true }` turns on email about
+  new activity (messages, comments and replies; at most one every 30 minutes).
+
+The events stream sends a `notifications` event when the member's list changes.

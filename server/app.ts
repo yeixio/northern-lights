@@ -22,6 +22,7 @@ import { inviteRoutes } from "./routes/invites.js";
 import { liveRoutes } from "./routes/live.js";
 import { messageRoutes } from "./routes/messages.js";
 import { moderationAdminRoutes, moderationRoutes } from "./routes/moderation.js";
+import { notificationRoutes } from "./routes/notifications.js";
 import { publicRoutes } from "./routes/public.js";
 import { socialRoutes } from "./routes/social.js";
 
@@ -68,6 +69,7 @@ export function createApp(db: DB, storage: Storage, opts: { serveClient?: boolea
     .route("/", inviteRoutes)
     .route("/", messageRoutes)
     .route("/", moderationRoutes)
+    .route("/", notificationRoutes)
     .route("/", liveRoutes)
     .route("/", uploadRoutes(storage))
     .route("/", albumRoutes(storage))

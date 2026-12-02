@@ -9,6 +9,8 @@ import { publish } from "../events.js";
 import { authorColumns, bool, profile, withAuthor } from "../serialize.js";
 import { fileUrlSchema as fileUrl } from "../signing.js";
 import { blockedBy } from "./moderation.js";
+import { notify } from "../notify.js";
+import { siteUrl } from "../url.js";
 
 
 function postQuery(db: DB, viewerId: string) {
@@ -75,6 +77,13 @@ export const socialRoutes = new Hono<AppEnv>()
     return c.json((await q.execute()).map(serializePost));
   })
 
+  .get("/posts/:id", async (c) => {
+    const user = requireUser(c);
+    const row = await postQuery(c.get("db"), user.id).where("posts.id", "=", c.req.param("id")).executeTakeFirst();
+    if (!row) throw new HTTPException(404, { message: "Post not found" });
+    return c.json(serializePost(row));
+  })
+
   .post("/posts", async (c) => {
     const user = requireUser(c);
     const body = z.object({
@@ -130,6 +139,10 @@ export const socialRoutes = new Hono<AppEnv>()
       .values({ id: newId(), post_id: post.id, user_id: user.id, type: "like", created_at: now() })
       .onConflict((oc) => oc.columns(["user_id", "post_id"]).doNothing())
       .execute();
+    // One notification per person and post, however often they like and unlike.
+    const told = await db.selectFrom("notifications").select("id").where("kind", "=", "like")
+      .where("actor_id", "=", user.id).where("post_id", "=", post.id).executeTakeFirst();
+    if (!told) await notify(db, siteUrl(c), { userId: post.user_id, actorId: user.id, kind: "like", postId: post.id, text: post.content });
     publish({ type: "posts" });
     return c.json({ ok: true });
   })
@@ -162,6 +175,13 @@ export const socialRoutes = new Hono<AppEnv>()
     const { content } = z.object({ content: z.string().trim().min(1).max(5000) }).parse(await c.req.json());
     await db.insertInto("comments")
       .values({ id: newId(), post_id: post.id, user_id: user.id, content, created_at: now() }).execute();
+    // Tell the post's author, and everyone else who commented on it before.
+    await notify(db, siteUrl(c), { userId: post.user_id, actorId: user.id, kind: "comment", postId: post.id, text: content });
+    const others = await db.selectFrom("comments").select("user_id").distinct()
+      .where("post_id", "=", post.id).where("user_id", "not in", [user.id, post.user_id]).execute();
+    for (const o of others) {
+      await notify(db, siteUrl(c), { userId: o.user_id, actorId: user.id, kind: "also_commented", postId: post.id, text: content });
+    }
     publish({ type: "posts" });
     return c.json({ ok: true }, 201);
   })

@@ -105,6 +105,25 @@ export interface Invitation {
   created_at: string;
 }
 
+/** Something that happened that the member may want to know about. */
+export interface Notification {
+  id: string;
+  kind: "comment" | "also_commented" | "like" | "joined" | "report";
+  post_id: string | null;
+  text: string;
+  read: boolean;
+  created_at: string;
+  actor: Author;
+}
+
+export interface NotificationList {
+  items: Notification[];
+  unread: number;
+  /** Whether this member gets email about new activity, and whether the site can send any. */
+  email: boolean;
+  mail_enabled: boolean;
+}
+
 /** Something a member reported, as admins see it. */
 export interface Report {
   id: string;

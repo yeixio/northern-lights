@@ -1,10 +1,11 @@
 import { NavLink, Outlet, Link } from "react-router-dom";
-import { Globe, Home, Images, LogOut, Mail, Moon, Palette, ShieldCheck, Smartphone, Sun, UserCog, UserPlus, Users } from "lucide-react";
+import { Bell, Globe, Home, Images, LogOut, Mail, Moon, Palette, ShieldCheck, Smartphone, Sun, UserCog, UserPlus, Users } from "lucide-react";
 import { useAuth } from "../auth/AuthProvider";
 import { useSite } from "../lib/site";
 import SiteLogo from "./SiteLogo";
 import { displayName } from "../lib/types";
 import Avatar from "./Avatar";
+import { useUnreadNotifications } from "../lib/notifications";
 
 const link = ({ isActive }: { isActive: boolean }) =>
   `flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition ${
@@ -32,6 +33,7 @@ export default function AppLayout() {
   const { user: profile, signOut } = useAuth();
   const { settings } = useSite();
   const name = settings?.site_name ?? "Northern Lights";
+  const unread = useUnreadNotifications();
   const nav = [
     { to: "/app", label: "Feed", icon: Home, end: true },
     { to: "/app/people", label: "People", icon: Users },
@@ -56,6 +58,10 @@ export default function AppLayout() {
               <Icon size={18} /> {label}
             </NavLink>
           ))}
+          <NavLink to="/app/notifications" className={link}>
+            <Bell size={18} /> Notifications
+            {unread > 0 && <span className="ml-auto rounded-full bg-primary-600 px-1.5 text-xs font-semibold text-on-primary">{unread > 99 ? "99+" : unread}</span>}
+          </NavLink>
         </nav>
         <div className="space-y-1 border-t border-ink-200 px-3 py-3">
           <Link to="/" className={link({ isActive: false })}><Globe size={18} /> Public page</Link>
@@ -82,6 +88,10 @@ export default function AppLayout() {
           <SiteLogo className="h-7 w-7" /> <span className="truncate">{name}</span>
         </Link>
         <div className="flex items-center gap-1">
+          <Link to="/app/notifications" className={`${iconBtn} relative`} aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"}>
+            <Bell size={18} />
+            {unread > 0 && <span className="absolute top-1.5 right-1.5 h-2.5 w-2.5 rounded-full bg-primary-600" />}
+          </Link>
           <Link to="/" className={iconBtn} aria-label="Public page"><Globe size={18} /></Link>
           <Link to="/app/settings" className={iconBtn} aria-label="Appearance"><Palette size={18} /></Link>
           <Link to="/app/get-app" className={iconBtn} aria-label="Get the app"><Smartphone size={18} /></Link>

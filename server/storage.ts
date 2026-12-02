@@ -3,9 +3,15 @@ import path from "node:path";
 import { Readable } from "node:stream";
 import { config } from "./config.js";
 
+export interface ByteRange {
+  start: number;
+  end: number;
+}
+
 export interface Storage {
   put(key: string, data: Buffer, mime: string): Promise<void>;
-  get(key: string): Promise<ReadableStream | null>;
+  /** The whole file, or only bytes `start` to `end` (inclusive) of it. */
+  get(key: string, range?: ByteRange): Promise<ReadableStream | null>;
   remove(key: string): Promise<void>;
 }
 
@@ -19,10 +25,10 @@ class LocalStorage implements Storage {
   async put(key: string, data: Buffer) {
     await fs.promises.writeFile(this.file(key), data);
   }
-  async get(key: string) {
+  async get(key: string, range?: ByteRange) {
     const file = this.file(key);
     if (!fs.existsSync(file)) return null;
-    return Readable.toWeb(fs.createReadStream(file)) as ReadableStream;
+    return Readable.toWeb(fs.createReadStream(file, range)) as ReadableStream;
   }
   async remove(key: string) {
     await fs.promises.rm(this.file(key), { force: true });
@@ -48,10 +54,13 @@ class S3Storage implements Storage {
     const { s3, PutObjectCommand } = await this.client;
     await s3.send(new PutObjectCommand({ Bucket: this.opts.bucket, Key: this.opts.prefix + key, Body: data, ContentType: mime }));
   }
-  async get(key: string) {
+  async get(key: string, range?: ByteRange) {
     const { s3, GetObjectCommand } = await this.client;
     try {
-      const res = await s3.send(new GetObjectCommand({ Bucket: this.opts.bucket, Key: this.opts.prefix + key }));
+      const res = await s3.send(new GetObjectCommand({
+        Bucket: this.opts.bucket, Key: this.opts.prefix + key,
+        Range: range ? `bytes=${range.start}-${range.end}` : undefined,
+      }));
       return (res.Body?.transformToWebStream() as ReadableStream | undefined) ?? null;
     } catch {
       return null;

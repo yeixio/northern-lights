@@ -4,6 +4,7 @@ import { sql } from "kysely";
 import { requireUser, type AppEnv } from "../auth.js";
 import { config } from "../config.js";
 import { now, type DB } from "../db/index.js";
+import { canResize, ensureVariant, heicToJpeg, pickWidth } from "../images.js";
 import { validFileSignature } from "../signing.js";
 import type { Storage } from "../storage.js";
 
@@ -45,11 +46,35 @@ export async function saveUpload(db: DB, storage: Storage, ownerId: string, file
       throw new HTTPException(507, { message: "This site's storage is full. Remove some photos or videos, or ask the site's admin about more space." });
     }
   }
-  const key = `${crypto.randomUUID()}.${EXT[file.type]}`;
-  await storage.put(key, Buffer.from(await file.arrayBuffer()), file.type);
+  let data: Buffer = Buffer.from(await file.arrayBuffer());
+  let mime = file.type;
+  if (/^image\/hei[cf]$/.test(mime)) {
+    // Most browsers can't show iPhone's HEIC format, so keep a JPEG instead.
+    const jpeg = await heicToJpeg(data);
+    if (jpeg) [data, mime] = [jpeg, "image/jpeg"];
+  }
+  const key = `${crypto.randomUUID()}.${EXT[mime]}`;
+  await storage.put(key, data, mime);
   await db.insertInto("files")
-    .values({ key, owner_id: ownerId, mime: file.type, size: file.size, created_at: now() }).execute();
-  return { key, url: `/files/${key}`, type: file.type.startsWith("video/") ? "video" as const : "image" as const };
+    .values({ key, owner_id: ownerId, mime, size: data.length, created_at: now() }).execute();
+  return { key, url: `/files/${key}`, type: mime.startsWith("video/") ? "video" as const : "image" as const };
+}
+
+/** Reads a single "bytes=a-b", "bytes=a-" or "bytes=-n" range. null means "send it all". */
+export function parseRange(header: string | undefined, size: number): { start: number; end: number } | "invalid" | null {
+  if (!header) return null;
+  const m = /^bytes=(\d*)-(\d*)$/.exec(header.trim());
+  if (!m || (m[1] === "" && m[2] === "")) return null; // several ranges or another unit: send the whole file
+  let start: number, end: number;
+  if (m[1] === "") {
+    start = Math.max(0, size - Number(m[2]));
+    end = size - 1;
+  } else {
+    start = Number(m[1]);
+    end = m[2] === "" ? size - 1 : Math.min(Number(m[2]), size - 1);
+  }
+  if (start >= size || start > end) return "invalid";
+  return { start, end };
 }
 
 export const uploadRoutes = (storage: Storage) => new Hono<AppEnv>()
@@ -75,15 +100,41 @@ export const fileRoutes = (storage: Storage) => new Hono<AppEnv>()
     // Members see every file; the app uses signed links (server/signing.ts).
     const member = c.get("user") !== null || (await validFileSignature(db, key, c.req.query("exp"), c.req.query("sig")));
     if (!member && !(await isPublicFile(db, key))) return c.notFound();
-    const stream = await storage.get(key);
+    const headers: Record<string, string> = {
+      "Cache-Control": member ? "private, max-age=86400" : "public, max-age=3600",
+      "X-Content-Type-Options": "nosniff",
+      "Content-Security-Policy": "default-src 'none'; sandbox",
+    };
+
+    // ?w=480 asks for a smaller copy of a photo; anything that can't be resized comes back as it is.
+    const width = canResize(meta.mime) ? pickWidth(c.req.query("w")) : null;
+    const variant = width ? await ensureVariant(storage, key, width) : null;
+    if (variant) {
+      const small = await storage.get(variant.key);
+      if (small) {
+        return new Response(small, { headers: { ...headers, "Content-Type": "image/webp", "Content-Length": String(variant.size) } });
+      }
+    }
+
+    // Videos are fetched in pieces (Range), which is what lets a player seek
+    // and what Safari needs to play them at all.
+    headers["Accept-Ranges"] = "bytes";
+    headers["Content-Type"] = meta.mime;
+    const range = parseRange(c.req.header("range"), meta.size);
+    if (range === "invalid") {
+      return new Response(null, { status: 416, headers: { ...headers, "Content-Range": `bytes */${meta.size}` } });
+    }
+    const stream = await storage.get(key, range ?? undefined);
     if (!stream) return c.notFound();
-    return new Response(stream, {
-      headers: {
-        "Content-Type": meta.mime,
-        "Content-Length": String(meta.size),
-        "Cache-Control": member ? "private, max-age=86400" : "public, max-age=3600",
-        "X-Content-Type-Options": "nosniff",
-        "Content-Security-Policy": "default-src 'none'; sandbox",
-      },
-    });
+    if (range) {
+      return new Response(stream, {
+        status: 206,
+        headers: {
+          ...headers,
+          "Content-Range": `bytes ${range.start}-${range.end}/${meta.size}`,
+          "Content-Length": String(range.end - range.start + 1),
+        },
+      });
+    }
+    return new Response(stream, { headers: { ...headers, "Content-Length": String(meta.size) } });
   });

@@ -1,3 +1,4 @@
+import { sized } from "../lib/media";
 import { Link } from "react-router-dom";
 import { PRESETS, type PresetId } from "../lib/theme";
 import { abs, type Site } from "./sites";
@@ -20,7 +21,7 @@ export function siteColor(site: Site) {
 
 export function SiteLogo({ site, className = "h-8 w-8" }: { site: Site; className?: string }) {
   const logo = abs(site, site.info.logo_url);
-  if (logo) return <img src={logo} alt="" className={`${className} shrink-0 rounded-lg object-cover`} />;
+  if (logo) return <img src={sized(logo, 160)} alt="" className={`${className} shrink-0 rounded-lg object-cover`} />;
   return (
     <div className={`${className} flex shrink-0 items-center justify-center rounded-lg text-sm font-semibold text-white`} style={{ background: siteColor(site) }}>
       {site.info.name.slice(0, 1).toUpperCase()}

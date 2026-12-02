@@ -8,6 +8,7 @@ import { publish } from "../events.js";
 import { profile } from "../serialize.js";
 import type { Storage } from "../storage.js";
 import { fileKey } from "./files.js";
+import { removeVariants } from "../images.js";
 
 // A member's own account: a copy of everything they put on the site, and
 // deleting the account for good. Both work from the website and the app.
@@ -47,7 +48,7 @@ export async function eraseAccount(db: DB, storage: Storage, userId: string) {
   }
   // Posts, comments, likes, messages, sessions, invitations they sent and blocks go with the row.
   await db.deleteFrom("users").where("id", "=", userId).execute();
-  await Promise.all(gone.map((key) => storage.remove(key).catch(() => undefined)));
+  await Promise.all(gone.map((key) => storage.remove(key).catch(() => undefined).then(() => removeVariants(storage, key))));
 }
 
 /**
@@ -80,6 +81,7 @@ export async function anonymizeAccount(db: DB, storage: Storage, userId: string)
     if (!used && !(await usedBySite(db, url))) {
       await db.deleteFrom("files").where("key", "=", key).execute();
       await storage.remove(key).catch(() => undefined);
+      await removeVariants(storage, key);
     }
   }
 }

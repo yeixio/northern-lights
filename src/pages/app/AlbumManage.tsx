@@ -1,3 +1,4 @@
+import { sized } from "../../lib/media";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Star, Trash2, X } from "lucide-react";
@@ -82,7 +83,7 @@ export default function AlbumManage() {
             <button className="h-full w-full" onClick={() => setOpen(m)}>
               {m.type === "video"
                 ? <video src={m.url} className="h-full w-full object-cover" muted />
-                : <img src={m.url} alt={m.caption ?? ""} loading="lazy" className="h-full w-full object-cover" />}
+                : <img src={sized(m.url, 480)} alt={m.caption ?? ""} loading="lazy" className="h-full w-full object-cover" />}
             </button>
             {canEdit && (
               <div className="absolute inset-x-0 top-0 flex justify-end gap-1 p-1 opacity-0 transition group-hover:opacity-100">
@@ -104,7 +105,7 @@ export default function AlbumManage() {
           <button className="absolute top-4 right-4 text-white" aria-label="Close"><X /></button>
           {open.type === "video"
             ? <video src={open.url} controls autoPlay className="max-h-[85vh] max-w-full" onClick={(e) => e.stopPropagation()} />
-            : <img src={open.url} alt={open.caption ?? ""} className="max-h-[85vh] max-w-full object-contain" />}
+            : <img src={sized(open.url, 1920)} alt={open.caption ?? ""} className="max-h-[85vh] max-w-full object-contain" />}
         </div>
       )}
     </div>

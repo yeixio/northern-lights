@@ -119,7 +119,7 @@ export default function Admin() {
                   {p.is_admin && <span className="ml-2 rounded bg-accent-100 px-1.5 py-0.5 text-xs text-accent-700">Admin</span>}
                   {!p.is_active && <span className="ml-2 rounded bg-rose-100 px-1.5 py-0.5 text-xs text-rose-700">Suspended</span>}
                 </div>
-                <div className="text-xs text-ink-500">{p.email}</div>
+                <div className="text-xs text-ink-500">{p.email.endsWith("@deleted.invalid") ? "Deleted their account and left their posts. Remove to delete the posts too." : p.email}</div>
               </div>
               {p.id !== me?.id ? (
                 <div className="flex flex-wrap gap-2">

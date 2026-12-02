@@ -65,6 +65,8 @@ made up, and the photos are painted in code. Run it yourself with
 - Import your photos, videos and albums (and optionally posts) from a Facebook
   "Download your information" export, with captions and original dates
 - Admin tools: suspend, restore, promote, or remove members, and make reset links
+- Members can change their password, download a copy of their data, and delete
+  their own account, on the website and in the app
 - Members can hide a post, block a person, and report a post, comment, message
   or person; admins review reports under **Admin** and are emailed when email
   is set up

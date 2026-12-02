@@ -74,6 +74,11 @@ export function updateSite(url: string, change: Partial<Site>) {
   write(sites.map((s) => (s.url === url ? { ...s, ...change } : s)));
 }
 
+/** Drops a site from the app without calling it, e.g. after the account there was deleted. */
+export function forgetSite(site: Site) {
+  write(sites.filter((s) => s.url !== site.url));
+}
+
 export async function removeSite(site: Site) {
   // Sign this device out on the site too; if it can't be reached, forget it anyway.
   await call(site, "POST", "/api/auth/logout").catch(() => undefined);

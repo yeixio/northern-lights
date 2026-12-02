@@ -71,7 +71,7 @@ export async function anonymizeAccount(db: DB, storage: Storage, userId: string)
     await trx.updateTable("users").set({
       email: `deleted-${userId}@deleted.invalid`,
       password_hash: await hashPassword(randomBytes(32).toString("hex")),
-      first_name: "Former", last_name: "member", display_name: null, bio: null, avatar_url: null, notify_email: 0,
+      first_name: "Former", last_name: "member", display_name: null, bio: null, avatar_url: null, birthday: null, notify_email: 0,
       preferences: null, is_admin: 0, is_active: 0, updated_at: now(),
     }).where("id", "=", userId).execute();
   });

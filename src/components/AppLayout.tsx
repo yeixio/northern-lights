@@ -1,5 +1,5 @@
 import { NavLink, Outlet, Link } from "react-router-dom";
-import { Bell, Globe, Home, Images, LogOut, Mail, Moon, Palette, ShieldCheck, Smartphone, Sun, UserCog, UserPlus, Users } from "lucide-react";
+import { Bell, CalendarDays, Globe, Home, Images, LogOut, Mail, Moon, Palette, ShieldCheck, Smartphone, Sun, UserCog, UserPlus, Users } from "lucide-react";
 import { useAuth } from "../auth/AuthProvider";
 import { useSite } from "../lib/site";
 import SiteLogo from "./SiteLogo";
@@ -39,6 +39,7 @@ export default function AppLayout() {
     { to: "/app/people", label: "People", icon: Users },
     { to: "/app/messages", label: "Messages", icon: Mail },
     { to: "/app/albums", label: "Albums", icon: Images },
+    { to: "/app/events", label: "Events", icon: CalendarDays },
     { to: "/app/invite", label: "Invite", icon: UserPlus },
     ...(profile?.is_admin ? [{ to: "/app/admin", label: "Admin", icon: ShieldCheck }] : []),
   ];

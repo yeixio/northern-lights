@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { BrowserRouter, Link, Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { App as NativeApp } from "@capacitor/app";
-import { Bell, Home, LayoutGrid, Mail, Plus } from "lucide-react";
+import { Bell, Home, LayoutGrid, Mail, Plus, CalendarDays } from "lucide-react";
 import { applyTheme, DEFAULT_THEME, resolveTheme } from "../lib/theme";
 import { useSummaries } from "./inbox";
 import { linkPath } from "./links";
@@ -9,6 +9,7 @@ import { isNative } from "./native";
 import AddSite from "./pages/AddSite";
 import HubFeed from "./pages/HubFeed";
 import HubMessages from "./pages/HubMessages";
+import HubEvents from "./pages/HubEvents";
 import HubNotifications from "./pages/HubNotifications";
 import HubPost from "./pages/HubPost";
 import HubSites from "./pages/HubSites";
@@ -61,6 +62,7 @@ function Layout() {
   const nav = [
     { to: "/", label: "Feed", icon: Home, end: true },
     { to: "/messages", label: "Messages", icon: Mail, badge: unreadMessages },
+    { to: "/events", label: "Events", icon: CalendarDays },
     { to: "/notifications", label: "Notifications", icon: Bell, badge: unreadNotifications },
     { to: "/sites", label: "Sites", icon: LayoutGrid },
   ];
@@ -125,6 +127,7 @@ export default function HubApp() {
           <Route path="add" element={<AddRoute />} />
           <Route path="messages" element={<HubMessages />} />
           <Route path="notifications" element={<HubNotifications />} />
+          <Route path="events" element={<HubEvents />} />
           <Route path="post" element={<HubPost />} />
           <Route path="sites" element={<HubSites />} />
         </Route>

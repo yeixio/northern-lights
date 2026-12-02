@@ -18,6 +18,7 @@ export interface UsersTable {
   preferences: string | null; // JSON, see server/appearance.ts
   notify_email: Generated<number>; // 1 = email me about new activity
   notified_at: string | null; // when the last activity email went out
+  birthday: string | null; // "MM-DD"; the year is never stored
   pending: Generated<number>; // 1 = asked to join with a shared link and waits for an admin
   created_at: string;
   updated_at: string;
@@ -59,6 +60,31 @@ export interface InviteLinksTable {
   needs_approval: Generated<number>;
   /** null = until an admin removes it. */
   expires_at: string | null;
+  created_at: string;
+}
+
+export interface EventsTable {
+  id: string;
+  created_by: string;
+  title: string;
+  description: Generated<string>;
+  location: Generated<string>;
+  starts_at: string;
+  ends_at: string | null;
+  all_day: Generated<number>;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface EventRsvpsTable {
+  event_id: string;
+  user_id: string;
+  status: "going" | "maybe" | "no";
+  updated_at: string;
+}
+
+export interface RemindersSentTable {
+  key: string;
   created_at: string;
 }
 
@@ -228,7 +254,7 @@ export interface NotificationsTable {
   id: string;
   user_id: string; // who it is for
   actor_id: string; // who did it
-  kind: "comment" | "also_commented" | "reply" | "mention" | "like" | "joined" | "join_request" | "report";
+  kind: "comment" | "also_commented" | "reply" | "mention" | "like" | "joined" | "join_request" | "report" | "event" | "event_reminder" | "birthday";
   post_id: string | null;
   text: string;
   read: number;
@@ -242,6 +268,9 @@ export interface Database {
   secrets: SecretsTable;
   invitations: InvitationsTable;
   invite_links: InviteLinksTable;
+  events: EventsTable;
+  event_rsvps: EventRsvpsTable;
+  reminders_sent: RemindersSentTable;
   password_resets: PasswordResetsTable;
   site_settings: SiteSettingsTable;
   posts: PostsTable;

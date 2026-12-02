@@ -4,6 +4,7 @@ import { config } from "./config.js";
 import { openDatabase } from "./db/index.js";
 import { mailSource } from "./mail.js";
 import { createStorage } from "./storage.js";
+import { startReminders } from "./reminders.js";
 
 const db = await openDatabase(config.databaseUrl);
 const storage = createStorage();
@@ -15,6 +16,8 @@ serve({ fetch: app.fetch, port: config.port, hostname: config.host }, (info) => 
   console.log(`Northern Lights listening on http://localhost:${info.port}`);
   console.log(`  database: ${kind}   storage: ${config.storage.driver}   email: ${mail}`);
 });
+
+startReminders(db);
 
 const shutdown = async () => {
   await db.destroy();

@@ -287,6 +287,8 @@ export const socialRoutes = new Hono<AppEnv>()
       display_name: z.string().trim().max(100).nullable().optional(),
       bio: z.string().trim().max(2000).nullable().optional(),
       avatar_url: fileUrl.nullable().optional(),
+      // Day and month only, as "MM-DD".
+      birthday: z.string().regex(/^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, "Use a month and a day").nullable().optional(),
     }).parse(await c.req.json());
     const db = c.get("db");
     await db.updateTable("users").set({

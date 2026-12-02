@@ -12,6 +12,8 @@ export function profile(u: User) {
     display_name: u.display_name,
     bio: u.bio,
     avatar_url: u.avatar_url,
+    /** "MM-DD", or null when the member hasn't said. */
+    birthday: u.birthday,
     is_admin: bool(u.is_admin),
     is_active: bool(u.is_active),
     created_at: u.created_at,

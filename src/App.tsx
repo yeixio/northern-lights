@@ -16,6 +16,7 @@ import Albums from "./pages/app/Albums";
 import AlbumManage from "./pages/app/AlbumManage";
 import ImportFacebook from "./pages/app/ImportFacebook";
 import Invite from "./pages/app/Invite";
+import Events from "./pages/app/Events";
 import GetApp from "./pages/app/GetApp";
 import Admin from "./pages/app/Admin";
 import Appearance from "./pages/app/Appearance";
@@ -55,6 +56,7 @@ export default function App() {
                 <Route path="albums/:id" element={<AlbumManage />} />
                 <Route path="import/facebook" element={<ImportFacebook />} />
                 <Route path="invite" element={<Invite />} />
+                <Route path="events" element={<Events />} />
                 <Route path="settings" element={<Appearance />} />
                 <Route path="account" element={<Account />} />
                 <Route path="get-app" element={<GetApp />} />

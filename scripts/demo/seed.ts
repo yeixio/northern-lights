@@ -190,6 +190,38 @@ async function seedDemo() {
     }).execute();
   }
 
+  // ---- events and birthdays ----------------------------------------------------
+  const inDays = (days: number, hour = 12) => {
+    const d = new Date(Date.now() + days * 86_400_000);
+    d.setHours(hour, 0, 0, 0);
+    return d.toISOString();
+  };
+  const monthDay = (days: number) => {
+    const d = new Date(Date.now() + days * 86_400_000);
+    return `${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  };
+  // Relative to today, so the demo always has a birthday today and a few coming up.
+  for (const [who, days] of [["maja", 0], ["nils", 4], ["sofia", 19], ["astrid", 150], ["erik", 240]] as [Who, number][]) {
+    await db.updateTable("users").set({ birthday: monthDay(days) }).where("id", "=", ids[who]).execute();
+  }
+  const planned: { by: Who; title: string; location: string; description: string; starts: string; ends?: string; allDay?: boolean; going: Who[]; maybe?: Who[] }[] = [
+    { by: "maja", title: "Sunday dinner", location: "Maja and Erik's", description: "Erik is making fish soup. Bring bread if you can.", starts: inDays(3, 17), ends: inDays(3, 20), going: ["maja", "erik", "astrid"], maybe: ["nils"] },
+    { by: "astrid", title: "Cabin weekend", location: "The cabin, Lofoten", description: "Skates, skis and the sauna. Rooms are first come, first served.", starts: inDays(9, 0), ends: inDays(11, 0), allDay: true, going: ["astrid", "erik", "maja", "nils"] },
+    { by: "sofia", title: "Slide night: Tromsø 1974", location: "Astrid's living room", description: "", starts: inDays(24, 19), going: ["sofia", "astrid"], maybe: ["maja"] },
+    { by: "erik", title: "Autumn hike", location: "Reinebringen", description: "", starts: inDays(-40, 10), going: ["erik", "nils", "sofia"] },
+  ];
+  for (const e of planned) {
+    const id = newId();
+    await db.insertInto("events").values({
+      id, created_by: ids[e.by], title: e.title, location: e.location, description: e.description,
+      starts_at: e.starts, ends_at: e.ends ?? null, all_day: e.allDay ? 1 : 0, created_at: ago(100), updated_at: ago(100),
+    }).execute();
+    await db.insertInto("event_rsvps").values([
+      ...e.going.map((who) => ({ event_id: id, user_id: ids[who], status: "going" as const, updated_at: ago(90) })),
+      ...(e.maybe ?? []).map((who) => ({ event_id: id, user_id: ids[who], status: "maybe" as const, updated_at: ago(90) })),
+    ]).execute();
+  }
+
   // ---- site and home page ------------------------------------------------------
   const hero = await picture(SCENES.aurora, ids.astrid, [1600, 900]);
   const about = await picture(SCENES.fjord, ids.astrid);

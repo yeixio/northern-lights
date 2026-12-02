@@ -10,6 +10,8 @@ import { Toggle } from "../../components/ui";
 function target(n: Notification) {
   if (n.kind === "report") return "/app/admin#reports";
   if (n.kind === "join_request") return "/app/admin";
+  if (n.kind === "event" || n.kind === "event_reminder") return "/app/events";
+  if (n.kind === "birthday") return `/app/people/${n.actor.id}`;
   if (n.kind === "joined") return `/app/people/${n.actor.id}`;
   return n.post_id ? `/app/posts/${n.post_id}` : "/app";
 }

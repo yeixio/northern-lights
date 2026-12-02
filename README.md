@@ -66,6 +66,8 @@ made up, and the photos are painted in code. Run it yourself with
   can be skipped through
 - Choose per post or per album whether it also appears on the public page
 - Profiles with avatar and bio
+- Events with RSVPs (going, maybe, can't come), reminders the day before, an
+  "add to my calendar" file, and members' birthdays (day and month only)
 - Live direct messages and group chats, with photos and videos, unread
   indicators, and older messages loaded a page at a time
 - Authors can edit their posts; the feed loads older posts as you scroll

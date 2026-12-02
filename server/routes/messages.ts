@@ -5,12 +5,15 @@ import { requireUser, type AppEnv } from "../auth.js";
 import { newId, now } from "../db/index.js";
 import { publish } from "../events.js";
 import { bool } from "../serialize.js";
+import { blockedBy, isBlocked } from "./moderation.js";
 
 export const messageRoutes = new Hono<AppEnv>()
   .get("/messages", async (c) => {
     const user = requireUser(c);
     const rows = await c.get("db").selectFrom("messages").selectAll()
       .where((eb) => eb.or([eb("sender_id", "=", user.id), eb("recipient_id", "=", user.id)]))
+      // Messages from someone the reader blocked stay out of their inbox.
+      .where("sender_id", "not in", blockedBy(c.get("db"), user.id))
       .orderBy("created_at")
       .execute();
     return c.json(rows.map((m) => ({ ...m, read: bool(m.read) })));
@@ -24,6 +27,12 @@ export const messageRoutes = new Hono<AppEnv>()
     const recipient = await db.selectFrom("users").select("id")
       .where("id", "=", body.recipient_id).where("is_active", "=", 1).executeTakeFirst();
     if (!recipient) throw new HTTPException(404, { message: "Recipient not found" });
+    if (await isBlocked(db, user.id, recipient.id)) {
+      throw new HTTPException(403, { message: "You blocked this person. Unblock them to send a message." });
+    }
+    if (await isBlocked(db, recipient.id, user.id)) {
+      throw new HTTPException(403, { message: "This person isn't accepting messages from you." });
+    }
     await db.insertInto("messages").values({
       id: newId(), sender_id: user.id, recipient_id: recipient.id, content: body.content, read: 0, created_at: now(),
     }).execute();

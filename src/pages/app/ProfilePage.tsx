@@ -9,6 +9,7 @@ import Avatar from "../../components/Avatar";
 import ImagePicker from "../../components/ImagePicker";
 import PostCard from "../../components/PostCard";
 import Spinner from "../../components/Spinner";
+import ContentMenu, { webRequest } from "../../components/ContentMenu";
 import { usePosts } from "./Feed";
 
 export default function ProfilePage() {
@@ -20,6 +21,10 @@ export default function ProfilePage() {
   const [form, setForm] = useState({ first_name: "", last_name: "", display_name: "", bio: "" });
   const { posts, reload } = usePosts(id);
   const isMe = me?.id === id;
+  const [blocked, setBlocked] = useState(false);
+
+  const loadBlocked = () => api.get<Profile[]>("/api/blocks").then((list) => setBlocked(list.some((p) => p.id === id)));
+  useEffect(() => void loadBlocked(), [id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     api.get<Profile>(`/api/people/${id}`).then((p) => {
@@ -66,13 +71,22 @@ export default function ProfilePage() {
                   <button className="btn-secondary" onClick={() => setEditing(!editing)}>Edit profile</button>
                 </>
               ) : (
-                <Link to={`/app/messages/${person.id}`} className="btn-primary"><Mail size={16} /> Message</Link>
+                <>
+                  {!blocked && <Link to={`/app/messages/${person.id}`} className="btn-primary"><Mail size={16} /> Message</Link>}
+                  <ContentMenu
+                    request={webRequest}
+                    person={{ id: person.id, name: displayName(person) }}
+                    blocked={blocked}
+                    onChange={() => { void loadBlocked(); void reload(); }}
+                  />
+                </>
               )}
             </div>
           </div>
           <div>
             <h1 className="text-2xl font-semibold">{displayName(person)}</h1>
             {person.bio && <p className="mt-1 whitespace-pre-wrap text-ink-600">{person.bio}</p>}
+            {blocked && <p className="mt-2 text-sm text-ink-500">You blocked this person, so their posts and messages are hidden from you.</p>}
           </div>
           {error && <p className="text-sm text-rose-600">{error}</p>}
           {editing && (

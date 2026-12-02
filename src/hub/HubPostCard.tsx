@@ -6,6 +6,7 @@ import { timeAgo } from "../lib/format";
 import { displayName, type Comment } from "../lib/types";
 import type { FeedPost } from "./feed";
 import SiteBadge from "./SiteBadge";
+import ContentMenu, { ReportButton, type Request } from "../components/ContentMenu";
 import { call, withSiteAuthor } from "./sites";
 
 /** A post in the combined feed. Every action goes to the site the post came from. */
@@ -16,6 +17,7 @@ export default function HubPostCard({ post, onChange }: { post: FeedPost; onChan
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
   const canDelete = me.id === post.user_id || me.is_admin;
+  const request: Request = (method, path, body) => call(site, method, path, body);
 
   async function act(fn: () => Promise<unknown>) {
     setError(null);
@@ -73,6 +75,9 @@ export default function HubPostCard({ post, onChange }: { post: FeedPost; onChan
             <span className="shrink-0">{timeAgo(post.created_at)}</span>
           </div>
         </div>
+        {me.id !== post.user_id && (
+          <ContentMenu request={request} postId={post.id} person={{ id: post.user_id, name: displayName(post.author) }} onChange={onChange} />
+        )}
         {canDelete && (
           <button onClick={deletePost} className="text-ink-400 hover:text-rose-600" aria-label="Delete post">
             <Trash2 size={18} />
@@ -102,8 +107,10 @@ export default function HubPostCard({ post, onChange }: { post: FeedPost; onChan
                 <div className="flex items-center gap-2">
                   <span className="font-semibold">{displayName(c.author)}</span>
                   <span className="text-xs text-ink-500">{timeAgo(c.created_at)}</span>
+                  <span className="ml-auto" />
+                  {me.id !== c.user_id && <ReportButton request={request} kind="comment" id={c.id} />}
                   {(me.id === c.user_id || me.is_admin) && (
-                    <button onClick={() => deleteComment(c.id)} className="ml-auto text-ink-400 hover:text-rose-600" aria-label="Delete comment">
+                    <button onClick={() => deleteComment(c.id)} className="text-ink-400 hover:text-rose-600" aria-label="Delete comment">
                       <Trash2 size={14} />
                     </button>
                   )}

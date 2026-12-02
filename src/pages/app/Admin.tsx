@@ -3,7 +3,8 @@ import { api } from "../../lib/api";
 import { Link } from "react-router-dom";
 import { ArrowRight, LayoutTemplate, Palette, Settings2 } from "lucide-react";
 import { useAuth } from "../../auth/AuthProvider";
-import { displayName, type Profile } from "../../lib/types";
+import { displayName, type Profile, type Report } from "../../lib/types";
+import { timeAgo } from "../../lib/format";
 import Avatar from "../../components/Avatar";
 
 export default function Admin() {
@@ -11,11 +12,21 @@ export default function Admin() {
   const [members, setMembers] = useState<Profile[]>([]);
   const [resetLink, setResetLink] = useState<{ name: string; link: string } | null>(null);
 
+  const [reports, setReports] = useState<Report[]>([]);
+
   const loadMembers = () => api.get<Profile[]>("/api/admin/members").then(setMembers);
+  const loadReports = () => api.get<Report[]>("/api/admin/reports").then(setReports);
 
   useEffect(() => {
     void loadMembers();
+    void loadReports();
   }, []);
+
+  async function resolve(r: Report, action: "dismiss" | "remove") {
+    if (action === "remove" && !confirm(`Delete this ${r.kind} for everyone?`)) return;
+    await api.post(`/api/admin/reports/${r.id}/resolve`, { action });
+    await loadReports();
+  }
 
   async function setFlag(p: Profile, patch: Partial<Pick<Profile, "is_admin" | "is_active">>) {
     await api.patch(`/api/admin/members/${p.id}`, patch);
@@ -62,6 +73,32 @@ export default function Admin() {
             <span className="mt-1 block text-sm text-ink-500">Site name, logo, link previews, footer, and email for invitations.</span>
           </span>
         </Link>
+      </section>
+
+      <section className="space-y-3" id="reports">
+        <h2 className="text-xl font-semibold">Reports {reports.length > 0 && <span className="ml-1 rounded-full bg-rose-100 px-2 py-0.5 text-sm text-rose-700">{reports.length}</span>}</h2>
+        {reports.length === 0 ? (
+          <p className="text-sm text-ink-500">Nothing to review. When a member reports a post, comment, message or person, it shows up here.</p>
+        ) : (
+          <div className="card divide-y divide-ink-100">
+            {reports.map((r) => (
+              <div key={r.id} className="space-y-2 p-4">
+                <div className="text-sm text-ink-500">
+                  <span className="font-medium text-ink-900">{displayName(r.reporter)}</span> reported a {r.kind === "member" ? "person" : r.kind}
+                  {r.target_user && <> by <Link className="font-medium text-ink-900 hover:underline" to={`/app/people/${r.target_user.id}`}>{displayName(r.target_user)}</Link></>}
+                  {" · "}{timeAgo(r.created_at)}
+                </div>
+                {r.excerpt && <blockquote className="rounded-lg bg-ink-100 px-3 py-2 text-sm whitespace-pre-wrap">{r.excerpt}</blockquote>}
+                {r.reason && <p className="text-sm"><span className="text-ink-500">Reason:</span> {r.reason}</p>}
+                <div className="flex flex-wrap gap-2">
+                  {r.kind !== "member" && <button className="btn-danger" onClick={() => resolve(r, "remove")}>Delete the {r.kind}</button>}
+                  <button className="btn-secondary" onClick={() => resolve(r, "dismiss")}>{r.kind === "member" ? "Mark as handled" : "Keep it and dismiss"}</button>
+                </div>
+                {r.kind === "member" && <p className="text-xs text-ink-500">To act on a person, suspend or remove them in the members list below.</p>}
+              </div>
+            ))}
+          </div>
+        )}
       </section>
 
       <section className="space-y-3">

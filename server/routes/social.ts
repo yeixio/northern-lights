@@ -8,6 +8,7 @@ import { newId, now, type DB } from "../db/index.js";
 import { publish } from "../events.js";
 import { authorColumns, bool, profile, withAuthor } from "../serialize.js";
 import { fileUrlSchema as fileUrl } from "../signing.js";
+import { blockedBy } from "./moderation.js";
 
 
 function postQuery(db: DB, viewerId: string) {
@@ -25,6 +26,9 @@ function postQuery(db: DB, viewerId: string) {
       (eb) => eb.exists(eb.selectFrom("reactions").select("reactions.id")
         .whereRef("reactions.post_id", "=", "posts.id").where("reactions.user_id", "=", viewerId)).as("liked"),
     ])
+    // Posts by people the viewer blocked, and posts the viewer hid, are left out.
+    .where("posts.user_id", "not in", blockedBy(db, viewerId))
+    .where("posts.id", "not in", db.selectFrom("hidden_posts").select("post_id").where("hidden_posts.user_id", "=", viewerId))
     .orderBy("posts.created_at", "desc");
 }
 
@@ -140,10 +144,12 @@ export const socialRoutes = new Hono<AppEnv>()
 
   // ---- comments ----------------------------------------------------------
   .get("/posts/:id/comments", async (c) => {
+    const user = requireUser(c);
     const rows = await c.get("db").selectFrom("comments")
       .innerJoin("users", "users.id", "comments.user_id")
       .select(["comments.id", "comments.post_id", "comments.user_id", "comments.content", "comments.created_at", ...authorColumns])
       .where("comments.post_id", "=", c.req.param("id"))
+      .where("comments.user_id", "not in", blockedBy(c.get("db"), user.id))
       .orderBy("comments.created_at")
       .execute();
     return c.json(rows.map(withAuthor));

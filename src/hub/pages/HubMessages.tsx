@@ -8,6 +8,7 @@ import { timeAgo } from "../../lib/format";
 import { displayName, type Profile } from "../../lib/types";
 import { useInbox } from "../inbox";
 import SiteBadge from "../SiteBadge";
+import ContentMenu, { ReportButton, type Request } from "../../components/ContentMenu";
 import { call, useSites, withSiteAuthor, type Site } from "../sites";
 
 /** Every conversation on every site in one inbox. ?c=<site url> <person id> opens one. */
@@ -28,6 +29,16 @@ export default function HubMessages() {
   const site = sites.find((s) => s.url === openSite);
   const [newPerson, setNewPerson] = useState<Profile | null>(null);
   const person = current?.person ?? (newPerson?.id === personId ? newPerson : null);
+  const request: Request = (method, path, body) => call(site!, method, path, body);
+
+  // Who the person blocked on the open conversation's site, for the menu and the composer.
+  const [blockedIds, setBlockedIds] = useState<string[]>([]);
+  const loadBlocked = () => {
+    if (!site) return setBlockedIds([]);
+    void call<Profile[]>(site, "GET", "/api/blocks").then((list) => setBlockedIds(list.map((p) => p.id))).catch(() => setBlockedIds([]));
+  };
+  useEffect(loadBlocked, [site?.url]); // eslint-disable-line react-hooks/exhaustive-deps
+  const blocked = personId !== null && blockedIds.includes(personId);
 
   // Reading a conversation marks it read on its site.
   useEffect(() => {
@@ -84,26 +95,37 @@ export default function HubMessages() {
           <header className="flex items-center gap-3 border-b border-ink-100 p-4">
             <button className="btn-ghost px-2 lg:hidden" onClick={() => navigate("/messages")} aria-label="Back"><ArrowLeft size={18} /></button>
             <Avatar profile={person} size="sm" />
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <div className="truncate font-semibold">{displayName(person)}</div>
               <div className="text-xs text-ink-500"><SiteBadge site={site} /></div>
             </div>
+            <ContentMenu
+              request={request}
+              person={{ id: person.id, name: displayName(person) }}
+              blocked={blocked}
+              onChange={() => { loadBlocked(); void reload(site); }}
+            />
           </header>
           <div className="flex-1 space-y-2 overflow-y-auto p-4">
             {current?.messages.map((m) => {
               const mine = m.sender_id === site.user.id;
               return (
-                <div key={m.id} className={`flex ${mine ? "justify-end" : ""}`}>
+                <div key={m.id} className={`flex items-center gap-2 ${mine ? "justify-end" : ""}`}>
                   <p className={`max-w-[75%] whitespace-pre-wrap rounded-2xl px-3 py-2 text-sm ${mine ? "bg-primary-600 text-on-primary" : "bg-ink-100"}`}>{m.content}</p>
+                  {!mine && <span className="opacity-60"><ReportButton request={request} kind="message" id={m.id} /></span>}
                 </div>
               );
             })}
             <div ref={bottom} />
           </div>
-          <form onSubmit={send} className="flex gap-2 border-t border-ink-100 p-3">
-            <input className="input" placeholder={`Message ${person.first_name}…`} value={draft} onChange={(e) => setDraft(e.target.value)} />
-            <button className="btn-primary" disabled={!draft.trim()}>Send</button>
-          </form>
+          {blocked ? (
+            <p className="border-t border-ink-100 p-3 text-sm text-ink-500">You blocked this person. Unblock them from the menu above to write to them.</p>
+          ) : (
+            <form onSubmit={send} className="flex gap-2 border-t border-ink-100 p-3">
+              <input className="input" placeholder={`Message ${person.first_name}…`} value={draft} onChange={(e) => setDraft(e.target.value)} />
+              <button className="btn-primary" disabled={!draft.trim()}>Send</button>
+            </form>
+          )}
           {error && <p className="px-3 pb-3 text-sm text-rose-600">{error}</p>}
         </section>
       ) : (

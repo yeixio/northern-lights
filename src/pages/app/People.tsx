@@ -7,9 +7,18 @@ import Avatar from "../../components/Avatar";
 export default function People() {
   const [people, setPeople] = useState<Profile[]>([]);
   const [q, setQ] = useState("");
+  const [blocked, setBlocked] = useState<Profile[]>([]);
+  const loadBlocked = () => api.get<Profile[]>("/api/blocks").then(setBlocked);
   useEffect(() => {
     api.get<Profile[]>("/api/people").then(setPeople);
+    void loadBlocked();
   }, []);
+
+  async function unblock(p: Profile) {
+    await api.del(`/api/people/${p.id}/block`);
+    await loadBlocked();
+  }
+
   const shown = people.filter((p) => displayName(p).toLowerCase().includes(q.toLowerCase()));
   return (
     <div className="space-y-4">
@@ -28,6 +37,21 @@ export default function People() {
           </Link>
         ))}
       </div>
+      {blocked.length > 0 && (
+        <section className="space-y-2 pt-6">
+          <h2 className="text-lg font-semibold">People you blocked</h2>
+          <p className="text-sm text-ink-500">Their posts, comments and messages are hidden from you, and they can't message you.</p>
+          <div className="card divide-y divide-ink-100">
+            {blocked.map((p) => (
+              <div key={p.id} className="flex items-center gap-3 p-3">
+                <Avatar profile={p} size="sm" />
+                <span className="min-w-0 flex-1 truncate font-medium">{displayName(p)}</span>
+                <button className="btn-secondary" onClick={() => unblock(p)}>Unblock</button>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

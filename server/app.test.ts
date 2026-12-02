@@ -99,7 +99,7 @@ let friendId = "";
 
 before(async () => {
   // Start from an empty database when reusing a Postgres test db.
-  for (const t of ["imports", "media", "albums", "messages", "reactions", "comments", "posts", "files",
+  for (const t of ["reports", "hidden_posts", "blocks", "imports", "media", "albums", "messages", "reactions", "comments", "posts", "files",
     "password_resets", "invitations", "pairing_codes", "sessions", "users"] as const) {
     await db.deleteFrom(t).execute();
   }
@@ -222,6 +222,81 @@ describe("messages", () => {
       token: new URL(inv.data.link).searchParams.get("token"), password: "thirdpass", first_name: "T", last_name: "Third",
     });
     assert.equal((await third.get("/api/messages")).data.length, 0);
+  });
+});
+
+describe("report, block and hide", () => {
+  let adminId = "";
+  let postId = "";
+
+  before(async () => {
+    adminId = (await admin.get("/api/auth/session")).data.user.id;
+    postId = (await friend.post("/api/posts", { content: "something rude" })).data.id;
+  });
+
+  test("hiding a post removes it from that member's feed only", async () => {
+    assert.equal((await admin.post(`/api/posts/${postId}/hide`)).status, 201);
+    assert.ok(!(await admin.get("/api/posts")).data.some((p: any) => p.id === postId));
+    assert.ok((await friend.get("/api/posts")).data.some((p: any) => p.id === postId));
+    await admin.del(`/api/posts/${postId}/hide`);
+    assert.ok((await admin.get("/api/posts")).data.some((p: any) => p.id === postId));
+  });
+
+  test("blocking someone hides their posts, comments and messages, and stops new messages", async () => {
+    const mine = (await admin.post("/api/posts", { content: "admin's own" })).data.id;
+    await friend.post(`/api/posts/${mine}/comments`, { content: "rude comment" });
+    assert.equal((await admin.post(`/api/people/${adminId}/block`)).status, 400);
+    assert.equal((await admin.post(`/api/people/${friendId}/block`)).status, 201);
+    assert.equal((await admin.post(`/api/people/${friendId}/block`)).status, 201); // idempotent
+    assert.deepEqual((await admin.get("/api/blocks")).data.map((p: any) => p.id), [friendId]);
+
+    assert.ok(!(await admin.get("/api/posts")).data.some((p: any) => p.user_id === friendId));
+    assert.equal((await admin.get(`/api/posts/${mine}/comments`)).data.length, 0);
+    assert.ok(!(await admin.get("/api/messages")).data.some((m: any) => m.sender_id === friendId));
+    assert.equal((await friend.post("/api/messages", { recipient_id: adminId, content: "hello?" })).status, 403);
+    assert.equal((await admin.post("/api/messages", { recipient_id: friendId, content: "hi" })).status, 403);
+    // The blocked person still sees the site as before.
+    assert.ok((await friend.get("/api/posts")).data.some((p: any) => p.id === mine));
+
+    assert.equal((await admin.del(`/api/people/${friendId}/block`)).status, 200);
+    assert.ok((await admin.get("/api/posts")).data.some((p: any) => p.user_id === friendId));
+    assert.equal((await admin.get(`/api/posts/${mine}/comments`)).data.length, 1);
+    await admin.del(`/api/posts/${mine}`);
+  });
+
+  test("members report content and admins review it", async () => {
+    const reporter = client();
+    const inv = await admin.post("/api/invitations", { email: "reporter@example.com" });
+    await reporter.post("/api/auth/invitations/accept", {
+      token: new URL(inv.data.link).searchParams.get("token"), password: "reporter1", first_name: "Rae", last_name: "Porter",
+    });
+
+    assert.equal((await reporter.post("/api/reports", { kind: "post", id: "nope" })).status, 404);
+    assert.equal((await friend.post("/api/reports", { kind: "post", id: postId })).status, 400); // their own post
+    assert.equal((await reporter.post("/api/reports", { kind: "post", id: postId, reason: "unkind" })).status, 201);
+    assert.equal((await reporter.post("/api/reports", { kind: "post", id: postId, reason: "very unkind" })).status, 200);
+    assert.equal((await reporter.post("/api/reports", { kind: "member", id: friendId })).status, 201);
+    // A message can only be reported by the person it was sent to.
+    const inbox = (await admin.get("/api/messages")).data;
+    assert.equal((await reporter.post("/api/reports", { kind: "message", id: inbox[0].id })).status, 404);
+
+    assert.equal((await reporter.get("/api/admin/reports")).status, 403);
+    const open = (await admin.get("/api/admin/reports")).data;
+    assert.equal(open.length, 2);
+    const about = open.find((r: any) => r.kind === "post");
+    assert.equal(about.excerpt, "something rude");
+    assert.equal(about.reason, "very unkind");
+    assert.equal(about.reporter.first_name, "Rae");
+    assert.equal(about.target_user.id, friendId);
+
+    const member = open.find((r: any) => r.kind === "member");
+    assert.equal((await admin.post(`/api/admin/reports/${member.id}/resolve`, { action: "remove" })).status, 400);
+    assert.equal((await admin.post(`/api/admin/reports/${member.id}/resolve`, { action: "dismiss" })).status, 200);
+    assert.equal((await admin.post(`/api/admin/reports/${about.id}/resolve`, { action: "remove" })).status, 200);
+    assert.ok(!(await friend.get("/api/posts")).data.some((p: any) => p.id === postId));
+    assert.equal((await admin.get("/api/admin/reports")).data.length, 0);
+    const done = (await admin.get("/api/admin/reports?status=resolved")).data;
+    assert.deepEqual(done.map((r: any) => r.resolution).sort(), ["dismissed", "removed"]);
   });
 });
 

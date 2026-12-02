@@ -105,6 +105,19 @@ export interface Invitation {
   created_at: string;
 }
 
+/** Something a member reported, as admins see it. */
+export interface Report {
+  id: string;
+  kind: "post" | "comment" | "message" | "member";
+  target_id: string;
+  excerpt: string;
+  reason: string;
+  status: "open" | "resolved";
+  created_at: string;
+  reporter: Profile | null;
+  target_user: Profile | null;
+}
+
 export function displayName(p?: Pick<Author, "display_name" | "first_name" | "last_name" | "email"> | null) {
   if (!p) return "Unknown";
   return p.display_name || `${p.first_name} ${p.last_name}`.trim() || p.email;

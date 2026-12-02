@@ -4,10 +4,11 @@ import { displayName, type Profile, type ThreadMessage } from "../lib/types";
 import Avatar from "./Avatar";
 import MediaGrid from "./MediaGrid";
 import { ReportButton, type Request } from "./ContentMenu";
+import { t } from "../lib/i18n";
 
 /** What the inbox shows under a name: the words, or a note that it was a photo. */
 export const preview = (m: Pick<ThreadMessage, "content" | "media_urls"> | null | undefined) =>
-  m ? m.content || (m.media_urls?.length ? "Photo" : "") : "";
+  m ? m.content || (m.media_urls?.length ? t("Photo") : "") : "";
 
 /**
  * The bubbles of a conversation, shared by the website and the app. With
@@ -85,7 +86,7 @@ export function MessageComposer({ placeholder, upload, onSend }: {
               {f.type.startsWith("video/")
                 ? <video src={URL.createObjectURL(f)} className="h-16 w-16 rounded-lg object-cover" />
                 : <img src={URL.createObjectURL(f)} alt="" className="h-16 w-16 rounded-lg object-cover" />}
-              <button type="button" className="absolute -top-2 -right-2 rounded-full bg-black/70 p-0.5 text-white" onClick={() => setFiles(files.filter((_, j) => j !== i))} aria-label="Remove">
+              <button type="button" className="absolute -top-2 -right-2 rounded-full bg-black/70 p-0.5 text-white" onClick={() => setFiles(files.filter((_, j) => j !== i))} aria-label={t("Remove")}>
                 <X size={14} />
               </button>
             </div>
@@ -93,7 +94,7 @@ export function MessageComposer({ placeholder, upload, onSend }: {
         </div>
       )}
       <div className="flex gap-2">
-        <button type="button" className="btn-ghost px-2" onClick={() => picker.current?.click()} aria-label="Add photos or videos" title="Add photos or videos">
+        <button type="button" className="btn-ghost px-2" onClick={() => picker.current?.click()} aria-label={t("Add photos or videos")} title={t("Add photos or videos")}>
           <ImagePlus size={18} />
         </button>
         <input
@@ -108,7 +109,7 @@ export function MessageComposer({ placeholder, upload, onSend }: {
           }}
         />
         <input className="input" placeholder={placeholder} value={draft} onChange={(e) => setDraft(e.target.value)} />
-        <button className="btn-primary" disabled={busy || (!draft.trim() && files.length === 0)}>{busy ? "Sending…" : "Send"}</button>
+        <button className="btn-primary" disabled={busy || (!draft.trim() && files.length === 0)}>{busy ? t("Sending…") : t("Send")}</button>
       </div>
       {error && <p className="pt-2 text-sm text-rose-600">{error}</p>}
     </form>

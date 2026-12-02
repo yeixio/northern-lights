@@ -14,6 +14,8 @@ import { timeAgo } from "../../lib/format";
 import MediaGrid from "../MediaGrid";
 import AlbumGrid from "../AlbumGrid";
 import { Buttons, EditText, ImageControls, SmartLink, useEditing, type Surface } from "./editable";
+import { t } from "../../lib/i18n";
+import { rich } from "../../lib/rich";
 
 /** Public albums and posts, fetched once for every section that shows them. */
 export const HomeDataContext = createContext<{ albums: Album[] | null; posts: PublicPost[] | null }>({ albums: null, posts: null });
@@ -73,7 +75,7 @@ function Hero({ s, set }: Props<HeroSection>) {
         <EditText
           value={s.eyebrow}
           onChange={(eyebrow) => set({ eyebrow })}
-          placeholder="Small label"
+          placeholder={t("Small label")}
           className={`mb-6 inline-block rounded-full px-3.5 py-1 text-xs font-semibold tracking-widest uppercase ${
             night ? "border border-white/20 bg-white/10 text-white/90 backdrop-blur" : "bg-primary-100 text-primary-700"
           }`}
@@ -82,13 +84,13 @@ function Hero({ s, set }: Props<HeroSection>) {
           as="h1"
           value={s.title}
           onChange={(title) => set({ title })}
-          placeholder="Your headline"
+          placeholder={t("Your headline")}
           className="text-5xl leading-[1.05] font-semibold tracking-tight text-balance sm:text-7xl"
         />
         <EditText
           value={s.subtitle}
           onChange={(subtitle) => set({ subtitle })}
-          placeholder="A sentence or two of welcome"
+          placeholder={t("A sentence or two of welcome")}
           multiline
           className={`mt-6 max-w-2xl text-lg text-balance sm:text-xl ${center ? "mx-auto" : ""} ${night ? "text-white/80" : "text-ink-600"}`}
         />
@@ -100,7 +102,7 @@ function Hero({ s, set }: Props<HeroSection>) {
         />
       </div>
       {s.look === "image" && (
-        <ImageControls value={s.image} onChange={(image) => set({ image })} label="background" className="absolute bottom-4 left-4" />
+        <ImageControls value={s.image} onChange={(image) => set({ image })} label={t("background")} className="absolute bottom-4 left-4" />
       )}
       {night && <div className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-white/25 to-transparent" />}
     </section>
@@ -127,8 +129,8 @@ function Stars() {
 function Text({ s, set }: Props<TextSection>) {
   return (
     <Shell s={s}>
-      <EditText as="h2" value={s.heading} onChange={(heading) => set({ heading })} placeholder="Heading" className={headingCls} />
-      <EditText value={s.body} onChange={(body) => set({ body })} placeholder="Write something…" multiline className={`mt-5 ${bodyCls}`} />
+      <EditText as="h2" value={s.heading} onChange={(heading) => set({ heading })} placeholder={t("Heading")} className={headingCls} />
+      <EditText value={s.body} onChange={(body) => set({ body })} placeholder={t("Write something…")} multiline className={`mt-5 ${bodyCls}`} />
     </Shell>
   );
 }
@@ -155,9 +157,9 @@ function Split({ s, set }: Props<SplitSection>) {
           <ImageControls value={s.image} onChange={(image) => set({ image })} className="absolute bottom-4 left-4" />
         </div>
         <div>
-          <EditText value={s.eyebrow} onChange={(eyebrow) => set({ eyebrow })} placeholder="Small label" className={eyebrowCls(s)} />
-          <EditText as="h2" value={s.heading} onChange={(heading) => set({ heading })} placeholder="Heading" className={headingCls} />
-          <EditText value={s.body} onChange={(body) => set({ body })} placeholder="Tell the story…" multiline className={`mt-5 ${bodyCls}`} />
+          <EditText value={s.eyebrow} onChange={(eyebrow) => set({ eyebrow })} placeholder={t("Small label")} className={eyebrowCls(s)} />
+          <EditText as="h2" value={s.heading} onChange={(heading) => set({ heading })} placeholder={t("Heading")} className={headingCls} />
+          <EditText value={s.body} onChange={(body) => set({ body })} placeholder={t("Tell the story…")} multiline className={`mt-5 ${bodyCls}`} />
           <Buttons buttons={s.buttons} onChange={(buttons) => set({ buttons })} surface={surfaceOf(s)} className="mt-8" />
         </div>
       </div>
@@ -170,7 +172,7 @@ function IconPicker({ value, onChange }: { value: string; onChange: (v: string) 
   const Icon = ICONS[value] ?? Star;
   return (
     <div className="relative">
-      <button type="button" onClick={() => setOpen(!open)} className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary-100 text-primary-700 ring-2 ring-transparent hover:ring-primary-400" title="Change icon">
+      <button type="button" onClick={() => setOpen(!open)} className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary-100 text-primary-700 ring-2 ring-transparent hover:ring-primary-400" title={t("Change icon")}>
         <Icon size={22} />
       </button>
       {open && (
@@ -195,8 +197,8 @@ function Cards({ s, set }: Props<CardsSection>) {
   return (
     <Shell s={s}>
       <div className={`mx-auto mb-12 max-w-2xl ${s.align === "left" ? "mx-0" : "text-center"}`}>
-        <EditText as="h2" value={s.heading} onChange={(heading) => set({ heading })} placeholder="Heading" className={headingCls} />
-        <EditText value={s.intro} onChange={(intro) => set({ intro })} placeholder="An optional introduction" multiline className={`mt-4 ${bodyCls}`} />
+        <EditText as="h2" value={s.heading} onChange={(heading) => set({ heading })} placeholder={t("Heading")} className={headingCls} />
+        <EditText value={s.intro} onChange={(intro) => set({ intro })} placeholder={t("An optional introduction")} multiline className={`mt-4 ${bodyCls}`} />
       </div>
       <div className={`grid gap-5 text-left ${cols}`}>
         {s.items.map((it, i) => {
@@ -208,13 +210,13 @@ function Cards({ s, set }: Props<CardsSection>) {
                   <Icon size={22} />
                 </div>
               )}
-              <EditText as="h3" value={it.title} onChange={(title) => setItem(i, { title })} placeholder="Title" className="mt-5 text-lg font-semibold" />
-              <EditText value={it.body} onChange={(b) => setItem(i, { body: b })} placeholder="A short description" multiline className="mt-2 leading-relaxed text-ink-600" />
+              <EditText as="h3" value={it.title} onChange={(title) => setItem(i, { title })} placeholder={t("Title")} className="mt-5 text-lg font-semibold" />
+              <EditText value={it.body} onChange={(b) => setItem(i, { body: b })} placeholder={t("A short description")} multiline className="mt-2 leading-relaxed text-ink-600" />
               {it.href && !editing && <ArrowRight size={18} className="absolute top-6 right-6 text-ink-300 transition group-hover:translate-x-0.5 group-hover:text-primary-600" />}
               {editing && (
                 <div className="mt-4 flex items-center gap-2 border-t border-ink-100 pt-3">
-                  <input className="input py-1 font-mono text-xs" placeholder="Link (optional)" value={it.href ?? ""} onChange={(e) => setItem(i, { href: e.target.value || undefined })} />
-                  <button type="button" className="btn-ghost px-2 text-rose-600" aria-label="Remove card" onClick={() => set({ items: s.items.filter((_, j) => j !== i) })}>
+                  <input className="input py-1 font-mono text-xs" placeholder={t("Link (optional)")} value={it.href ?? ""} onChange={(e) => setItem(i, { href: e.target.value || undefined })} />
+                  <button type="button" className="btn-ghost px-2 text-rose-600" aria-label={t("Remove card")} onClick={() => set({ items: s.items.filter((_, j) => j !== i) })}>
                     <Trash2 size={16} />
                   </button>
                 </div>
@@ -227,9 +229,9 @@ function Cards({ s, set }: Props<CardsSection>) {
             : <div key={i} className={cls}>{body}</div>;
         })}
         {editing && s.items.length < 12 && (
-          <button type="button" onClick={() => set({ items: [...s.items, { icon: "star", title: "New card", body: "" }] })}
+          <button type="button" onClick={() => set({ items: [...s.items, { icon: "star", title: t("New card"), body: "" }] })}
             className="flex min-h-40 items-center justify-center gap-2 rounded-xl border-2 border-dashed border-current/25 text-sm font-medium opacity-70 hover:opacity-100">
-            <Plus size={16} /> Add card
+            <Plus size={16} /> {t("Add card")}
           </button>
         )}
       </div>
@@ -247,11 +249,11 @@ function Photo({ s, set }: Props<ImageSection>) {
           <img src={sized(s.image, 1920)} alt={s.caption} className="w-full rounded-3xl object-cover shadow-xl" />
         ) : (
           <div className="flex aspect-[16/7] items-center justify-center rounded-3xl border-2 border-dashed border-current/25 text-sm opacity-60">
-            Add a photo to show it here
+            {t("Add a photo to show it here")}
           </div>
         )}
         <ImageControls value={s.image} onChange={(image) => set({ image })} className="absolute bottom-4 left-4" />
-        <EditText as="figcaption" value={s.caption} onChange={(caption) => set({ caption })} placeholder="Caption (optional)" className="mt-4 text-center text-sm opacity-70" />
+        <EditText as="figcaption" value={s.caption} onChange={(caption) => set({ caption })} placeholder={t("Caption (optional)")} className="mt-4 text-center text-sm opacity-70" />
       </figure>
     </Shell>
   );
@@ -269,19 +271,18 @@ function Gallery({ s, set }: Props<GallerySection>) {
     <Shell s={{ ...s, align: "left" }}>
       <div className="mb-10 flex flex-wrap items-end justify-between gap-4">
         <div className="max-w-2xl">
-          <EditText as="h2" value={s.heading} onChange={(heading) => set({ heading })} placeholder="Heading" className={headingCls} />
-          <EditText value={s.intro} onChange={(intro) => set({ intro })} placeholder="An optional introduction" multiline className={`mt-3 ${bodyCls}`} />
+          <EditText as="h2" value={s.heading} onChange={(heading) => set({ heading })} placeholder={t("Heading")} className={headingCls} />
+          <EditText value={s.intro} onChange={(intro) => set({ intro })} placeholder={t("An optional introduction")} multiline className={`mt-3 ${bodyCls}`} />
         </div>
         {albums.length > 0 && (
           <Link to="/gallery" className="inline-flex items-center gap-1 text-sm font-medium hover:underline">
-            See all albums <ArrowRight size={16} />
+            {t("See all albums")} <ArrowRight size={16} />
           </Link>
         )}
       </div>
       {albums.length > 0 ? <AlbumGrid albums={albums.slice(0, s.limit)} /> : (
         <EmptyHint>
-          Public albums show up here. Create one in <Link className="font-medium underline" to="/app/albums">Albums</Link> and make it public.
-          Visitors won't see this section until then.
+          {rich("Public albums show up here. Create one in <0>Albums</0> and make it public. Visitors won't see this section until then.", [(text) => <Link className="font-medium underline" to="/app/albums">{text}</Link>])}
         </EmptyHint>
       )}
     </Shell>
@@ -294,13 +295,13 @@ function Updates({ s, set }: Props<UpdatesSection>) {
   if (!posts || (posts.length === 0 && !editing)) return null;
   return (
     <Shell s={{ ...s, align: "left" }}>
-      <EditText as="h2" value={s.heading} onChange={(heading) => set({ heading })} placeholder="Heading" className={`${headingCls} mb-10`} />
+      <EditText as="h2" value={s.heading} onChange={(heading) => set({ heading })} placeholder={t("Heading")} className={`${headingCls} mb-10`} />
       {posts.length > 0 ? (
         <div className="space-y-5">
           {posts.slice(0, s.limit).map((p) => (
             <article key={p.id} className="card space-y-3 p-6 text-ink-900">
               <p className="text-xs font-medium tracking-wide text-ink-500 uppercase">
-                {editing ? timeAgo(p.created_at) : <Link className="hover:underline" to={`/updates/${p.id}`} title="Open this post on its own page">{timeAgo(p.created_at)}</Link>}
+                {editing ? timeAgo(p.created_at) : <Link className="hover:underline" to={`/updates/${p.id}`} title={t("Open this post on its own page")}>{timeAgo(p.created_at)}</Link>}
               </p>
               {p.content && <p className="text-[1.05rem] leading-relaxed whitespace-pre-wrap">{p.content}</p>}
               <MediaGrid urls={p.media_urls} />
@@ -309,7 +310,7 @@ function Updates({ s, set }: Props<UpdatesSection>) {
         </div>
       ) : (
         <EmptyHint>
-          Posts marked public in the members' feed appear here. Visitors won't see this section until there is one.
+          {t("Posts marked public in the members' feed appear here. Visitors won't see this section until there is one.")}
         </EmptyHint>
       )}
     </Shell>
@@ -322,8 +323,8 @@ function Cta({ s, set }: Props<CtaSection>) {
     <section className="px-4 py-16 sm:px-6 sm:py-24">
       <div className={`mx-auto ${widths[s.width ?? "normal"]} ${night ? "aurora" : backgrounds[s.bg ?? "plain"] + " border border-ink-200"} rounded-3xl px-6 py-16 text-center sm:px-16`}>
         {night && <Stars />}
-        <EditText as="h2" value={s.heading} onChange={(heading) => set({ heading })} placeholder="Heading" className={`${headingCls} mx-auto max-w-2xl`} />
-        <EditText value={s.body} onChange={(body) => set({ body })} placeholder="A short invitation" multiline className={`mx-auto mt-5 max-w-xl ${bodyCls}`} />
+        <EditText as="h2" value={s.heading} onChange={(heading) => set({ heading })} placeholder={t("Heading")} className={`${headingCls} mx-auto max-w-2xl`} />
+        <EditText value={s.body} onChange={(body) => set({ body })} placeholder={t("A short invitation")} multiline className={`mx-auto mt-5 max-w-xl ${bodyCls}`} />
         <Buttons buttons={s.buttons} onChange={(buttons) => set({ buttons })} surface={night ? "night" : "page"} className="mt-9 justify-center" />
       </div>
     </section>

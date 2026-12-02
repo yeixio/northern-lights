@@ -8,6 +8,7 @@ import { useAuth } from "../../auth/AuthProvider";
 import type { AlbumWithMedia, Album, Media } from "../../lib/types";
 import ImagePicker from "../../components/ImagePicker";
 import Spinner from "../../components/Spinner";
+import { t } from "../../lib/i18n";
 
 export default function AlbumManage() {
   const { id } = useParams();
@@ -44,7 +45,7 @@ export default function AlbumManage() {
   const update = (patch: Partial<Album>) => run(() => api.patch(`/api/albums/${id}`, patch));
 
   async function deleteAlbum() {
-    if (!confirm("Delete this album and all its photos?")) return;
+    if (!confirm(t("Delete this album and all its photos?"))) return;
     await api.del(`/api/albums/${id}`);
     navigate("/app/albums");
   }
@@ -53,24 +54,24 @@ export default function AlbumManage() {
 
   return (
     <div className="space-y-4">
-      <Link to="/app/albums" className="inline-flex items-center gap-1 text-sm text-ink-600 hover:underline"><ArrowLeft size={16} /> Albums</Link>
+      <Link to="/app/albums" className="inline-flex items-center gap-1 text-sm text-ink-600 hover:underline"><ArrowLeft size={16} /> {t("Albums")}</Link>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold">{album.title}</h1>
           {album.description && <p className="text-ink-600">{album.description}</p>}
         </div>
         <div className="flex flex-wrap gap-2">
-          <ImagePicker multiple label={busy ? "Uploading…" : "Add photos"} onPick={upload} />
+          <ImagePicker multiple label={busy ? t("Uploading…") : t("Add photos")} onPick={upload} />
           {canEdit && (
             <>
               <label className="btn-secondary cursor-pointer">
-                <input type="checkbox" checked={album.is_public} onChange={(e) => update({ is_public: e.target.checked })} /> Public
+                <input type="checkbox" checked={album.is_public} onChange={(e) => update({ is_public: e.target.checked })} /> {t("Public")}
               </label>
               <button className="btn-secondary" onClick={() => {
-                const d = prompt("Album description", album.description ?? "");
+                const d = prompt(t("Album description"), album.description ?? "");
                 if (d !== null) void update({ description: d || null });
-              }}>Describe</button>
-              <button className="btn-danger" onClick={deleteAlbum} aria-label="Delete album"><Trash2 size={16} /></button>
+              }}>{t("Describe")}</button>
+              <button className="btn-danger" onClick={deleteAlbum} aria-label={t("Delete album")}><Trash2 size={16} /></button>
             </>
           )}
         </div>
@@ -88,11 +89,11 @@ export default function AlbumManage() {
             {canEdit && (
               <div className="absolute inset-x-0 top-0 flex justify-end gap-1 p-1 opacity-0 transition group-hover:opacity-100">
                 {m.type !== "video" && (
-                  <button onClick={() => update({ cover_url: m.url })} className="rounded bg-black/60 p-1 text-white" title="Use as cover">
+                  <button onClick={() => update({ cover_url: m.url })} className="rounded bg-black/60 p-1 text-white" title={t("Use as cover")}>
                     <Star size={16} fill={album.cover_url === m.url ? "currentColor" : "none"} />
                   </button>
                 )}
-                <button onClick={() => run(() => api.del(`/api/media/${m.id}`))} className="rounded bg-black/60 p-1 text-white" title="Delete">
+                <button onClick={() => run(() => api.del(`/api/media/${m.id}`))} className="rounded bg-black/60 p-1 text-white" title={t("Delete")}>
                   <Trash2 size={16} />
                 </button>
               </div>
@@ -102,7 +103,7 @@ export default function AlbumManage() {
       </div>
       {open && (
         <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-black/90 p-4" onClick={() => setOpen(null)}>
-          <button className="absolute top-4 right-4 text-white" aria-label="Close"><X /></button>
+          <button className="absolute top-4 right-4 text-white" aria-label={t("Close")}><X /></button>
           {open.type === "video"
             ? <video src={open.url} controls autoPlay className="max-h-[85vh] max-w-full" onClick={(e) => e.stopPropagation()} />
             : <img src={sized(open.url, 1920)} alt={open.caption ?? ""} className="max-h-[85vh] max-w-full object-contain" />}

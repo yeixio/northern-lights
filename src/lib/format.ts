@@ -1,4 +1,6 @@
-const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
+import { locale, t } from "./i18n";
+
+const rtf = new Intl.RelativeTimeFormat(locale(), { numeric: "auto" });
 
 export function timeAgo(iso: string) {
   const seconds = Math.round((new Date(iso).getTime() - Date.now()) / 1000);
@@ -9,5 +11,5 @@ export function timeAgo(iso: string) {
   for (const [unit, size] of units) {
     if (Math.abs(seconds) >= size) return rtf.format(Math.round(seconds / size), unit);
   }
-  return "just now";
+  return t("just now");
 }

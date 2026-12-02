@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 // Site theme (chosen by an admin) and member preferences (each member's own
 // choice for the private area). Mirrors server/appearance.ts.
 
@@ -19,6 +20,7 @@ export interface Preferences {
   preset: PresetId | null; // null: use the site's palette
   primary?: string | null;
   mode: Mode | null; // null: use the site's mode
+  lang?: string | null; // null: use the site's language
 }
 
 interface Preset {
@@ -30,19 +32,19 @@ interface Preset {
 }
 
 export const PRESETS: Record<PresetId, Preset> = {
-  aurora: { name: "Aurora", primary: "#059669", accent: "#7c3aed", primaryDark: "#10b981" },
-  fjord: { name: "Fjord", primary: "#0369a1", accent: "#4f46e5", primaryDark: "#0ea5e9" },
-  ember: { name: "Ember", primary: "#c2410c", accent: "#db2777", primaryDark: "#f97316" },
-  forest: { name: "Forest", primary: "#3f6212", accent: "#b45309", primaryDark: "#65a30d" },
-  orchid: { name: "Orchid", primary: "#7e22ce", accent: "#db2777", primaryDark: "#a855f7" },
-  graphite: { name: "Graphite", primary: "#1f2937", accent: "#0891b2", primaryDark: "#e5e7eb" },
+  aurora: { name: t("Aurora"), primary: "#059669", accent: "#7c3aed", primaryDark: "#10b981" },
+  fjord: { name: t("Fjord"), primary: "#0369a1", accent: "#4f46e5", primaryDark: "#0ea5e9" },
+  ember: { name: t("Ember"), primary: "#c2410c", accent: "#db2777", primaryDark: "#f97316" },
+  forest: { name: t("Forest"), primary: "#3f6212", accent: "#b45309", primaryDark: "#65a30d" },
+  orchid: { name: t("Orchid"), primary: "#7e22ce", accent: "#db2777", primaryDark: "#a855f7" },
+  graphite: { name: t("Graphite"), primary: "#1f2937", accent: "#0891b2", primaryDark: "#e5e7eb" },
 };
 
 export const DEFAULT_THEME: SiteTheme = { preset: "aurora", primary: null, accent: null, mode: "system", font: "sans", radius: "default" };
 
-export const FONTS: Record<Font, string> = { sans: "Modern", serif: "Classic", rounded: "Friendly" };
-export const RADII: Record<Radius, string> = { sharp: "Sharp", default: "Soft", round: "Round" };
-export const MODES: Record<Mode, string> = { light: "Light", dark: "Dark", system: "Auto" };
+export const FONTS: Record<Font, string> = { sans: t("Modern"), serif: t("Classic"), rounded: t("Friendly") };
+export const RADII: Record<Radius, string> = { sharp: t("Sharp"), default: t("Soft"), round: t("Round") };
+export const MODES: Record<Mode, string> = { light: t("Light"), dark: t("Dark"), system: t("Auto") };
 
 const RADIUS_SCALE: Record<Radius, number> = { sharp: 0.35, default: 1, round: 1.6 };
 

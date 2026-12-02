@@ -8,6 +8,7 @@ import HubComposer from "../HubComposer";
 import HubPostCard from "../HubPostCard";
 import { SiteLogo } from "../SiteBadge";
 import { getSites, updateSite, useSites } from "../sites";
+import { t } from "../../lib/i18n";
 
 /** News Feed: every site's posts in one list, or one site's with ?site=. */
 export default function HubFeed() {
@@ -46,29 +47,29 @@ export default function HubFeed() {
             <h1 className="truncate font-semibold">{site.info.name}</h1>
             {site.info.tagline && <p className="truncate text-sm text-ink-500">{site.info.tagline}</p>}
           </div>
-          <a className="btn-secondary" href={site.url} target="_blank" rel="noreferrer">Website</a>
-          <Link to="/" className="btn-ghost px-2" aria-label="Show all sites"><X size={18} /></Link>
+          <a className="btn-secondary" href={site.url} target="_blank" rel="noreferrer">{t("Website")}</a>
+          <Link to="/" className="btn-ghost px-2" aria-label={t("Show all sites")}><X size={18} /></Link>
         </div>
       )}
 
-      <SearchBox placeholder="Search all your sites" onSubmit={(q) => navigate(q ? `/search?q=${encodeURIComponent(q)}` : "/search")} />
+      <SearchBox placeholder={t("Search all your sites")} onSubmit={(q) => navigate(q ? `/search?q=${encodeURIComponent(q)}` : "/search")} />
 
       <HubComposer key={only ?? "all"} sites={sites} onPosted={(s) => void feed.refresh(s)} />
 
       {feed.offline && (
         <p className="flex items-center gap-2 rounded-lg bg-ink-100 px-3 py-2 text-sm text-ink-600">
-          <WifiOff size={16} /> Showing what you saw last time while the sites load.
+          <WifiOff size={16} /> {t("Showing what you saw last time while the sites load.")}
         </p>
       )}
       {feed.errors.map(({ site: s, error }) => (
         <p key={s.url} className="flex items-center gap-2 rounded-lg bg-ink-100 px-3 py-2 text-sm text-ink-600">
-          <WifiOff size={16} /> <span className="flex-1">{error}. Showing the other sites.</span>
-          <button className="font-medium text-primary-700 hover:underline" onClick={feed.retry}>Try again</button>
+          <WifiOff size={16} /> <span className="flex-1">{t("{0}. Showing the other sites.", [error])}</span>
+          <button className="font-medium text-primary-700 hover:underline" onClick={feed.retry}>{t("Try again")}</button>
         </p>
       ))}
 
       {feed.loading && posts.length === 0 && <Spinner full />}
-      {!feed.loading && posts.length === 0 && <p className="py-12 text-center text-ink-500">No posts yet. Say hello!</p>}
+      {!feed.loading && posts.length === 0 && <p className="py-12 text-center text-ink-500">{t("No posts yet. Say hello!")}</p>}
       {posts.map((p) => <HubPostCard key={p.key} post={p} onChange={() => void feed.refresh(p.site)} />)}
       <div ref={more}>{feed.hasMore && posts.length > 0 && <div className="flex justify-center py-6"><Spinner /></div>}</div>
     </div>

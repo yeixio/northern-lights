@@ -1,7 +1,8 @@
+import { t } from "../lib/i18n";
 import { useRef } from "react";
 import { ImagePlus } from "lucide-react";
 
-export default function ImagePicker({ onPick, multiple = false, label = "Add photos" }: {
+export default function ImagePicker({ onPick, multiple = false, label = t("Add photos") }: {
   onPick: (files: File[]) => void;
   multiple?: boolean;
   label?: string;

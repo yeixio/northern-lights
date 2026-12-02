@@ -13,6 +13,7 @@ import PostCard from "../../components/PostCard";
 import Spinner from "../../components/Spinner";
 import ContentMenu, { webRequest } from "../../components/ContentMenu";
 import { MorePosts, usePosts } from "./Feed";
+import { t } from "../../lib/i18n";
 
 export default function ProfilePage() {
   const { id } = useParams();
@@ -73,12 +74,12 @@ export default function ProfilePage() {
             <div className="flex gap-2">
               {isMe ? (
                 <>
-                  <ImagePicker label="Photo" onPick={changeAvatar} />
-                  <button className="btn-secondary" onClick={() => setEditing(!editing)}>Edit profile</button>
+                  <ImagePicker label={t("Photo")} onPick={changeAvatar} />
+                  <button className="btn-secondary" onClick={() => setEditing(!editing)}>{t("Edit profile")}</button>
                 </>
               ) : (
                 <>
-                  {!blocked && <Link to={`/app/messages/${person.id}`} className="btn-primary"><Mail size={16} /> Message</Link>}
+                  {!blocked && <Link to={`/app/messages/${person.id}`} className="btn-primary"><Mail size={16} /> {t("Message")}</Link>}
                   <ContentMenu
                     request={webRequest}
                     person={{ id: person.id, name: displayName(person) }}
@@ -92,30 +93,30 @@ export default function ProfilePage() {
           <div>
             <h1 className="text-2xl font-semibold">{displayName(person)}</h1>
             {person.bio && <p className="mt-1 whitespace-pre-wrap text-ink-600">{person.bio}</p>}
-            {person.birthday && <p className="mt-1 flex items-center gap-1 text-sm text-ink-500"><Cake size={14} /> Birthday: {birthdayText(person.birthday)}</p>}
-            {blocked && <p className="mt-2 text-sm text-ink-500">You blocked this person, so their posts and messages are hidden from you.</p>}
+            {person.birthday && <p className="mt-1 flex items-center gap-1 text-sm text-ink-500"><Cake size={14} /> {t("Birthday: {0}", [birthdayText(person.birthday)])}</p>}
+            {blocked && <p className="mt-2 text-sm text-ink-500">{t("You blocked this person, so their posts and messages are hidden from you.")}</p>}
           </div>
           {error && <p className="text-sm text-rose-600">{error}</p>}
           {editing && (
             <form onSubmit={save} className="space-y-2 border-t border-ink-100 pt-3">
               <div className="grid grid-cols-2 gap-2">
-                <input className="input" placeholder="First name" value={form.first_name} onChange={(e) => setForm({ ...form, first_name: e.target.value })} />
-                <input className="input" placeholder="Last name" value={form.last_name} onChange={(e) => setForm({ ...form, last_name: e.target.value })} />
+                <input className="input" placeholder={t("First name")} value={form.first_name} onChange={(e) => setForm({ ...form, first_name: e.target.value })} />
+                <input className="input" placeholder={t("Last name")} value={form.last_name} onChange={(e) => setForm({ ...form, last_name: e.target.value })} />
               </div>
-              <input className="input" placeholder="Display name (optional)" value={form.display_name} onChange={(e) => setForm({ ...form, display_name: e.target.value })} />
-              <textarea className="input" placeholder="Bio" value={form.bio} onChange={(e) => setForm({ ...form, bio: e.target.value })} />
+              <input className="input" placeholder={t("Display name (optional)")} value={form.display_name} onChange={(e) => setForm({ ...form, display_name: e.target.value })} />
+              <textarea className="input" placeholder={t("Bio")} value={form.bio} onChange={(e) => setForm({ ...form, bio: e.target.value })} />
               <div className="flex flex-wrap items-center gap-2 text-sm">
-                <span className="text-ink-600">Birthday (optional, no year)</span>
-                <select className="input w-auto" aria-label="Birthday month" value={born.month} onChange={(e) => setBorn({ ...born, month: e.target.value })}>
-                  <option value="">Month</option>
+                <span className="text-ink-600">{t("Birthday (optional, no year)")}</span>
+                <select className="input w-auto" aria-label={t("Birthday month")} value={born.month} onChange={(e) => setBorn({ ...born, month: e.target.value })}>
+                  <option value="">{t("Month")}</option>
                   {monthNames.map((name, i) => <option key={name} value={String(i + 1).padStart(2, "0")}>{name}</option>)}
                 </select>
-                <select className="input w-auto" aria-label="Birthday day" value={born.day} onChange={(e) => setBorn({ ...born, day: e.target.value })}>
-                  <option value="">Day</option>
+                <select className="input w-auto" aria-label={t("Birthday day")} value={born.day} onChange={(e) => setBorn({ ...born, day: e.target.value })}>
+                  <option value="">{t("Day")}</option>
                   {Array.from({ length: 31 }, (_, i) => String(i + 1).padStart(2, "0")).map((d) => <option key={d} value={d}>{Number(d)}</option>)}
                 </select>
               </div>
-              <button className="btn-primary">Save</button>
+              <button className="btn-primary">{t("Save")}</button>
             </form>
           )}
         </div>

@@ -4,8 +4,9 @@ import { birthdayText, eventIcs, eventWhen, fromLocalInput, toLocalInput, upcomi
 import { displayName, type CalendarEvent, type Profile, type Rsvp } from "../lib/types";
 import Avatar from "./Avatar";
 import { Modal } from "./ui";
+import { locale, t } from "../lib/i18n";
 
-const ANSWERS: [Rsvp, string][] = [["going", "Going"], ["maybe", "Maybe"], ["no", "Can't come"]];
+const ANSWERS: [Rsvp, string][] = [["going", t("Going")], ["maybe", t("Maybe")], ["no", t("Can't come")]];
 
 /** One event with who is coming and the reader's answer. Shared by the website and the app. */
 export function EventCard({ event, people, canEdit, siteName, onRsvp, onEdit, onDelete, extra }: {
@@ -25,7 +26,7 @@ export function EventCard({ event, people, canEdit, siteName, onRsvp, onEdit, on
   return (
     <article className="card flex gap-4 p-4">
       <div className="flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-xl bg-primary-50 text-primary-700">
-        <span className="text-xs font-semibold uppercase">{start.toLocaleDateString(undefined, { month: "short" })}</span>
+        <span className="text-xs font-semibold uppercase">{start.toLocaleDateString(locale(), { month: "short" })}</span>
         <span className="text-xl leading-none font-bold">{start.getDate()}</span>
       </div>
       <div className="min-w-0 flex-1 space-y-2">
@@ -34,8 +35,8 @@ export function EventCard({ event, people, canEdit, siteName, onRsvp, onEdit, on
             <h3 className="min-w-0 flex-1 font-semibold break-words">{event.title}</h3>
             {canEdit && (
               <span className="flex shrink-0 gap-2 text-ink-400">
-                <button onClick={onEdit} className="hover:text-ink-900" aria-label="Change event"><Pencil size={15} /></button>
-                <button onClick={onDelete} className="hover:text-rose-600" aria-label="Remove event"><Trash2 size={15} /></button>
+                <button onClick={onEdit} className="hover:text-ink-900" aria-label={t("Change event")}><Pencil size={15} /></button>
+                <button onClick={onDelete} className="hover:text-rose-600" aria-label={t("Remove event")}><Trash2 size={15} /></button>
               </span>
             )}
           </div>
@@ -44,18 +45,16 @@ export function EventCard({ event, people, canEdit, siteName, onRsvp, onEdit, on
           {extra && <div className="text-xs text-ink-500">{extra}</div>}
         </div>
         {event.description && <p className="text-sm whitespace-pre-wrap break-words">{event.description}</p>}
-        <p className="text-xs text-ink-500">
-          Added by {displayName(people[event.created_by])}
-        </p>
+        <p className="text-xs text-ink-500">{t("Added by {0}", [displayName(people[event.created_by])])}</p>
         {(coming.length > 0 || event.maybe.length > 0) && (
           <div className="flex flex-wrap items-center gap-2 text-sm text-ink-600">
             <span className="flex -space-x-2">
               {coming.slice(0, 6).map((p) => <span key={p.id} title={displayName(p)} className="rounded-full ring-2 ring-surface"><Avatar profile={p} size="sm" /></span>)}
             </span>
             <span>
-              {event.going.length > 0 && `${event.going.length} going`}
+              {event.going.length > 0 && t("{0} going", [event.going.length])}
               {event.going.length > 0 && event.maybe.length > 0 && " · "}
-              {event.maybe.length > 0 && `${event.maybe.length} maybe`}
+              {event.maybe.length > 0 && t("{0} maybe", [event.maybe.length])}
             </span>
           </div>
         )}
@@ -70,8 +69,8 @@ export function EventCard({ event, people, canEdit, siteName, onRsvp, onEdit, on
               {label}
             </button>
           ))}
-          <a className="btn-ghost ml-auto px-2 py-1 text-sm" href={ics} download={`${event.title.replace(/[^\w -]+/g, "").trim() || "event"}.ics`} title="Add to my calendar">
-            <CalendarPlus size={15} /> <span className="hidden sm:inline">Add to my calendar</span>
+          <a className="btn-ghost ml-auto px-2 py-1 text-sm" href={ics} download={`${event.title.replace(/[^\w -]+/g, "").trim() || "event"}.ics`} title={t("Add to my calendar")}>
+            <CalendarPlus size={15} /> <span className="hidden sm:inline">{t("Add to my calendar")}</span>
           </a>
         </div>
       </div>
@@ -114,29 +113,29 @@ export function EventForm({ event, onSave, onClose, header }: {
   }
 
   return (
-    <Modal title={event ? "Change event" : "New event"} onClose={onClose}>
+    <Modal title={event ? t("Change event") : t("New event")} onClose={onClose}>
       <form onSubmit={submit} className="space-y-3">
         {header}
-        <input className="input" autoFocus required maxLength={200} placeholder="What is happening?" value={title} onChange={(e) => setTitle(e.target.value)} />
+        <input className="input" autoFocus required maxLength={200} placeholder={t("What is happening?")} value={title} onChange={(e) => setTitle(e.target.value)} />
         <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={allDay} onChange={(e) => setAllDay(e.target.checked)} /> All day
+          <input type="checkbox" checked={allDay} onChange={(e) => setAllDay(e.target.checked)} /> {t("All day")}
         </label>
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="block space-y-1 text-sm">
-            <span className="text-ink-600">Starts</span>
+            <span className="text-ink-600">{t("Starts")}</span>
             <input className="input" required type={allDay ? "date" : "datetime-local"} value={cut(start)} onChange={(e) => setStart(e.target.value)} />
           </label>
           <label className="block space-y-1 text-sm">
-            <span className="text-ink-600">Ends (optional)</span>
+            <span className="text-ink-600">{t("Ends (optional)")}</span>
             <input className="input" type={allDay ? "date" : "datetime-local"} min={cut(start)} value={cut(end)} onChange={(e) => setEnd(e.target.value)} />
           </label>
         </div>
-        <input className="input" maxLength={300} placeholder="Where? (optional)" value={location} onChange={(e) => setLocation(e.target.value)} />
-        <textarea className="input min-h-24" maxLength={5000} placeholder="Anything people should know (optional)" value={description} onChange={(e) => setDescription(e.target.value)} />
+        <input className="input" maxLength={300} placeholder={t("Where? (optional)")} value={location} onChange={(e) => setLocation(e.target.value)} />
+        <textarea className="input min-h-24" maxLength={5000} placeholder={t("Anything people should know (optional)")} value={description} onChange={(e) => setDescription(e.target.value)} />
         {error && <p className="text-sm text-rose-600">{error}</p>}
         <div className="flex justify-end gap-2">
-          <button type="button" className="btn-secondary" onClick={onClose}>Cancel</button>
-          <button className="btn-primary" disabled={busy || !title.trim() || !start}>{event ? "Save" : "Add event"}</button>
+          <button type="button" className="btn-secondary" onClick={onClose}>{t("Cancel")}</button>
+          <button className="btn-primary" disabled={busy || !title.trim() || !start}>{event ? t("Save") : t("Add event")}</button>
         </div>
       </form>
     </Modal>
@@ -149,14 +148,14 @@ export function Birthdays({ people, days = 30, link }: { people: Profile[]; days
   if (soon.length === 0) return null;
   return (
     <section className="card p-4">
-      <h2 className="mb-2 flex items-center gap-2 font-semibold"><Cake size={18} className="text-primary-700" /> Birthdays</h2>
+      <h2 className="mb-2 flex items-center gap-2 font-semibold"><Cake size={18} className="text-primary-700" /> {t("Birthdays")}</h2>
       <ul className="space-y-2">
         {soon.map(({ person, inDays }) => (
           <li key={person.id} className="flex items-center gap-3 text-sm">
             <Avatar profile={person} size="sm" />
             <span className="min-w-0 flex-1 truncate">{link ? link(person) : displayName(person)}</span>
             <span className={inDays === 0 ? "font-semibold text-primary-700" : "text-ink-500"}>
-              {inDays === 0 ? "Today!" : inDays === 1 ? "Tomorrow" : birthdayText(person.birthday!)}
+              {inDays === 0 ? t("Today!") : inDays === 1 ? t("Tomorrow") : birthdayText(person.birthday!)}
             </span>
           </li>
         ))}

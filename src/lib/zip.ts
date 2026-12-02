@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 // A small read-only zip reader that works on a File or Blob without loading it
 // into memory: it reads the central directory, then slices out and inflates
 // one entry at a time. Handles Zip64, so multi-gigabyte exports work.
@@ -33,14 +34,14 @@ export async function readZip(file: Blob): Promise<ArchiveEntry[]> {
       break;
     }
   }
-  if (eocd < 0) throw new Error("This doesn't look like a zip file");
+  if (eocd < 0) throw new Error(t("This doesn't look like a zip file"));
 
   let count = tail.getUint16(eocd + 10, true);
   let cdSize = tail.getUint32(eocd + 12, true);
   let cdOffset = tail.getUint32(eocd + 16, true);
   if (eocd >= 20 && tail.getUint32(eocd - 20, true) === ZIP64_LOCATOR) {
     const z64 = await bytes(file, u64(tail, eocd - 12), u64(tail, eocd - 12) + 56);
-    if (z64.getUint32(0, true) !== ZIP64_EOCD) throw new Error("Damaged zip file");
+    if (z64.getUint32(0, true) !== ZIP64_EOCD) throw new Error(t("Damaged zip file"));
     count = u64(z64, 32);
     cdSize = u64(z64, 40);
     cdOffset = u64(z64, 48);
@@ -51,7 +52,7 @@ export async function readZip(file: Blob): Promise<ArchiveEntry[]> {
   const entries: ArchiveEntry[] = [];
   let p = 0;
   for (let n = 0; n < count && p + 46 <= cd.byteLength; n++) {
-    if (cd.getUint32(p, true) !== CENTRAL) throw new Error("Damaged zip file");
+    if (cd.getUint32(p, true) !== CENTRAL) throw new Error(t("Damaged zip file"));
     const flags = cd.getUint16(p + 8, true);
     const method = cd.getUint16(p + 10, true);
     let compressed = cd.getUint32(p + 20, true);
@@ -81,13 +82,13 @@ export async function readZip(file: Blob): Promise<ArchiveEntry[]> {
       path,
       size,
       async blob() {
-        if (flags & 1) throw new Error(`${path} is encrypted`);
+        if (flags & 1) throw new Error(t("{0} is encrypted", [path]));
         const local = await bytes(file, offset, offset + 30);
-        if (local.getUint32(0, true) !== LOCAL) throw new Error("Damaged zip file");
+        if (local.getUint32(0, true) !== LOCAL) throw new Error(t("Damaged zip file"));
         const start = offset + 30 + local.getUint16(26, true) + local.getUint16(28, true);
         const raw = file.slice(start, start + compressed);
         if (method === 0) return raw;
-        if (method !== 8) throw new Error(`${path} uses an unsupported compression method`);
+        if (method !== 8) throw new Error(t("{0} uses an unsupported compression method", [path]));
         return new Response(raw.stream().pipeThrough(new DecompressionStream("deflate-raw"))).blob();
       },
     });

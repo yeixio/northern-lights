@@ -15,6 +15,7 @@ import type { FeedPost } from "./feed";
 import { useSitePeople } from "./people";
 import SiteBadge from "./SiteBadge";
 import { call, withSiteAuthor } from "./sites";
+import { t } from "../lib/i18n";
 
 /** A post in the combined feed. Every action goes to the site the post came from. */
 export default function HubPostCard({ post, onChange, openComments = false }: { post: FeedPost; onChange: () => void; openComments?: boolean }) {
@@ -78,7 +79,7 @@ export default function HubPostCard({ post, onChange, openComments = false }: { 
   });
 
   const deletePost = () => {
-    if (!confirm("Delete this post?")) return;
+    if (!confirm(t("Delete this post?"))) return;
     void act(async () => {
       await call(site, "DELETE", `/api/posts/${post.id}`);
       onChange();
@@ -94,18 +95,18 @@ export default function HubPostCard({ post, onChange, openComments = false }: { 
           <div className="flex min-w-0 items-center gap-1 text-xs text-ink-500">
             <SiteBadge site={site} />
             <span>·</span>
-            <span className="shrink-0">{timeAgo(post.created_at)}{edited && " · edited"}</span>
-            {post.circle && <><span>·</span><span className="truncate" title="Only the people in this circle see this post">{post.circle.name}</span></>}
+            <span className="shrink-0">{timeAgo(post.created_at)}{edited && ` · ${t("edited")}`}</span>
+            {post.circle && <><span>·</span><span className="truncate" title={t("Only the people in this circle see this post")}>{post.circle.name}</span></>}
           </div>
         </div>
         {me.id !== post.user_id && (
           <ContentMenu request={request} postId={post.id} person={{ id: post.user_id, name: displayName(post.author) }} onChange={onChange} />
         )}
         {me.id === post.user_id && !editing && (
-          <button onClick={() => setEditing(true)} className="text-ink-400 hover:text-primary-700" aria-label="Edit post"><Pencil size={17} /></button>
+          <button onClick={() => setEditing(true)} className="text-ink-400 hover:text-primary-700" aria-label={t("Edit post")}><Pencil size={17} /></button>
         )}
         {canDelete && (
-          <button onClick={deletePost} className="text-ink-400 hover:text-rose-600" aria-label="Delete post">
+          <button onClick={deletePost} className="text-ink-400 hover:text-rose-600" aria-label={t("Delete post")}>
             <Trash2 size={18} />
           </button>
         )}

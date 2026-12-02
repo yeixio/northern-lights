@@ -4,6 +4,8 @@ import { QrCode } from "lucide-react";
 import Spinner from "../../components/Spinner";
 import { SiteLogo } from "../SiteBadge";
 import { acceptInvite, fetchInfo, inviteFor, login, pair, siteAddress, type Site, type SiteInfo } from "../sites";
+import { t } from "../../lib/i18n";
+import { rich } from "../../lib/rich";
 
 type Step =
   | { kind: "address" }
@@ -92,7 +94,7 @@ export default function AddSite() {
       try {
         address = siteAddress(text);
       } catch {
-        throw new Error("Enter a site address like family.example.org");
+        throw new Error(t("Enter a site address like family.example.org"));
       }
       setStep({ kind: "login", info: await fetchInfo(address) });
     });
@@ -104,7 +106,7 @@ export default function AddSite() {
         {busy ? <Spinner full /> : error && (
           <>
             <p className="text-rose-600">{error}</p>
-            <button className="btn-secondary" onClick={() => (setError(null), setStep({ kind: "address" }))}>Add the site another way</button>
+            <button className="btn-secondary" onClick={() => (setError(null), setStep({ kind: "address" }))}>{t("Add the site another way")}</button>
           </>
         )}
       </div>
@@ -114,8 +116,8 @@ export default function AddSite() {
   return (
     <div className="mx-auto max-w-md space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold">Add a site</h1>
-        <p className="text-ink-600">See every Northern Lights site you belong to in one place.</p>
+        <h1 className="text-2xl font-semibold">{t("Add a site")}</h1>
+        <p className="text-ink-600">{t("See every Northern Lights site you belong to in one place.")}</p>
       </div>
 
       {step.kind === "address" && (
@@ -123,17 +125,16 @@ export default function AddSite() {
           <div className="card flex gap-3 p-4 text-sm text-ink-600">
             <QrCode className="shrink-0 text-primary-700" size={28} />
             <p>
-              <strong className="text-ink-900">Fastest:</strong> on the site, open the menu and choose <strong>Get the app</strong>,
-              then point your phone's camera at the code. You'll be signed in without typing anything.
+              {rich("<0>Fastest:</0> on the site, open the menu and choose <1>Get the app</1>, then point your phone's camera at the code. You'll be signed in without typing anything.", [(text) => <strong className="text-ink-900">{text}</strong>, (text) => <strong>{text}</strong>])}
             </p>
           </div>
           <form className="card space-y-3 p-4" onSubmit={(e) => (e.preventDefault(), void next())}>
             <label className="block space-y-2">
-              <span className="text-sm font-medium">Site address or invite link</span>
-              <input className="input" autoFocus placeholder="family.example.org" value={input} onChange={(e) => setInput(e.target.value)} />
+              <span className="text-sm font-medium">{t("Site address or invite link")}</span>
+              <input className="input" autoFocus placeholder={t("family.example.org")} value={input} onChange={(e) => setInput(e.target.value)} />
             </label>
             {error && <p className="text-sm text-rose-600">{error}</p>}
-            <button className="btn-primary w-full" disabled={busy || !input.trim()}>{busy ? "Checking…" : "Continue"}</button>
+            <button className="btn-primary w-full" disabled={busy || !input.trim()}>{busy ? t("Checking…") : t("Continue")}</button>
           </form>
         </>
       )}
@@ -153,14 +154,14 @@ export default function AddSite() {
               <div className="truncate text-sm text-ink-500">{new URL(step.info.url).host}</div>
             </div>
           </div>
-          <input className="input" type="email" autoComplete="email" required placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} />
-          <input className="input" type="password" autoComplete="current-password" required placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} />
+          <input className="input" type="email" autoComplete="email" required placeholder={t("Email")} value={email} onChange={(e) => setEmail(e.target.value)} />
+          <input className="input" type="password" autoComplete="current-password" required placeholder={t("Password")} value={password} onChange={(e) => setPassword(e.target.value)} />
           {needCode && (
-            <input className="input" inputMode="numeric" autoComplete="one-time-code" required autoFocus placeholder="6-digit code, or a recovery code" value={code} onChange={(e) => setCode(e.target.value)} />
+            <input className="input" inputMode="numeric" autoComplete="one-time-code" required autoFocus placeholder={t("6-digit code, or a recovery code")} value={code} onChange={(e) => setCode(e.target.value)} />
           )}
           {error && <p className="text-sm text-rose-600">{error}</p>}
-          <button className="btn-primary w-full" disabled={busy}>{busy ? "Signing in…" : `Sign in to ${step.info.name}`}</button>
-          <button type="button" className="btn-ghost w-full" onClick={() => setStep({ kind: "address" })}>Back</button>
+          <button className="btn-primary w-full" disabled={busy}>{busy ? t("Signing in…") : t("Sign in to {0}", [step.info.name])}</button>
+          <button type="button" className="btn-ghost w-full" onClick={() => setStep({ kind: "address" })}>{t("Back")}</button>
         </form>
       )}
 
@@ -179,32 +180,30 @@ export default function AddSite() {
           <div className="flex items-center gap-3">
             <SiteLogo site={preview(step.info)} className="h-10 w-10" />
             <div className="min-w-0">
-              <div className="truncate font-semibold">Join {step.info.name}</div>
-              {step.email && <div className="truncate text-sm text-ink-500">as {step.email}</div>}
+              <div className="truncate font-semibold">{t("Join {0}", [step.info.name])}</div>
+              {step.email && <div className="truncate text-sm text-ink-500">{t("as {0}", [step.email])}</div>}
             </div>
           </div>
           {step.message && <p className="rounded-lg bg-ink-100 px-3 py-2 text-sm italic">"{step.message}"</p>}
-          {step.needs_approval && <p className="text-sm text-ink-500">An admin approves each new member before they can sign in.</p>}
-          {step.shared && <input className="input" type="email" autoComplete="email" required placeholder="Your email" value={email} onChange={(e) => setEmail(e.target.value)} />}
+          {step.needs_approval && <p className="text-sm text-ink-500">{t("An admin approves each new member before they can sign in.")}</p>}
+          {step.shared && <input className="input" type="email" autoComplete="email" required placeholder={t("Your email")} value={email} onChange={(e) => setEmail(e.target.value)} />}
           <div className="flex gap-2">
-            <input className="input" required placeholder="First name" value={first} onChange={(e) => setFirst(e.target.value)} />
-            <input className="input" required placeholder="Last name" value={last} onChange={(e) => setLast(e.target.value)} />
+            <input className="input" required placeholder={t("First name")} value={first} onChange={(e) => setFirst(e.target.value)} />
+            <input className="input" required placeholder={t("Last name")} value={last} onChange={(e) => setLast(e.target.value)} />
           </div>
-          <input className="input" type="password" autoComplete="new-password" required minLength={8} placeholder="Choose a password (8+ characters)" value={password} onChange={(e) => setPassword(e.target.value)} />
+          <input className="input" type="password" autoComplete="new-password" required minLength={8} placeholder={t("Choose a password (8+ characters)")} value={password} onChange={(e) => setPassword(e.target.value)} />
           {error && <p className="text-sm text-rose-600">{error}</p>}
-          <button className="btn-primary w-full" disabled={busy}>{busy ? "Joining…" : `Join ${step.info.name}`}</button>
-          <button type="button" className="btn-ghost w-full" onClick={() => setStep({ kind: "address" })}>Back</button>
+          <button className="btn-primary w-full" disabled={busy}>{busy ? t("Joining…") : t("Join {0}", [step.info.name])}</button>
+          <button type="button" className="btn-ghost w-full" onClick={() => setStep({ kind: "address" })}>{t("Back")}</button>
         </form>
       )}
 
       {step.kind === "waiting" && (
         <div className="card space-y-3 p-4 text-center">
           <SiteLogo site={preview(step.info)} className="mx-auto h-10 w-10" />
-          <p className="font-semibold">Thanks, {first}!</p>
-          <p className="text-sm text-ink-600">
-            An admin of {step.info.name} will look at your request. Once they approve it, add the site here with the email and password you just chose.
-          </p>
-          <button className="btn-secondary w-full" onClick={() => navigate("/")}>Done</button>
+          <p className="font-semibold">{t("Thanks, {0}!", [first])}</p>
+          <p className="text-sm text-ink-600">{t("An admin of {0} will look at your request. Once they approve it, add the site here with the email and password you just chose.", [step.info.name])}</p>
+          <button className="btn-secondary w-full" onClick={() => navigate("/")}>{t("Done")}</button>
         </div>
       )}
     </div>

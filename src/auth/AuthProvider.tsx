@@ -45,8 +45,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // Applied right away so the colors change on click; saved in the background.
   const savePreferences = async (preferences: Preferences) => {
+    // A new language reloads the page, so that choice is saved before it shows.
+    const reloads = (preferences.lang ?? null) !== (info.user?.preferences?.lang ?? null);
+    if (reloads) await api.put("/api/me/preferences", preferences);
     setInfo((i) => (i.user ? { ...i, user: { ...i.user, preferences } } : i));
-    await api.put("/api/me/preferences", preferences);
+    if (!reloads) await api.put("/api/me/preferences", preferences);
   };
 
   return <AuthContext.Provider value={{ ...info, loading, refresh, signOut, savePreferences }}>{children}</AuthContext.Provider>;

@@ -6,6 +6,7 @@ import Avatar from "./Avatar";
 import { ReportButton, type Request } from "./ContentMenu";
 import MentionInput from "./MentionInput";
 import RichText from "./RichText";
+import { t } from "../lib/i18n";
 
 /**
  * The comments under a post, with replies shown under the comment they
@@ -58,7 +59,7 @@ export default function Comments({ comments, me, people, request, personLink, on
             <span className="ml-auto" />
             {me.id !== c.user_id && <ReportButton request={request} kind="comment" id={c.id} />}
             {(me.id === c.user_id || me.is_admin) && (
-              <button onClick={() => onDelete(c.id)} className="text-ink-400 hover:text-rose-600" aria-label="Delete comment">
+              <button onClick={() => onDelete(c.id)} className="text-ink-400 hover:text-rose-600" aria-label={t("Delete comment")}>
                 <Trash2 size={14} />
               </button>
             )}
@@ -72,7 +73,7 @@ export default function Comments({ comments, me, people, request, personLink, on
             setReply(c.id === threadId || c.user_id === me.id ? "" : `@${displayName(c.author)} `);
           }}
         >
-          Reply
+          {t("Reply")}
         </button>
       </div>
     </div>
@@ -88,8 +89,8 @@ export default function Comments({ comments, me, people, request, personLink, on
               {repliesTo(c.id).map((r) => bubble(r, c.id))}
               {replyTo === c.id && (
                 <form onSubmit={(e) => send(e, reply, c.id)} className="flex gap-2">
-                  <MentionInput className="input" autoFocus placeholder={`Reply to ${c.author.first_name || displayName(c.author)}…`} value={reply} onChange={setReply} people={people} maxLength={5000} />
-                  <button className="btn-primary" disabled={!reply.trim() || busy}>Reply</button>
+                  <MentionInput className="input" autoFocus placeholder={t("Reply to {0}…", [c.author.first_name || displayName(c.author)])} value={reply} onChange={setReply} people={people} maxLength={5000} />
+                  <button className="btn-primary" disabled={!reply.trim() || busy}>{t("Reply")}</button>
                 </form>
               )}
             </div>
@@ -97,8 +98,8 @@ export default function Comments({ comments, me, people, request, personLink, on
         </div>
       ))}
       <form onSubmit={(e) => send(e, draft, null)} className="flex gap-2">
-        <MentionInput className="input" placeholder="Write a comment…" value={draft} onChange={setDraft} people={people} maxLength={5000} />
-        <button className="btn-primary" disabled={!draft.trim() || busy}>Send</button>
+        <MentionInput className="input" placeholder={t("Write a comment…")} value={draft} onChange={setDraft} people={people} maxLength={5000} />
+        <button className="btn-primary" disabled={!draft.trim() || busy}>{t("Send")}</button>
       </form>
     </div>
   );

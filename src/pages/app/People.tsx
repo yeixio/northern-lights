@@ -8,6 +8,7 @@ import { useCircles } from "../../lib/circles";
 import CircleModal from "../../components/CircleModal";
 import { webRequest } from "../../components/ContentMenu";
 import Avatar from "../../components/Avatar";
+import { t, tn } from "../../lib/i18n";
 
 export default function People() {
   const [people, setPeople] = useState<Profile[]>([]);
@@ -33,8 +34,8 @@ export default function People() {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-4">
-        <h1 className="text-2xl font-semibold">People</h1>
-        <input className="input max-w-xs" placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} />
+        <h1 className="text-2xl font-semibold">{t("People")}</h1>
+        <input className="input max-w-xs" placeholder={t("Search")} value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {shown.map((p) => (
@@ -49,10 +50,10 @@ export default function People() {
       </div>
       <section className="space-y-2 pt-6">
         <div className="flex items-center justify-between gap-4">
-          <h2 className="text-lg font-semibold">Circles</h2>
-          <button className="btn-secondary" onClick={() => setOpen("new")}><Plus size={16} /> New circle</button>
+          <h2 className="text-lg font-semibold">{t("Circles")}</h2>
+          <button className="btn-secondary" onClick={() => setOpen("new")}><Plus size={16} /> {t("New circle")}</button>
         </div>
-        <p className="text-sm text-ink-500">A circle is a few of the members, like close family or a committee. When you post, you can choose a circle so only its people see the post.</p>
+        <p className="text-sm text-ink-500">{t("A circle is a few of the members, like close family or a committee. When you post, you can choose a circle so only its people see the post.")}</p>
         {circles.length > 0 && (
           <div className="card divide-y divide-ink-100">
             {circles.map((c) => (
@@ -60,10 +61,10 @@ export default function People() {
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary-100 text-primary-700"><Users size={16} /></span>
                 <div className="min-w-0 flex-1">
                   <div className="truncate font-medium">{c.name}</div>
-                  <div className="text-sm text-ink-500">{c.member_ids.length} {c.member_ids.length === 1 ? "person" : "people"}</div>
+                  <div className="text-sm text-ink-500">{tn(c.member_ids.length, "1 person", "{n} people")}</div>
                 </div>
-                <Link className="btn-secondary" to={`/app?circle=${c.id}`}>Posts</Link>
-                <button className="btn-secondary" onClick={() => setOpen(c)}>{!c.created_by || c.created_by === user?.id ? "Manage" : "People"}</button>
+                <Link className="btn-secondary" to={`/app?circle=${c.id}`}>{t("Posts")}</Link>
+                <button className="btn-secondary" onClick={() => setOpen(c)}>{!c.created_by || c.created_by === user?.id ? t("Manage") : t("People")}</button>
               </div>
             ))}
           </div>
@@ -84,14 +85,14 @@ export default function People() {
       )}
       {blocked.length > 0 && (
         <section className="space-y-2 pt-6">
-          <h2 className="text-lg font-semibold">People you blocked</h2>
-          <p className="text-sm text-ink-500">Their posts, comments and messages are hidden from you, and they can't message you.</p>
+          <h2 className="text-lg font-semibold">{t("People you blocked")}</h2>
+          <p className="text-sm text-ink-500">{t("Their posts, comments and messages are hidden from you, and they can't message you.")}</p>
           <div className="card divide-y divide-ink-100">
             {blocked.map((p) => (
               <div key={p.id} className="flex items-center gap-3 p-3">
                 <Avatar profile={p} size="sm" />
                 <span className="min-w-0 flex-1 truncate font-medium">{displayName(p)}</span>
-                <button className="btn-secondary" onClick={() => unblock(p)}>Unblock</button>
+                <button className="btn-secondary" onClick={() => unblock(p)}>{t("Unblock")}</button>
               </div>
             ))}
           </div>

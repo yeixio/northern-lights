@@ -3,6 +3,7 @@ import { displayName, type ChatGroup, type Profile } from "../lib/types";
 import Avatar from "./Avatar";
 import type { Request } from "./ContentMenu";
 import { Modal } from "./ui";
+import { t, tn } from "../lib/i18n";
 
 /**
  * Starts a group chat (no `group`) or manages one: its name, who is in it,
@@ -45,7 +46,7 @@ export default function GroupModal({ group, people, me, request, onClose, onDone
 
   const choose = (
     <div className="max-h-56 divide-y divide-ink-100 overflow-y-auto rounded-lg border border-ink-200">
-      {others.length === 0 && <p className="p-3 text-sm text-ink-500">Everyone is already here.</p>}
+      {others.length === 0 && <p className="p-3 text-sm text-ink-500">{t("Everyone is already here.")}</p>}
       {others.map((p) => (
         <label key={p.id} className="flex cursor-pointer items-center gap-3 px-3 py-2 hover:bg-ink-50">
           <input type="checkbox" checked={picked.includes(p.id)} onChange={() => toggle(p.id)} />
@@ -58,7 +59,7 @@ export default function GroupModal({ group, people, me, request, onClose, onDone
 
   if (!group) {
     return (
-      <Modal title="New group" onClose={onClose}>
+      <Modal title={t("New group")} onClose={onClose}>
         <form
           className="space-y-3"
           onSubmit={(e) => {
@@ -67,13 +68,13 @@ export default function GroupModal({ group, people, me, request, onClose, onDone
           }}
         >
           {header}
-          <input className="input" autoFocus placeholder="Group name, like “Summer trip”" maxLength={80} value={title} onChange={(e) => setTitle(e.target.value)} />
-          <p className="text-sm text-ink-500">Who is in it?</p>
+          <input className="input" autoFocus placeholder={t("Group name, like “Summer trip”")} maxLength={80} value={title} onChange={(e) => setTitle(e.target.value)} />
+          <p className="text-sm text-ink-500">{t("Who is in it?")}</p>
           {choose}
           {error && <p className="text-sm text-rose-600">{error}</p>}
           <div className="flex justify-end gap-2">
-            <button type="button" className="btn-secondary" onClick={onClose}>Cancel</button>
-            <button className="btn-primary" disabled={busy || !title.trim() || picked.length === 0}>Start group</button>
+            <button type="button" className="btn-secondary" onClick={onClose}>{t("Cancel")}</button>
+            <button className="btn-primary" disabled={busy || !title.trim() || picked.length === 0}>{t("Start group")}</button>
           </div>
         </form>
       </Modal>
@@ -81,7 +82,7 @@ export default function GroupModal({ group, people, me, request, onClose, onDone
   }
 
   return (
-    <Modal title="Group" onClose={onClose}>
+    <Modal title={t("Group")} onClose={onClose}>
       <div className="space-y-4">
         <form
           className="flex gap-2"
@@ -93,17 +94,17 @@ export default function GroupModal({ group, people, me, request, onClose, onDone
             });
           }}
         >
-          <input className="input" aria-label="Group name" maxLength={80} value={title} onChange={(e) => setTitle(e.target.value)} />
-          <button className="btn-secondary" disabled={busy || !title.trim() || title.trim() === group.title}>Rename</button>
+          <input className="input" aria-label={t("Group name")} maxLength={80} value={title} onChange={(e) => setTitle(e.target.value)} />
+          <button className="btn-secondary" disabled={busy || !title.trim() || title.trim() === group.title}>{t("Rename")}</button>
         </form>
 
         <div>
-          <p className="mb-1 text-sm font-medium">{members.length} {members.length === 1 ? "person" : "people"}</p>
+          <p className="mb-1 text-sm font-medium">{tn(members.length, "1 person", "{n} people")}</p>
           <div className="max-h-48 divide-y divide-ink-100 overflow-y-auto rounded-lg border border-ink-200">
             {members.map((p) => (
               <div key={p.id} className="flex items-center gap-3 px-3 py-2">
                 <Avatar profile={p} size="sm" />
-                <span className="min-w-0 flex-1 truncate text-sm">{displayName(p)}{p.id === me.id ? " (you)" : ""}</span>
+                <span className="min-w-0 flex-1 truncate text-sm">{displayName(p)}{p.id === me.id ? ` (${t("you")})` : ""}</span>
                 {canRemove && p.id !== me.id && (
                   <button
                     className="text-sm text-ink-500 hover:text-rose-600"
@@ -113,7 +114,7 @@ export default function GroupModal({ group, people, me, request, onClose, onDone
                       return group.id;
                     })}
                   >
-                    Remove
+                    {t("Remove")}
                   </button>
                 )}
               </div>
@@ -123,9 +124,9 @@ export default function GroupModal({ group, people, me, request, onClose, onDone
 
         {others.length > 0 && (
           <div>
-            <p className="mb-1 text-sm font-medium">Add people</p>
+            <p className="mb-1 text-sm font-medium">{t("Add people")}</p>
             {choose}
-            <p className="mt-1 text-xs text-ink-500">People you add see what is written from then on.</p>
+            <p className="mt-1 text-xs text-ink-500">{t("People you add see what is written from then on.")}</p>
             <button
               className="btn-secondary mt-2"
               disabled={busy || picked.length === 0}
@@ -135,7 +136,7 @@ export default function GroupModal({ group, people, me, request, onClose, onDone
                 return group.id;
               })}
             >
-              Add to group
+              {t("Add to group")}
             </button>
           </div>
         )}
@@ -150,9 +151,9 @@ export default function GroupModal({ group, people, me, request, onClose, onDone
               return null;
             })}
           >
-            Leave group
+            {t("Leave group")}
           </button>
-          <button className="btn-secondary" onClick={onClose}>Done</button>
+          <button className="btn-secondary" onClick={onClose}>{t("Done")}</button>
         </div>
       </div>
     </Modal>

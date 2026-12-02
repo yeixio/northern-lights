@@ -1,6 +1,7 @@
 import { Check } from "lucide-react";
 import { FONTS, MODES, PRESETS, RADII, type PresetId, type SiteTheme } from "../lib/theme";
 import { Field, Segmented } from "./ui";
+import { t } from "../lib/i18n";
 
 /** Palette swatches; `null` is an extra "use the site's" choice when `siteOption` is given. */
 export function PresetGrid({ value, onChange, siteOption, siteColors }: {
@@ -59,9 +60,9 @@ function ColorInput({ label, value, fallback, onChange }: {
       />
       <div className="flex-1 text-sm">
         <div className="font-medium">{label}</div>
-        <div className="font-mono text-xs text-ink-500">{value ?? `${fallback} (from palette)`}</div>
+        <div className="font-mono text-xs text-ink-500">{value ?? t("{0} (from palette)", [fallback])}</div>
       </div>
-      {value && <button type="button" className="text-xs text-ink-500 hover:underline" onClick={() => onChange(null)}>Reset</button>}
+      {value && <button type="button" className="text-xs text-ink-500 hover:underline" onClick={() => onChange(null)}>{t("Reset")}</button>}
     </div>
   );
 }
@@ -72,26 +73,26 @@ export default function ThemePanel({ value, onChange }: { value: SiteTheme; onCh
   const set = (patch: Partial<SiteTheme>) => onChange({ ...value, ...patch });
   return (
     <div className="space-y-6">
-      <Field label="Palette" hint="Sets the colors for buttons, links and the aurora.">
+      <Field label={t("Palette")} hint={t("Sets the colors for buttons, links and the aurora.")}>
         <PresetGrid value={value.preset} onChange={(p) => set({ preset: p ?? value.preset, primary: null, accent: null })} />
       </Field>
-      <Field label="Custom colors" hint="Fine-tune the palette with your own colors.">
+      <Field label={t("Custom colors")} hint={t("Fine-tune the palette with your own colors.")}>
         <div className="space-y-3">
-          <ColorInput label="Main color" value={value.primary} fallback={preset.primary} onChange={(primary) => set({ primary })} />
-          <ColorInput label="Accent color" value={value.accent} fallback={preset.accent} onChange={(accent) => set({ accent })} />
+          <ColorInput label={t("Main color")} value={value.primary} fallback={preset.primary} onChange={(primary) => set({ primary })} />
+          <ColorInput label={t("Accent color")} value={value.accent} fallback={preset.accent} onChange={(accent) => set({ accent })} />
         </div>
       </Field>
-      <Field label="Light or dark" hint="Auto follows each visitor's device setting.">
+      <Field label={t("Light or dark")} hint={t("Auto follows each visitor's device setting.")}>
         <Segmented value={value.mode} onChange={(mode) => set({ mode })} options={Object.entries(MODES) as [SiteTheme["mode"], string][]} />
       </Field>
-      <Field label="Type">
+      <Field label={t("Type")}>
         <Segmented
           value={value.font}
           onChange={(font) => set({ font })}
           options={(Object.entries(FONTS) as [SiteTheme["font"], string][]).map(([k, label]) => [k, label] as const)}
         />
       </Field>
-      <Field label="Corners">
+      <Field label={t("Corners")}>
         <Segmented value={value.radius} onChange={(radius) => set({ radius })} options={Object.entries(RADII) as [SiteTheme["radius"], string][]} />
       </Field>
     </div>

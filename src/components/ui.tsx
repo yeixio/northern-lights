@@ -1,5 +1,6 @@
 import { useEffect, type ReactNode } from "react";
 import { X } from "lucide-react";
+import { t } from "../lib/i18n";
 
 /** A row of mutually exclusive options. */
 export function Segmented<T extends string | number>({ value, options, onChange, label }: {
@@ -55,7 +56,7 @@ export function Drawer({ title, onClose, children }: { title: string; onClose: (
     <aside className="fixed inset-y-0 right-0 z-50 flex w-full max-w-sm flex-col border-l border-ink-200 bg-surface shadow-2xl">
       <div className="flex h-16 shrink-0 items-center justify-between border-b border-ink-200 px-5">
         <h2 className="font-semibold">{title}</h2>
-        <button className="btn-ghost -mr-2 px-2" onClick={onClose} aria-label="Close"><X size={18} /></button>
+        <button className="btn-ghost -mr-2 px-2" onClick={onClose} aria-label={t("Close")}><X size={18} /></button>
       </div>
       <div className="flex-1 space-y-6 overflow-y-auto p-5">{children}</div>
     </aside>
@@ -74,7 +75,7 @@ export function Modal({ title, onClose, children, wide = false }: { title: strin
       >
         <div className="mb-4 flex items-center justify-between">
           <h2 className="text-lg font-semibold">{title}</h2>
-          <button className="btn-ghost -mr-2 px-2" onClick={onClose} aria-label="Close"><X size={18} /></button>
+          <button className="btn-ghost -mr-2 px-2" onClick={onClose} aria-label={t("Close")}><X size={18} /></button>
         </div>
         {children}
       </div>

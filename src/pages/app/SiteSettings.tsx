@@ -8,8 +8,10 @@ import { useAuth } from "../../auth/AuthProvider";
 import type { SiteSettings as Settings } from "../../lib/types";
 import SiteLogo from "../../components/SiteLogo";
 import { Field, Segmented, Toggle } from "../../components/ui";
+import { LANGUAGES, t } from "../../lib/i18n";
+import { rich } from "../../lib/rich";
 
-type Details = Pick<Settings, "site_name" | "tagline" | "logo_url" | "contact_email" | "footer_text" | "show_credit">;
+type Details = Pick<Settings, "site_name" | "tagline" | "logo_url" | "contact_email" | "footer_text" | "show_credit" | "language">;
 
 const pick = (s: Settings): Details => ({
   site_name: s.site_name,
@@ -18,6 +20,7 @@ const pick = (s: Settings): Details => ({
   contact_email: s.contact_email,
   footer_text: s.footer_text,
   show_credit: s.show_credit,
+  language: s.language ?? null,
 });
 
 /** Name, logo, link previews, footer and email: everything that used to need a config file. */
@@ -63,7 +66,7 @@ export default function SiteSettings() {
       await api.put("/api/admin/site", form);
       await reload();
       setSavedForm(form);
-      setStatus({ ok: true, text: "Saved. Visitors see the changes now." });
+      setStatus({ ok: true, text: t("Saved. Visitors see the changes now.") });
     } catch (err) {
       setStatus({ ok: false, text: errorText(err) });
     }
@@ -73,38 +76,38 @@ export default function SiteSettings() {
     <div className="space-y-8">
       <div>
         <Link to="/app/admin" className="inline-flex items-center gap-1 text-sm text-ink-500 hover:text-ink-900">
-          <ArrowLeft size={14} /> Admin
+          <ArrowLeft size={14} /> {t("Admin")}
         </Link>
-        <h1 className="mt-2 text-2xl font-semibold tracking-tight">Site settings</h1>
-        <p className="mt-1 text-ink-500">Your site's name, logo and footer, and email for invitations. The preview shows what changes as you type.</p>
+        <h1 className="mt-2 text-2xl font-semibold tracking-tight">{t("Site settings")}</h1>
+        <p className="mt-1 text-ink-500">{t("Your site's name, logo and footer, and email for invitations. The preview shows what changes as you type.")}</p>
       </div>
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="space-y-6">
           <form onSubmit={save} className="space-y-6">
             <section className="card space-y-5 p-6">
-              <h2 className="text-lg font-semibold">Name and logo</h2>
+              <h2 className="text-lg font-semibold">{t("Name and logo")}</h2>
               <label className="block space-y-1 text-sm">
-                <span className="font-medium">Site name</span>
+                <span className="font-medium">{t("Site name")}</span>
                 <input className="input" required maxLength={200} value={form.site_name} onChange={(e) => set({ site_name: e.target.value })} />
               </label>
               <label className="block space-y-1 text-sm">
-                <span className="font-medium">Short description</span>
-                <span className="block text-xs text-ink-500">One sentence about your site. It shows up when someone shares a link to it in a chat or on social media.</span>
+                <span className="font-medium">{t("Short description")}</span>
+                <span className="block text-xs text-ink-500">{t("One sentence about your site. It shows up when someone shares a link to it in a chat or on social media.")}</span>
                 <textarea className="input min-h-20" maxLength={500} value={form.tagline ?? ""} onChange={(e) => set({ tagline: e.target.value })} />
               </label>
-              <Field label="Logo" hint="A square picture works best. It appears next to your site name, on the sign-in page and in the browser tab.">
+              <Field label={t("Logo")} hint={t("A square picture works best. It appears next to your site name, on the sign-in page and in the browser tab.")}>
                 <div className="flex items-center gap-4">
                   <span className="flex h-16 w-16 items-center justify-center rounded-xl border border-ink-200 bg-ink-50">
                     <SiteLogo src={form.logo_url} className="h-12 w-12" />
                   </span>
                   <div className="flex flex-wrap gap-2">
                     <button type="button" className="btn-secondary" disabled={uploading} onClick={() => fileInput.current?.click()}>
-                      <ImagePlus size={16} /> {uploading ? "Uploading…" : form.logo_url ? "Change logo" : "Upload logo"}
+                      <ImagePlus size={16} /> {uploading ? t("Uploading…") : form.logo_url ? t("Change logo") : t("Upload logo")}
                     </button>
                     {form.logo_url && (
                       <button type="button" className="btn-secondary" onClick={() => set({ logo_url: null })}>
-                        <Trash2 size={16} /> Use the default
+                        <Trash2 size={16} /> {t("Use the default")}
                       </button>
                     )}
                   </div>
@@ -123,32 +126,44 @@ export default function SiteSettings() {
             </section>
 
             <section className="card space-y-5 p-6">
-              <h2 className="text-lg font-semibold">Footer</h2>
+              <h2 className="text-lg font-semibold">{t("Language")}</h2>
               <label className="block space-y-1 text-sm">
-                <span className="font-medium">Contact email</span>
-                <span className="block text-xs text-ink-500">Shown at the bottom of the public page. Leave it empty to hide it.</span>
+                <span className="font-medium">{t("The site's language")}</span>
+                <span className="block text-xs text-ink-500">{t("For visitors and for members who haven't chosen their own. What people write is never translated.")}</span>
+                <select className="input w-auto" value={form.language ?? ""} onChange={(e) => set({ language: e.target.value || null })}>
+                  <option value="">{t("Each visitor's own (from their browser)")}</option>
+                  {LANGUAGES.map((l) => <option key={l.code} value={l.code}>{l.name}</option>)}
+                </select>
+              </label>
+            </section>
+
+            <section className="card space-y-5 p-6">
+              <h2 className="text-lg font-semibold">{t("Footer")}</h2>
+              <label className="block space-y-1 text-sm">
+                <span className="font-medium">{t("Contact email")}</span>
+                <span className="block text-xs text-ink-500">{t("Shown at the bottom of the public page. Leave it empty to hide it.")}</span>
                 <input className="input" type="email" value={form.contact_email ?? ""} onChange={(e) => set({ contact_email: e.target.value })} />
               </label>
               <label className="block space-y-1 text-sm">
-                <span className="font-medium">Footer note</span>
-                <span className="block text-xs text-ink-500">A line of your own, like "Made with love in Tromsø".</span>
+                <span className="font-medium">{t("Footer note")}</span>
+                <span className="block text-xs text-ink-500">{t("A line of your own, like \"Made with love in Tromsø\".")}</span>
                 <input className="input" maxLength={500} value={form.footer_text ?? ""} onChange={(e) => set({ footer_text: e.target.value })} />
               </label>
               <Toggle
-                label={`Show "Powered by Northern Lights"`}
-                hint="A small link to the project that makes this site."
+                label={t("Show \"Powered by Northern Lights\"")}
+                hint={t("A small link to the project that makes this site.")}
                 checked={form.show_credit}
                 onChange={(show_credit) => set({ show_credit })}
               />
             </section>
 
             <div className="sticky bottom-20 z-10 flex flex-wrap items-center gap-3 rounded-xl border border-ink-200 bg-surface/95 p-3 shadow-lg backdrop-blur md:bottom-4">
-              <button className="btn-primary" disabled={!dirty || uploading}>{dirty ? "Save changes" : <><Check size={16} /> Saved</>}</button>
+              <button className="btn-primary" disabled={!dirty || uploading}>{dirty ? t("Save changes") : <><Check size={16} /> {t("Saved")}</>}</button>
               {dirty && (
-                <button type="button" className="btn-secondary" onClick={() => savedForm && setForm(savedForm)}>Undo changes</button>
+                <button type="button" className="btn-secondary" onClick={() => savedForm && setForm(savedForm)}>{t("Undo changes")}</button>
               )}
               {status && <span className={`text-sm ${status.ok ? "text-primary-700" : "text-rose-600"}`}>{status.text}</span>}
-              {!status && dirty && <span className="text-sm text-ink-500">Visitors won't see changes until you save.</span>}
+              {!status && dirty && <span className="text-sm text-ink-500">{t("Visitors won't see changes until you save.")}</span>}
             </div>
           </form>
 
@@ -164,10 +179,10 @@ export default function SiteSettings() {
 /** How the name, logo and description look in a browser tab, a shared link and the footer. */
 function Preview({ form }: { form: Details }) {
   const { host, origin } = window.location;
-  const name = form.site_name || "Your site";
+  const name = form.site_name || t("Your site");
   return (
     <aside className="space-y-4 lg:sticky lg:top-6">
-      <div className="text-xs font-semibold tracking-wide text-ink-500 uppercase">Preview</div>
+      <div className="text-xs font-semibold tracking-wide text-ink-500 uppercase">{t("Preview")}</div>
 
       <div className="overflow-hidden rounded-xl border border-ink-200 bg-surface shadow-sm">
         <div className="flex items-end gap-1 bg-ink-100 px-2 pt-2">
@@ -185,7 +200,7 @@ function Preview({ form }: { form: Details }) {
             <SiteLogo src={form.logo_url} className="h-6 w-6" />
             <span className="truncate">{name}</span>
           </span>
-          <span className="rounded-md bg-primary-600 px-2 py-1 text-[11px] font-medium text-on-primary">Members</span>
+          <span className="rounded-md bg-primary-600 px-2 py-1 text-[11px] font-medium text-on-primary">{t("Members")}</span>
         </div>
         <div className="aurora h-14" />
         <div className="space-y-1 border-t border-ink-200 px-3 py-3 text-[11px] text-ink-500">
@@ -194,12 +209,12 @@ function Preview({ form }: { form: Details }) {
             {form.contact_email && <span className="truncate">{form.contact_email}</span>}
           </div>
           {form.footer_text && <div className="text-ink-400">{form.footer_text}</div>}
-          {form.show_credit && <div className="text-ink-400">Powered by Northern Lights</div>}
+          {form.show_credit && <div className="text-ink-400">{t("Powered by Northern Lights")}</div>}
         </div>
       </div>
 
       <div className="space-y-2">
-        <div className="flex items-center gap-1.5 text-xs text-ink-500"><MessageCircle size={13} /> When you share a link to your site</div>
+        <div className="flex items-center gap-1.5 text-xs text-ink-500"><MessageCircle size={13} /> {t("When you share a link to your site")}</div>
         <div className="ml-auto max-w-[290px] rounded-2xl rounded-br-md bg-primary-600 p-1.5 text-on-primary shadow-sm">
           <div className="overflow-hidden rounded-xl bg-surface text-ink-900">
             <div className="flex h-28 items-center justify-center bg-ink-100">
@@ -235,10 +250,10 @@ interface MailState {
 }
 
 const PROVIDERS = {
-  gmail: { name: "Gmail", host: "smtp.gmail.com", port: 465, security: "ssl", help: "Use an app password, not your normal one: turn on 2-Step Verification, then make one at myaccount.google.com/apppasswords." },
-  icloud: { name: "iCloud Mail", host: "smtp.mail.me.com", port: 587, security: "starttls", help: "Use an app-specific password from account.apple.com, under Sign-In and Security." },
-  fastmail: { name: "Fastmail", host: "smtp.fastmail.com", port: 465, security: "ssl", help: "Use an app password from Settings, Privacy & Security, in Fastmail." },
-  other: { name: "Other", host: "", port: 587, security: "starttls", help: "Your email provider's help pages list these as SMTP or \"outgoing mail\" settings." },
+  gmail: { name: "Gmail", host: "smtp.gmail.com", port: 465, security: "ssl", help: t("Use an app password, not your normal one: turn on 2-Step Verification, then make one at myaccount.google.com/apppasswords.") },
+  icloud: { name: "iCloud Mail", host: "smtp.mail.me.com", port: 587, security: "starttls", help: t("Use an app-specific password from account.apple.com, under Sign-In and Security.") },
+  fastmail: { name: "Fastmail", host: "smtp.fastmail.com", port: 465, security: "ssl", help: t("Use an app password from Settings, Privacy & Security, in Fastmail.") },
+  other: { name: t("Other"), host: "", port: 587, security: "starttls", help: t("Your email provider's help pages list these as SMTP or \"outgoing mail\" settings.") },
 } as const satisfies Record<string, { name: string; host: string; port: number; security: Security; help: string }>;
 type Provider = keyof typeof PROVIDERS;
 
@@ -282,17 +297,17 @@ function EmailSettings() {
     try {
       if (kind === "test") {
         const { to } = await api.post<{ to: string }>("/api/admin/mail/test", state?.source === "env" ? {} : payload());
-        setStatus({ ok: true, text: `Sent! Check ${to} for the test email.` });
+        setStatus({ ok: true, text: t("Sent! Check {0} for the test email.", [to]) });
       } else if (kind === "save") {
         await api.put("/api/admin/mail", payload());
         await load();
-        setStatus({ ok: true, text: "Saved. Invitations and password resets will be emailed now." });
+        setStatus({ ok: true, text: t("Saved. Invitations and password resets will be emailed now.") });
       } else {
         await api.del("/api/admin/mail");
         setForm(emptyMail());
         setProvider("gmail");
         await load();
-        setStatus({ ok: true, text: "Email is off. Invite links will be shown on screen instead." });
+        setStatus({ ok: true, text: t("Email is off. Invite links will be shown on screen instead.") });
       }
     } catch (err) {
       setStatus({ ok: false, text: errorText(err) });
@@ -307,31 +322,30 @@ function EmailSettings() {
     <section className="card space-y-5 p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="flex items-center gap-2 text-lg font-semibold"><Mail size={18} /> Email</h2>
+          <h2 className="flex items-center gap-2 text-lg font-semibold"><Mail size={18} /> {t("Email")}</h2>
           <p className="mt-1 text-sm text-ink-500">
-            Without email, invite and password-reset links are shown on screen for you to pass along.
-            Connect an email account and they're sent automatically.
+            {t("Without email, invite and password-reset links are shown on screen for you to pass along. Connect an email account and they're sent automatically.")}
           </p>
         </div>
         <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${on ? "bg-primary-100 text-primary-700" : "bg-ink-100 text-ink-600"}`}>
-          {on ? "Email is on" : "Email is off"}
+          {on ? t("Email is on") : t("Email is off")}
         </span>
       </div>
 
       {state.source === "env" ? (
         <div className="space-y-3">
           <p className="rounded-lg bg-ink-50 p-3 text-sm text-ink-600">
-            Email is set up in the server's configuration (<code>SMTP_URL</code>), so it can't be changed here.
+            {rich("Email is set up in the server's configuration (<0>SMTP_URL</0>), so it can't be changed here.", [(text) => <code>{text}</code>])}
           </p>
           <button type="button" className="btn-secondary" disabled={busy !== null} onClick={() => void run("test")}>
-            <Send size={16} /> {busy === "test" ? "Sending…" : `Send a test email to ${user?.email}`}
+            <Send size={16} /> {busy === "test" ? t("Sending…") : t("Send a test email to {0}", [user?.email])}
           </button>
         </div>
       ) : (
         <form className="space-y-5" onSubmit={(e) => { e.preventDefault(); void run("save"); }}>
-          <Field label="Your email provider">
+          <Field label={t("Your email provider")}>
             <Segmented
-              label="Email provider"
+              label={t("Email provider")}
               value={provider}
               onChange={(next) => {
                 setProvider(next);
@@ -342,55 +356,55 @@ function EmailSettings() {
           </Field>
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="block space-y-1 text-sm">
-              <span className="font-medium">Email address</span>
-              <span className="block text-xs text-ink-500">Invitations come from this address.</span>
-              <input className="input" type="email" required placeholder="you@example.com" value={form.from_email} onChange={(e) => set({ from_email: e.target.value })} />
+              <span className="font-medium">{t("Email address")}</span>
+              <span className="block text-xs text-ink-500">{t("Invitations come from this address.")}</span>
+              <input className="input" type="email" required placeholder={t("you@example.com")} value={form.from_email} onChange={(e) => set({ from_email: e.target.value })} />
             </label>
             <label className="block space-y-1 text-sm">
-              <span className="font-medium">Password</span>
-              <span className="block text-xs text-ink-500">{state.has_password ? "Saved. Leave empty to keep it." : "An app password from your provider."}</span>
+              <span className="font-medium">{t("Password")}</span>
+              <span className="block text-xs text-ink-500">{state.has_password ? t("Saved. Leave empty to keep it.") : t("An app password from your provider.")}</span>
               <input className="input" type="password" autoComplete="new-password" placeholder={state.has_password ? "••••••••" : ""} value={form.pass} onChange={(e) => set({ pass: e.target.value })} />
             </label>
           </div>
           <p className="rounded-lg bg-ink-50 p-3 text-xs text-ink-600">{p.help}</p>
           <label className="block space-y-1 text-sm">
-            <span className="font-medium">Sender name</span>
+            <span className="font-medium">{t("Sender name")}</span>
             <input className="input" placeholder={site?.site_name ?? ""} value={form.from_name} onChange={(e) => set({ from_name: e.target.value })} />
           </label>
 
           <details className="group rounded-lg border border-ink-200" open={provider === "other" || undefined}>
-            <summary className="cursor-pointer px-4 py-3 text-sm font-medium">Server settings</summary>
+            <summary className="cursor-pointer px-4 py-3 text-sm font-medium">{t("Server settings")}</summary>
             <div className="grid gap-4 border-t border-ink-200 p-4 sm:grid-cols-2">
               <label className="block space-y-1 text-sm">
-                <span className="font-medium">Outgoing mail server (SMTP)</span>
-                <input className="input" required placeholder="smtp.example.com" value={form.host} onChange={(e) => set({ host: e.target.value })} />
+                <span className="font-medium">{t("Outgoing mail server (SMTP)")}</span>
+                <input className="input" required placeholder={t("smtp.example.com")} value={form.host} onChange={(e) => set({ host: e.target.value })} />
               </label>
               <label className="block space-y-1 text-sm">
-                <span className="font-medium">Port</span>
+                <span className="font-medium">{t("Port")}</span>
                 <input className="input" type="number" min={1} max={65535} required value={form.port} onChange={(e) => set({ port: Number(e.target.value) })} />
               </label>
-              <Field label="Security">
+              <Field label={t("Security")}>
                 <Segmented
-                  label="Security"
+                  label={t("Security")}
                   value={form.security}
                   onChange={(security) => set({ security })}
-                  options={[["ssl", "SSL/TLS"], ["starttls", "STARTTLS"], ["none", "None"]]}
+                  options={[["ssl", "SSL/TLS"], ["starttls", "STARTTLS"], ["none", t("None")]]}
                 />
               </Field>
               <label className="block space-y-1 text-sm">
-                <span className="font-medium">Username</span>
-                <input className="input" placeholder={form.from_email || "Same as the email address"} value={form.user} onChange={(e) => set({ user: e.target.value })} />
+                <span className="font-medium">{t("Username")}</span>
+                <input className="input" placeholder={form.from_email || t("Same as the email address")} value={form.user} onChange={(e) => set({ user: e.target.value })} />
               </label>
             </div>
           </details>
 
           <div className="flex flex-wrap items-center gap-3">
-            <button className="btn-primary" disabled={busy !== null}>{busy === "save" ? "Saving…" : "Save email settings"}</button>
+            <button className="btn-primary" disabled={busy !== null}>{busy === "save" ? t("Saving…") : t("Save email settings")}</button>
             <button type="button" className="btn-secondary" disabled={busy !== null || !form.from_email || !form.host} onClick={() => void run("test")}>
-              <Send size={16} /> {busy === "test" ? "Sending…" : "Send a test email"}
+              <Send size={16} /> {busy === "test" ? t("Sending…") : t("Send a test email")}
             </button>
             {state.source === "site" && (
-              <button type="button" className="btn-secondary" disabled={busy !== null} onClick={() => void run("off")}>Turn email off</button>
+              <button type="button" className="btn-secondary" disabled={busy !== null} onClick={() => void run("off")}>{t("Turn email off")}</button>
             )}
           </div>
         </form>

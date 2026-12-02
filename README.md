@@ -48,6 +48,9 @@ made up, and the photos are painted in code. Run it yourself with
   and add, reorder, hide or remove sections (header, text, image and text,
   highlight cards, photo, albums, updates, call to action). A fresh site starts
   with a ready-made page and a getting-started guide for the admin.
+- Languages: English, German and Spanish. An admin picks the site's language,
+  each member can pick their own, and the phone app has its own setting. See
+  [Languages](#languages) for adding one.
 - Themes: six palettes, custom colors, light, dark or automatic mode, three
   typefaces and corner styles. Members can pick their own palette and light or
   dark mode for the private area.
@@ -435,6 +438,30 @@ docs/
   releasing.md          how releases are cut and the one-time setup they need
   recovered-schema.md   notes on the original project this was rebuilt from
 ```
+
+## Languages
+
+The website and the phone app come in English, German (Deutsch) and Spanish
+(Español). An admin chooses the site's language under **Admin → Site
+settings** (or leaves it to each visitor's browser), a member can choose their
+own under **Appearance**, and the phone app has a language setting on its
+Sites screen. What people write is never translated, and emails the site sends
+are in English for now.
+
+English is written straight in the code, wrapped in `t("…")`, and is also the
+key a translation is looked up by. To add a language:
+
+1. Copy `src/locales/de.ts` to a file named after the language code, like
+   `src/locales/fr.ts`, and translate the right-hand side of each line. Keep
+   marks like `{0}`, `{n}` and `<0>…</0>` as they are; they stand for names,
+   numbers and links. Texts that depend on a number have a form per plural
+   category (`one`, `other`, and `few` or `many` where the language has them).
+2. Add a line for it to `LANGUAGES` in `src/lib/i18n.ts`.
+3. Run `npm run i18n` to see what is missing or left over. `npm test` fails
+   while a language is incomplete, so translations can't fall behind quietly.
+
+When you add or change a text in the code, `npm run i18n -- de` prints the
+lines to add to each language file.
 
 ## Contributing
 

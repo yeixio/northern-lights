@@ -5,6 +5,7 @@ import type { Notification, NotificationList } from "../../lib/types";
 import NotificationRow from "../../components/NotificationRow";
 import Spinner from "../../components/Spinner";
 import { Toggle } from "../../components/ui";
+import { t } from "../../lib/i18n";
 
 /** Where a notification leads on the website. */
 function target(n: Notification) {
@@ -39,19 +40,19 @@ export default function Notifications() {
   if (!list) return <Spinner full />;
   return (
     <div className="mx-auto max-w-2xl space-y-4">
-      <h1 className="text-2xl font-semibold tracking-tight">Notifications</h1>
+      <h1 className="text-2xl font-semibold tracking-tight">{t("Notifications")}</h1>
       <section className="card p-4">
         <Toggle
           checked={list.email}
           onChange={(v) => void setEmail(v)}
-          label="Email me about new activity"
+          label={t("Email me about new activity")}
           hint={list.mail_enabled
-            ? "Messages, comments on your posts and replies. At most one email every 30 minutes."
-            : "This site isn't set up to send email yet, so nothing is sent for now."}
+            ? t("Messages, comments on your posts and replies. At most one email every 30 minutes.")
+            : t("This site isn't set up to send email yet, so nothing is sent for now.")}
         />
       </section>
       <section className="card divide-y divide-ink-100 overflow-hidden">
-        {list.items.length === 0 && <p className="p-6 text-center text-sm text-ink-500">Nothing yet. Comments and likes on your posts show up here.</p>}
+        {list.items.length === 0 && <p className="p-6 text-center text-sm text-ink-500">{t("Nothing yet. Comments and likes on your posts show up here.")}</p>}
         {list.items.map((n) => <NotificationRow key={n.id} n={n} to={target(n)} />)}
       </section>
     </div>

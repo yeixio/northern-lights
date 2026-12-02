@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 export class ApiError extends Error {
   /** `twoStep`: the sign-in needs the member's code from their authenticator app. */
   constructor(message: string, public status: number, public twoStep = false) {
@@ -14,7 +15,7 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
   }
   const res = await fetch(url, init);
   const data = res.headers.get("content-type")?.includes("json") ? await res.json() : null;
-  if (!res.ok) throw new ApiError(data?.error ?? `Request failed (${res.status})`, res.status, Boolean(data?.two_step));
+  if (!res.ok) throw new ApiError((data?.error ? t(data.error) : t("Request failed ({0})", [res.status])), res.status, Boolean(data?.two_step));
   return data as T;
 }
 
@@ -26,4 +27,4 @@ export const api = {
   del: <T = { ok: true }>(url: string) => request<T>("DELETE", url),
 };
 
-export const errorText = (err: unknown) => (err instanceof Error ? err.message : "Something went wrong");
+export const errorText = (err: unknown) => (err instanceof Error ? err.message : t("Something went wrong"));

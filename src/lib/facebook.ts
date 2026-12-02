@@ -7,6 +7,7 @@
 // are found by name and shape rather than by fixed paths.
 
 import type { ArchiveEntry } from "./zip";
+import { t } from "./i18n";
 
 export interface ImportItem {
   /** Stable across exports: the file name Facebook gave it plus its size. */
@@ -118,9 +119,9 @@ export async function buildPlan(entries: ArchiveEntry[]): Promise<ImportPlan> {
   const json = entries.filter((e) => e.path.endsWith(".json") && !/(^|\/)messages\//.test(e.path));
   if (json.length === 0) {
     if (entries.some((e) => e.path.endsWith(".html"))) {
-      throw new Error("This export is in HTML format. Request a new one from Facebook and choose JSON as the format.");
+      throw new Error(t("This export is in HTML format. Request a new one from Facebook and choose JSON as the format."));
     }
-    throw new Error("This doesn't look like a Facebook export. Choose the .zip file(s) Facebook sent you.");
+    throw new Error(t("This doesn't look like a Facebook export. Choose the .zip file(s) Facebook sent you."));
   }
 
   const index = new FileIndex(entries);
@@ -169,7 +170,7 @@ export async function buildPlan(entries: ArchiveEntry[]): Promise<ImportPlan> {
     if (list.length === 0) return;
     list.sort((a, b) => (a.created_at ?? "").localeCompare(b.created_at ?? ""));
     const latest = list.reduce<string | null>((d, it) => (it.created_at && (!d || it.created_at > d) ? it.created_at : d), null);
-    plan.albums.push({ key, title: title.slice(0, 200) || "Facebook album", description, created_at: created_at ?? latest, items: list });
+    plan.albums.push({ key, title: title.slice(0, 200) || t("Facebook album"), description, created_at: created_at ?? latest, items: list });
   }
 
   const read = async (e: ArchiveEntry): Promise<unknown> => {
@@ -234,9 +235,9 @@ export async function buildPlan(entries: ArchiveEntry[]): Promise<ImportPlan> {
     }
   }
 
-  addAlbum("fb:album:posts", "Photos from Facebook posts", "Photos and videos from your Facebook posts", null, postMedia);
-  addAlbum("fb:album:other", "Other Facebook photos", null, null, loose);
-  addAlbum("fb:album:videos", "Facebook videos", null, null, videos);
+  addAlbum("fb:album:posts", t("Photos from Facebook posts"), t("Photos and videos from your Facebook posts"), null, postMedia);
+  addAlbum("fb:album:other", t("Other Facebook photos"), null, null, loose);
+  addAlbum("fb:album:videos", t("Facebook videos"), null, null, videos);
 
   plan.missing = missing.size;
   plan.unsupported = unsupported.size;

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { t } from "../lib/i18n";
 
 /**
  * The form that deletes the signed-in member's account on one site. Used on
@@ -16,7 +17,7 @@ export default function DeleteAccount({ siteName, onDelete, onCancel }: {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!confirm(`Delete your account on ${siteName} for good? This can't be undone.`)) return;
+    if (!confirm(t("Delete your account on {0} for good? This can't be undone.", [siteName]))) return;
     setBusy(true);
     setError(null);
     try {
@@ -30,26 +31,24 @@ export default function DeleteAccount({ siteName, onDelete, onCancel }: {
   const option = "flex cursor-pointer items-start gap-3 rounded-lg border border-ink-200 p-3 text-sm has-checked:border-primary-500 has-checked:bg-primary-50";
   return (
     <form onSubmit={submit} className="space-y-4">
-      <p className="text-sm text-ink-600">
-        Deleting your account on {siteName} removes your profile, your messages and your sign-ins right away. You would need a new invitation to come back.
-      </p>
+      <p className="text-sm text-ink-600">{t("Deleting your account on {0} removes your profile, your messages and your sign-ins right away. You would need a new invitation to come back.", [siteName])}</p>
       <div className="space-y-2">
         <label className={option}>
           <input type="radio" name="keep" className="mt-1" checked={!keepPosts} onChange={() => setKeepPosts(false)} />
-          <span><span className="block font-medium">Delete everything</span>
-            <span className="text-ink-500">Your posts, comments, likes, photos and videos are removed too.</span></span>
+          <span><span className="block font-medium">{t("Delete everything")}</span>
+            <span className="text-ink-500">{t("Your posts, comments, likes, photos and videos are removed too.")}</span></span>
         </label>
         <label className={option}>
           <input type="radio" name="keep" className="mt-1" checked={keepPosts} onChange={() => setKeepPosts(true)} />
-          <span><span className="block font-medium">Leave my posts and photos</span>
-            <span className="text-ink-500">They stay for the others, shown as from a "Former member" with no name or photo.</span></span>
+          <span><span className="block font-medium">{t("Leave my posts and photos")}</span>
+            <span className="text-ink-500">{t("They stay for the others, shown as from a \"Former member\" with no name or photo.")}</span></span>
         </label>
       </div>
-      <input className="input" type="password" required autoComplete="current-password" placeholder="Your password, to confirm" value={password} onChange={(e) => setPassword(e.target.value)} />
+      <input className="input" type="password" required autoComplete="current-password" placeholder={t("Your password, to confirm")} value={password} onChange={(e) => setPassword(e.target.value)} />
       {error && <p className="text-sm text-rose-600">{error}</p>}
       <div className="flex justify-end gap-2">
-        {onCancel && <button type="button" className="btn-secondary" onClick={onCancel}>Cancel</button>}
-        <button className="btn-danger" disabled={busy || !password}>Delete my account</button>
+        {onCancel && <button type="button" className="btn-secondary" onClick={onCancel}>{t("Cancel")}</button>}
+        <button className="btn-danger" disabled={busy || !password}>{t("Delete my account")}</button>
       </div>
     </form>
   );

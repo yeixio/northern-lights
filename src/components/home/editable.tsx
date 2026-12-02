@@ -4,6 +4,7 @@ import { ImagePlus, Loader2, Plus, Trash2 } from "lucide-react";
 import { uploadFiles } from "../../lib/storage";
 import { errorText } from "../../lib/api";
 import { safeHref, type LinkButton } from "../../lib/home";
+import { t } from "../../lib/i18n";
 
 /** True while an admin is editing the home page. */
 export const EditingContext = createContext(false);
@@ -13,7 +14,7 @@ export const useEditing = () => useContext(EditingContext);
  * Text that is plain when viewing and edited in place when editing.
  * Empty text disappears for visitors and shows its placeholder to the editor.
  */
-export function EditText({ value, onChange, as = "p", className = "", placeholder = "Type something…", multiline = false }: {
+export function EditText({ value, onChange, as = "p", className = "", placeholder = t("Type something…"), multiline = false }: {
   value: string | undefined;
   onChange: (v: string) => void;
   as?: ElementType;
@@ -86,10 +87,10 @@ export function ImageControls({ value, onChange, className = "", label = "photo"
     <div className={`z-10 flex gap-2 ${className}`}>
       <button type="button" className={chip} onClick={() => input.current?.click()} disabled={busy}>
         {busy ? <Loader2 size={14} className="animate-spin" /> : <ImagePlus size={14} />}
-        {value ? `Replace ${label}` : `Add ${label}`}
+        {value ? t("Replace {0}", [label]) : t("Add {0}", [label])}
       </button>
       {value && (
-        <button type="button" className={chip} onClick={() => onChange(null)} aria-label={`Remove ${label}`}>
+        <button type="button" className={chip} onClick={() => onChange(null)} aria-label={t("Remove {0}", [label])}>
           <Trash2 size={14} />
         </button>
       )}
@@ -143,28 +144,28 @@ export function Buttons({ buttons, onChange, surface = "page", className = "" }:
         return (
           <div key={i} className="relative">
             <button type="button" className={`${cls} ring-2 ring-transparent ring-offset-2 ring-offset-transparent hover:ring-primary-400/70`} onClick={() => setOpen(open === i ? null : i)}>
-              {b.label || "Button"}
+              {b.label || t("Button")}
             </button>
             {open === i && (
               <div className="absolute top-full left-1/2 z-30 mt-2 w-72 -translate-x-1/2 space-y-3 rounded-xl border border-ink-200 bg-surface p-4 text-left text-ink-900 shadow-2xl">
                 <label className="block space-y-1 text-xs font-medium">
-                  <span>Label</span>
+                  <span>{t("Label")}</span>
                   <input className="input" value={b.label} autoFocus onChange={(e) => update(i, { label: e.target.value })} />
                 </label>
                 <label className="block space-y-1 text-xs font-medium">
-                  <span>Link</span>
-                  <input className="input font-mono" value={b.href} placeholder="/gallery or https://…" onChange={(e) => update(i, { href: e.target.value })} />
+                  <span>{t("Link")}</span>
+                  <input className="input font-mono" value={b.href} placeholder={t("/gallery or https://…")} onChange={(e) => update(i, { href: e.target.value })} />
                 </label>
                 <div className="flex items-center justify-between gap-2">
                   <select className="input w-auto" value={b.style ?? "primary"} onChange={(e) => update(i, { style: e.target.value as LinkButton["style"] })}>
-                    <option value="primary">Solid</option>
-                    <option value="secondary">Outline</option>
+                    <option value="primary">{t("Solid")}</option>
+                    <option value="secondary">{t("Outline")}</option>
                   </select>
                   <div className="flex gap-1">
-                    <button type="button" className="btn-ghost px-2 text-rose-600" onClick={() => { onChange(buttons.filter((_, j) => j !== i)); setOpen(null); }} aria-label="Remove button">
+                    <button type="button" className="btn-ghost px-2 text-rose-600" onClick={() => { onChange(buttons.filter((_, j) => j !== i)); setOpen(null); }} aria-label={t("Remove button")}>
                       <Trash2 size={16} />
                     </button>
-                    <button type="button" className="btn-primary px-3 py-1.5" onClick={() => setOpen(null)}>Done</button>
+                    <button type="button" className="btn-primary px-3 py-1.5" onClick={() => setOpen(null)}>{t("Done")}</button>
                   </div>
                 </div>
               </div>
@@ -177,11 +178,11 @@ export function Buttons({ buttons, onChange, surface = "page", className = "" }:
           type="button"
           className="inline-flex items-center gap-1 rounded-lg border border-dashed border-current/40 px-3 py-2 text-sm opacity-70 hover:opacity-100"
           onClick={() => {
-            onChange([...buttons, { label: "New button", href: "/gallery", style: buttons.length ? "secondary" : "primary" }]);
+            onChange([...buttons, { label: t("New button"), href: "/gallery", style: buttons.length ? "secondary" : "primary" }]);
             setOpen(buttons.length);
           }}
         >
-          <Plus size={14} /> Button
+          <Plus size={14} /> {t("Button")}
         </button>
       )}
     </div>

@@ -27,7 +27,7 @@ export async function publicPostById(db: DB, id: string) {
 export const publicRoutes = new Hono<AppEnv>()
   .get("/site", async (c) => {
     const s = await c.get("db").selectFrom("site_settings")
-      .select(["site_name", "tagline", "about", "hero_image_url", "logo_url", "contact_email", "footer_text", "show_credit", "theme", "home"])
+      .select(["site_name", "tagline", "about", "hero_image_url", "logo_url", "contact_email", "footer_text", "show_credit", "theme", "home", "language"])
       .executeTakeFirstOrThrow();
     return c.json({
       ...s, show_credit: bool(s.show_credit), theme: parseJson(s.theme), home: parseJson(s.home),

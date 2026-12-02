@@ -3,6 +3,7 @@ import { ArrowRight } from "lucide-react";
 import { useAuth } from "../auth/AuthProvider";
 import { useSite } from "../lib/site";
 import SiteLogo from "./SiteLogo";
+import { t } from "../lib/i18n";
 
 const navLink = ({ isActive }: { isActive: boolean }) =>
   `rounded-lg px-3 py-2 text-sm font-medium transition ${isActive ? "text-ink-900" : "text-ink-500 hover:text-ink-900"}`;
@@ -20,12 +21,12 @@ export default function PublicLayout() {
             <span className="truncate">{name}</span>
           </Link>
           <div className="flex items-center gap-1">
-            <NavLink to="/" end className={(a) => `${navLink(a)} max-sm:hidden`}>Home</NavLink>
-            <NavLink to="/gallery" className={navLink}>Gallery</NavLink>
+            <NavLink to="/" end className={(a) => `${navLink(a)} max-sm:hidden`}>{t("Home")}</NavLink>
+            <NavLink to="/gallery" className={navLink}>{t("Gallery")}</NavLink>
             {user ? (
-              <Link to="/app" className="btn-primary ml-2 py-1.5">Members <ArrowRight size={14} /></Link>
+              <Link to="/app" className="btn-primary ml-2 py-1.5">{t("Members")} <ArrowRight size={14} /></Link>
             ) : (
-              <Link to="/login" className="btn-secondary ml-2 py-1.5">Sign in</Link>
+              <Link to="/login" className="btn-secondary ml-2 py-1.5">{t("Sign in")}</Link>
             )}
           </div>
         </nav>
@@ -44,12 +45,12 @@ export default function PublicLayout() {
           </div>
           <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
             {settings?.contact_form
-              ? <Link className="hover:text-ink-900" to="/contact">Contact</Link>
+              ? <Link className="hover:text-ink-900" to="/contact">{t("Contact")}</Link>
               : settings?.contact_email && <a className="hover:text-ink-900" href={`mailto:${settings.contact_email}`}>{settings.contact_email}</a>}
-            <Link className="hover:text-ink-900" to="/gallery">Gallery</Link>
-            <Link className="hover:text-ink-900" to={user ? "/app" : "/login"}>Members</Link>
+            <Link className="hover:text-ink-900" to="/gallery">{t("Gallery")}</Link>
+            <Link className="hover:text-ink-900" to={user ? "/app" : "/login"}>{t("Members")}</Link>
             {settings?.show_credit !== false && (
-              <a className="text-ink-400 hover:text-ink-900" href="https://github.com/yeixio/northern-lights" target="_blank" rel="noreferrer">Powered by Northern Lights</a>
+              <a className="text-ink-400 hover:text-ink-900" href="https://github.com/yeixio/northern-lights" target="_blank" rel="noreferrer">{t("Powered by Northern Lights")}</a>
             )}
           </div>
         </div>

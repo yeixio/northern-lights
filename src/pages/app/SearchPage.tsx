@@ -9,6 +9,7 @@ import Avatar from "../../components/Avatar";
 import PostCard from "../../components/PostCard";
 import SearchBox from "../../components/SearchBox";
 import Spinner from "../../components/Spinner";
+import { t } from "../../lib/i18n";
 
 const PAGE = 20;
 
@@ -45,15 +46,15 @@ export default function SearchPage() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
-      <h1 className="text-2xl font-semibold">Search</h1>
-      <SearchBox autoFocus value={q} placeholder="Search posts, people, albums and events" onSearch={(text) => setParams(text ? { q: text } : {}, { replace: true })} />
+      <h1 className="text-2xl font-semibold">{t("Search")}</h1>
+      <SearchBox autoFocus value={q} placeholder={t("Search posts, people, albums and events")} onSearch={(text) => setParams(text ? { q: text } : {}, { replace: true })} />
       {q && !found && <Spinner full />}
-      {!q && <p className="text-center text-ink-500">Type a word or two. Everything you can see on this site is searched.</p>}
-      {nothing && <p className="py-8 text-center text-ink-500">Nothing found for “{q}”.</p>}
+      {!q && <p className="text-center text-ink-500">{t("Type a word or two. Everything you can see on this site is searched.")}</p>}
+      {nothing && <p className="py-8 text-center text-ink-500">{t("Nothing found for “{0}”.", [q])}</p>}
 
       {found && found.people.length > 0 && (
         <section className="space-y-2">
-          <h2 className="font-semibold">People</h2>
+          <h2 className="font-semibold">{t("People")}</h2>
           <div className="card divide-y divide-ink-100">
             {found.people.map((p) => (
               <Link key={p.id} to={`/app/people/${p.id}`} className="flex items-center gap-3 px-4 py-2 hover:bg-ink-50">
@@ -67,7 +68,7 @@ export default function SearchPage() {
 
       {found && found.events.length > 0 && (
         <section className="space-y-2">
-          <h2 className="font-semibold">Events</h2>
+          <h2 className="font-semibold">{t("Events")}</h2>
           <div className="card divide-y divide-ink-100">
             {found.events.map((e) => (
               <Link key={e.id} to="/app/events" className="flex items-center gap-3 px-4 py-2 hover:bg-ink-50">
@@ -84,16 +85,16 @@ export default function SearchPage() {
 
       {found && found.albums.length > 0 && (
         <section className="space-y-2">
-          <h2 className="font-semibold">Albums</h2>
+          <h2 className="font-semibold">{t("Albums")}</h2>
           <AlbumGrid albums={found.albums} base="/app/albums" />
         </section>
       )}
 
       {found && found.posts.length > 0 && (
         <section className="space-y-4">
-          <h2 className="font-semibold">Posts</h2>
+          <h2 className="font-semibold">{t("Posts")}</h2>
           {found.posts.map((p) => <PostCard key={p.id} post={p} onChange={() => void load()} />)}
-          {hasMore && <div className="flex justify-center"><button className="btn-secondary" onClick={() => void more()}>Show more posts</button></div>}
+          {hasMore && <div className="flex justify-center"><button className="btn-secondary" onClick={() => void more()}>{t("Show more posts")}</button></div>}
         </section>
       )}
     </div>

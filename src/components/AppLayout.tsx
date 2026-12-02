@@ -6,6 +6,7 @@ import SiteLogo from "./SiteLogo";
 import { displayName } from "../lib/types";
 import Avatar from "./Avatar";
 import { useUnreadNotifications } from "../lib/notifications";
+import { t } from "../lib/i18n";
 
 const link = ({ isActive }: { isActive: boolean }) =>
   `flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition ${
@@ -21,8 +22,8 @@ function ModeToggle({ className = "" }: { className?: string }) {
     <button
       className={className}
       onClick={() => void savePreferences({ ...prefs, mode: dark ? "light" : "dark" })}
-      aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
-      title={dark ? "Light mode" : "Dark mode"}
+      aria-label={dark ? t("Switch to light mode") : t("Switch to dark mode")}
+      title={dark ? t("Light mode") : t("Dark mode")}
     >
       {dark ? <Sun size={18} /> : <Moon size={18} />}
     </button>
@@ -35,13 +36,13 @@ export default function AppLayout() {
   const name = settings?.site_name ?? "Northern Lights";
   const unread = useUnreadNotifications();
   const nav = [
-    { to: "/app", label: "Feed", icon: Home, end: true },
-    { to: "/app/people", label: "People", icon: Users },
-    { to: "/app/messages", label: "Messages", icon: Mail },
-    { to: "/app/albums", label: "Albums", icon: Images },
-    { to: "/app/events", label: "Events", icon: CalendarDays },
-    { to: "/app/invite", label: "Invite", icon: UserPlus },
-    ...(profile?.is_admin ? [{ to: "/app/admin", label: "Admin", icon: ShieldCheck }] : []),
+    { to: "/app", label: t("Feed"), icon: Home, end: true },
+    { to: "/app/people", label: t("People"), icon: Users },
+    { to: "/app/messages", label: t("Messages"), icon: Mail },
+    { to: "/app/albums", label: t("Albums"), icon: Images },
+    { to: "/app/events", label: t("Events"), icon: CalendarDays },
+    { to: "/app/invite", label: t("Invite"), icon: UserPlus },
+    ...(profile?.is_admin ? [{ to: "/app/admin", label: t("Admin"), icon: ShieldCheck }] : []),
   ];
   const iconBtn = "flex h-9 w-9 items-center justify-center rounded-lg text-ink-500 hover:bg-ink-100 hover:text-ink-900";
 
@@ -54,22 +55,22 @@ export default function AppLayout() {
           <span className="truncate">{name}</span>
         </Link>
         <nav className="flex-1 space-y-1 px-3 py-4">
-          <NavLink to="/app/search" className={link}><Search size={18} /> Search</NavLink>
+          <NavLink to="/app/search" className={link}><Search size={18} /> {t("Search")}</NavLink>
           {nav.map(({ to, label, icon: Icon, end }) => (
             <NavLink key={to} to={to} end={end} className={link}>
               <Icon size={18} /> {label}
             </NavLink>
           ))}
           <NavLink to="/app/notifications" className={link}>
-            <Bell size={18} /> Notifications
+            <Bell size={18} /> {t("Notifications")}
             {unread > 0 && <span className="ml-auto rounded-full bg-primary-600 px-1.5 text-xs font-semibold text-on-primary">{unread > 99 ? "99+" : unread}</span>}
           </NavLink>
         </nav>
         <div className="space-y-1 border-t border-ink-200 px-3 py-3">
-          <Link to="/" className={link({ isActive: false })}><Globe size={18} /> Public page</Link>
-          <NavLink to="/app/settings" className={link}><Palette size={18} /> Appearance</NavLink>
-          <NavLink to="/app/get-app" className={link}><Smartphone size={18} /> Get the app</NavLink>
-          <NavLink to="/app/account" className={link}><UserCog size={18} /> Account</NavLink>
+          <Link to="/" className={link({ isActive: false })}><Globe size={18} /> {t("Public page")}</Link>
+          <NavLink to="/app/settings" className={link}><Palette size={18} /> {t("Appearance")}</NavLink>
+          <NavLink to="/app/get-app" className={link}><Smartphone size={18} /> {t("Get the app")}</NavLink>
+          <NavLink to="/app/account" className={link}><UserCog size={18} /> {t("Account")}</NavLink>
         </div>
         <div className="flex items-center gap-3 border-t border-ink-200 p-3">
           <Link to={`/app/people/${profile?.id}`} className="flex min-w-0 flex-1 items-center gap-3 rounded-lg p-1.5 hover:bg-ink-100">
@@ -80,7 +81,7 @@ export default function AppLayout() {
             </div>
           </Link>
           <ModeToggle className={iconBtn} />
-          <button onClick={signOut} className={iconBtn} aria-label="Sign out" title="Sign out"><LogOut size={18} /></button>
+          <button onClick={signOut} className={iconBtn} aria-label={t("Sign out")} title={t("Sign out")}><LogOut size={18} /></button>
         </div>
       </aside>
 
@@ -90,17 +91,17 @@ export default function AppLayout() {
           <SiteLogo className="h-7 w-7" /> <span className="truncate">{name}</span>
         </Link>
         <div className="flex items-center gap-1">
-          <Link to="/app/notifications" className={`${iconBtn} relative`} aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"}>
+          <Link to="/app/notifications" className={`${iconBtn} relative`} aria-label={unread ? t("Notifications, {0} unread", [unread]) : t("Notifications")}>
             <Bell size={18} />
             {unread > 0 && <span className="absolute top-1.5 right-1.5 h-2.5 w-2.5 rounded-full bg-primary-600" />}
           </Link>
-          <Link to="/" className={iconBtn} aria-label="Public page"><Globe size={18} /></Link>
-          <Link to="/app/settings" className={iconBtn} aria-label="Appearance"><Palette size={18} /></Link>
-          <Link to="/app/get-app" className={iconBtn} aria-label="Get the app"><Smartphone size={18} /></Link>
-          <Link to="/app/account" className={iconBtn} aria-label="Account"><UserCog size={18} /></Link>
+          <Link to="/" className={iconBtn} aria-label={t("Public page")}><Globe size={18} /></Link>
+          <Link to="/app/settings" className={iconBtn} aria-label={t("Appearance")}><Palette size={18} /></Link>
+          <Link to="/app/get-app" className={iconBtn} aria-label={t("Get the app")}><Smartphone size={18} /></Link>
+          <Link to="/app/account" className={iconBtn} aria-label={t("Account")}><UserCog size={18} /></Link>
           <ModeToggle className={iconBtn} />
           <Link to={`/app/people/${profile?.id}`} className="ml-1"><Avatar profile={profile} size="sm" /></Link>
-          <button onClick={signOut} className={iconBtn} aria-label="Sign out"><LogOut size={18} /></button>
+          <button onClick={signOut} className={iconBtn} aria-label={t("Sign out")}><LogOut size={18} /></button>
         </div>
       </header>
 

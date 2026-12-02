@@ -5,6 +5,7 @@
 
 import { basename, FileIndex, fixText, isObject, MIME, toDate, type ImportItem, type ImportPlan } from "./facebook";
 import type { ArchiveEntry } from "./zip";
+import { t } from "./i18n";
 
 interface IgMedia {
   uri?: string;
@@ -23,9 +24,9 @@ export async function buildInstagramPlan(entries: ArchiveEntry[]): Promise<Impor
   const known = json.filter((e) => FILES.posts.test(e.path) || FILES.stories.test(e.path) || FILES.reels.test(e.path));
   if (known.length === 0) {
     if (entries.some((e) => e.path.endsWith(".html"))) {
-      throw new Error("This export is in HTML format. Request a new one from Instagram and choose JSON as the format.");
+      throw new Error(t("This export is in HTML format. Request a new one from Instagram and choose JSON as the format."));
     }
-    throw new Error("This doesn't look like an Instagram export. Choose the .zip file(s) Instagram sent you.");
+    throw new Error(t("This doesn't look like an Instagram export. Choose the .zip file(s) Instagram sent you."));
   }
 
   const index = new FileIndex(entries);
@@ -115,9 +116,9 @@ export async function buildInstagramPlan(entries: ArchiveEntry[]): Promise<Impor
     }
   }
 
-  addAlbum("ig:album:posts", "Instagram posts", "Photos and videos from your Instagram posts", postMedia);
-  addAlbum("ig:album:reels", "Instagram reels", "Your Instagram reels", reels);
-  addAlbum("ig:album:stories", "Instagram stories", "Photos and videos from your Instagram stories", stories);
+  addAlbum("ig:album:posts", t("Instagram posts"), t("Photos and videos from your Instagram posts"), postMedia);
+  addAlbum("ig:album:reels", t("Instagram reels"), t("Your Instagram reels"), reels);
+  addAlbum("ig:album:stories", t("Instagram stories"), t("Photos and videos from your Instagram stories"), stories);
 
   plan.missing = missing.size;
   plan.unsupported = unsupported.size;

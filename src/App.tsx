@@ -28,6 +28,7 @@ import SiteSettings from "./pages/app/SiteSettings";
 import { SiteProvider } from "./lib/site";
 import PublicPostPage from "./pages/public/PublicPostPage";
 import Contact from "./pages/public/Contact";
+import { t } from "./lib/i18n";
 
 export default function App() {
   return (
@@ -86,7 +87,7 @@ function ReadOnlyBanner() {
   if (!readOnly) return null;
   return (
     <p role="status" className="bg-amber-100 px-4 py-2 text-center text-sm text-amber-900">
-      This site is read-only for now. You can look around, but not post or change anything.
+      {t("This site is read-only for now. You can look around, but not post or change anything.")}
     </p>
   );
 }

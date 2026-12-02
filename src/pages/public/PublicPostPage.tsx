@@ -5,6 +5,7 @@ import { api } from "../../lib/api";
 import type { PublicPost } from "../../lib/types";
 import MediaGrid from "../../components/MediaGrid";
 import Spinner from "../../components/Spinner";
+import { locale, t } from "../../lib/i18n";
 
 /** One public post on its own page, so it can be linked to and shared. */
 export default function PublicPostPage() {
@@ -21,7 +22,7 @@ export default function PublicPostPage() {
   if (post === null) {
     return (
       <p className="p-12 text-center text-ink-500">
-        This post isn't public any more, or was removed. <Link className="underline" to="/">Back to the home page</Link>.
+        {t("This post isn't public any more, or was removed.")} <Link className="underline" to="/">{t("Back to the home page")}</Link>.
       </p>
     );
   }
@@ -35,16 +36,16 @@ export default function PublicPostPage() {
   return (
     <div className="mx-auto max-w-2xl px-4 py-8 sm:py-12">
       <Link to="/" className="mb-4 inline-flex items-center gap-1 text-sm text-ink-600 hover:underline">
-        <ArrowLeft size={16} /> Home
+        <ArrowLeft size={16} /> {t("Home")}
       </Link>
       <article className="card space-y-4 p-6 sm:p-8">
         <p className="text-xs font-medium tracking-wide text-ink-500 uppercase">
-          {new Date(post.created_at).toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" })}
+          {new Date(post.created_at).toLocaleDateString(locale(), { year: "numeric", month: "long", day: "numeric" })}
         </p>
         {post.content && <p className="text-lg leading-relaxed whitespace-pre-wrap">{post.content}</p>}
         <MediaGrid urls={post.media_urls} />
         <button className="btn-secondary" onClick={() => void copy()}>
-          {copied ? <><Check size={16} /> Link copied</> : <><Link2 size={16} /> Copy link</>}
+          {copied ? <><Check size={16} /> {t("Link copied")}</> : <><Link2 size={16} /> {t("Copy link")}</>}
         </button>
       </article>
     </div>

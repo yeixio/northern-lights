@@ -24,6 +24,8 @@ export default function SetPassword({ mode }: { mode: "setup" | "welcome" | "res
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [restoring, setRestoring] = useState(false);
+  const [restored, setRestored] = useState<{ members: number; posts: number; files: number } | null>(null);
 
   useEffect(() => {
     if (mode !== "welcome") return;
@@ -33,6 +35,19 @@ export default function SetPassword({ mode }: { mode: "setup" | "welcome" | "res
   }, [mode, token]);
 
   if (loading || (mode === "welcome" && invite === undefined)) return <Spinner full />;
+  if (restored) {
+    return (
+      <div className="mx-auto max-w-sm px-4 py-24 text-center">
+        <SiteLogo className="mx-auto mb-6 h-12 w-12 drop-shadow-lg" />
+        <h1 className="text-xl font-semibold">Your site is back</h1>
+        <p className="mt-2 text-ink-600">
+          Restored {restored.members} {restored.members === 1 ? "member" : "members"}, {restored.posts} {restored.posts === 1 ? "post" : "posts"} and {restored.files} {restored.files === 1 ? "file" : "files"}.
+          Everyone signs in with the email and password they had before.
+        </p>
+        <a className="btn-primary mt-6" href="/login">Sign in</a>
+      </div>
+    );
+  }
   if (mode === "setup" && !needsSetup) {
     return <p className="p-12 text-center text-ink-500">This site is already set up. <a className="underline" href="/login">Sign in</a>.</p>;
   }
@@ -79,6 +94,25 @@ export default function SetPassword({ mode }: { mode: "setup" | "welcome" | "res
     }
   }
 
+  // Moving a site: the backup file is sent as it is, and the site fills itself from it.
+  async function restore(file: File | undefined) {
+    if (!file) return;
+    setRestoring(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/auth/restore${token ? `?setup_token=${encodeURIComponent(token)}` : ""}`, {
+        method: "POST", body: file, headers: { "Content-Type": "application/gzip" },
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.error ?? `Could not restore (${res.status})`);
+      setRestored(data);
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setRestoring(false);
+    }
+  }
+
   const title = {
     setup: "Set up your site",
     welcome: "Welcome! Create your account",
@@ -108,8 +142,17 @@ export default function SetPassword({ mode }: { mode: "setup" | "welcome" | "res
         )}
         <input className="input" type="password" required minLength={8} placeholder="Password (8+ characters)" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
         {error && <p className="text-sm text-rose-600">{error}</p>}
-        <button className="btn-primary w-full" disabled={busy}>Continue</button>
+        <button className="btn-primary w-full" disabled={busy || restoring}>Continue</button>
       </form>
+      {mode === "setup" && (
+        <div className="mt-6 text-center text-sm text-ink-500">
+          <p>Moving a site, or bringing one back?</p>
+          <label className={`mt-1 inline-block cursor-pointer font-medium text-primary-700 underline ${restoring ? "pointer-events-none opacity-60" : ""}`}>
+            {restoring ? "Restoring. Keep this page open…" : "Restore from a backup"}
+            <input type="file" accept=".gz,.tgz,application/gzip" className="sr-only" disabled={restoring} onChange={(e) => void restore(e.target.files?.[0])} />
+          </label>
+        </div>
+      )}
       </div>
     </div>
   );

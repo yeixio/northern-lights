@@ -9,6 +9,9 @@ import type { DB } from "./db/index.js";
 
 const secrets = new WeakMap<DB, Promise<string>>();
 
+/** After a restore the key in the database is a different one. */
+export const forgetSigningKey = (db: DB) => secrets.delete(db);
+
 function signingKey(db: DB) {
   let key = secrets.get(db);
   if (!key) {

@@ -1427,3 +1427,87 @@ describe("hosted sites", () => {
     assert.equal((await admin.post("/api/posts", { content: "Back to normal" })).status, 201);
   });
 });
+
+describe("backup and restore", () => {
+  test("every table is either in a backup or skipped on purpose", async () => {
+    const { BACKUP_TABLES, BACKUP_SKIPPED } = await import("./backup.js");
+    const all = (await db.introspection.getTables()).map((t) => t.name).filter((n) => !n.startsWith("kysely_")).sort();
+    assert.deepEqual([...BACKUP_TABLES, ...BACKUP_SKIPPED].sort(), all);
+  });
+
+  test("a backup restores a whole site, and a damaged one changes nothing", async () => {
+    const { restoreBackup, RestoreError } = await import("./backup.js");
+    const storage = createStorage();
+    const { newToken, SESSION_COOKIE } = await import("./auth.js");
+    const { token, hash } = newToken();
+    await db.insertInto("sessions").values({ id: hash, user_id: friendId, expires_at: "2999-01-01T00:00:00.000Z", created_at: new Date().toISOString(), kind: "browser" }).execute();
+    assert.equal((await app.request("/api/admin/backup", { headers: { cookie: `${SESSION_COOKIE}=${token}` } })).status, 403);
+    assert.equal((await anon.get("/api/admin/backup")).status, 401);
+    const res = await admin.get("/api/admin/backup");
+    assert.equal(res.status, 200);
+    const backup = Buffer.from(res.data as ArrayBuffer);
+    assert.equal(backup.readUInt16BE(0), 0x1f8b); // gzip
+
+    const count = async (t: "users" | "posts" | "comments" | "files" | "messages") =>
+      Number((await db.selectFrom(t).select((eb) => eb.fn.countAll<number>().as("n")).executeTakeFirstOrThrow()).n);
+    const before = { users: await count("users"), posts: await count("posts"), comments: await count("comments"), files: await count("files"), messages: await count("messages") };
+    assert.ok(before.users >= 2 && before.posts > 0 && before.files > 0);
+    const aFile = await db.selectFrom("files").select("key").executeTakeFirstOrThrow();
+
+    // A site that already has members can't be restored over through the API.
+    const full = await app.request("/api/auth/restore", { method: "POST", body: backup });
+    assert.equal(full.status, 409);
+
+    // Garbage and a cut-short backup are refused and leave everything in place.
+    await assert.rejects(restoreBackup(db, storage, [Buffer.from("not a backup")]), RestoreError);
+    await assert.rejects(restoreBackup(db, storage, [backup.subarray(0, backup.length - 200)]), RestoreError);
+    assert.equal(await count("posts"), before.posts);
+
+    // Things made after the backup are gone once it is restored; lost files come back.
+    assert.equal((await admin.post("/api/posts", { content: "Written after the backup" })).status, 201);
+    await storage.remove(aFile.key);
+    const done = await restoreBackup(db, storage, [backup]);
+    assert.equal(done.tables.users, before.users);
+    assert.equal(done.files, before.files);
+    for (const t of ["users", "posts", "comments", "files", "messages"] as const) assert.equal(await count(t), before[t], t);
+    assert.ok(await storage.get(aFile.key));
+    // Sessions come along, so everyone is still signed in.
+    assert.equal((await admin.get("/api/posts")).status, 200);
+  });
+
+  test("daily backups are made once a day and old ones are cleared out", async () => {
+    const { runDailyBackup } = await import("./backup.js");
+    const dir = path.join(tmp, "backups");
+    const storage = createStorage();
+    const day = (n: number) => new Date(Date.UTC(2026, 0, n, 12));
+    const first = await runDailyBackup(db, storage, dir, 2, day(1));
+    assert.ok(first && fs.statSync(first).size > 0);
+    assert.equal(await runDailyBackup(db, storage, dir, 2, day(1)), null); // already made today
+    await runDailyBackup(db, storage, dir, 2, day(2));
+    await runDailyBackup(db, storage, dir, 2, day(3));
+    assert.deepEqual(fs.readdirSync(dir).sort(), ["northern-lights-backup-2026-01-02.tar.gz", "northern-lights-backup-2026-01-03.tar.gz"]);
+  });
+
+  test("a new site can be filled from a backup, with the setup link on a hosted site", async () => {
+    const { openDatabase: open } = await import("./db/index.js");
+    const backup = Buffer.from((await admin.get("/api/admin/backup")).data as ArrayBuffer);
+    const fresh = await open("sqlite::memory:");
+    const site = createApp(fresh, createStorage());
+    try {
+      config.setupToken = "let-me-in";
+      assert.equal((await site.request("/api/auth/restore", { method: "POST", body: backup })).status, 403);
+      const ok = await site.request("/api/auth/restore?setup_token=let-me-in", { method: "POST", body: backup });
+      assert.equal(ok.status, 200);
+      const told = await ok.json() as { members: number; posts: number };
+      assert.ok(told.members >= 2 && told.posts > 0);
+      // The same people are on the new site, still signed in, with the passwords they had.
+      const hashes = (d: typeof db) => d.selectFrom("users").select(["email", "password_hash"]).orderBy("email").execute();
+      assert.deepEqual(await hashes(fresh), await hashes(db));
+      assert.equal((await site.request("/api/posts", { headers: { cookie: admin.cookie() } })).status, 200);
+      assert.equal((await site.request("/api/auth/restore?setup_token=let-me-in", { method: "POST", body: backup })).status, 409);
+    } finally {
+      config.setupToken = undefined;
+      await fresh.destroy();
+    }
+  });
+});

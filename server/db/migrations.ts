@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import type { Kysely } from "kysely";
 import type { Migration, MigrationProvider } from "kysely/migration";
 
-const migrations: Record<string, Migration> = {
+export const migrations: Record<string, Migration> = {
   "2026_10_20_001_initial": {
     async up(db: Kysely<any>) {
       await db.schema

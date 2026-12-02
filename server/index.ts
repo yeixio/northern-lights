@@ -5,9 +5,20 @@ import { openDatabase } from "./db/index.js";
 import { mailSource } from "./mail.js";
 import { createStorage } from "./storage.js";
 import { startReminders } from "./reminders.js";
+import { runCommand } from "./cli.js";
+import { startBackups } from "./backup.js";
 
 const db = await openDatabase(config.databaseUrl);
 const storage = createStorage();
+
+// "backup <file>" and "restore <file>" do their work and stop; anything else starts the site.
+const [command, ...args] = process.argv.slice(2);
+if (command && !command.startsWith("-")) {
+  process.exitCode = await runCommand(db, storage, command, args);
+  await db.destroy();
+  process.exit();
+}
+
 const app = createApp(db, storage, { serveClient: true });
 
 const kind = config.databaseUrl.startsWith("postgres") ? "Postgres" : "SQLite";
@@ -18,6 +29,7 @@ serve({ fetch: app.fetch, port: config.port, hostname: config.host }, (info) => 
 });
 
 startReminders(db);
+startBackups(db, storage);
 
 const shutdown = async () => {
   await db.destroy();

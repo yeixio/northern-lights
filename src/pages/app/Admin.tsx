@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../../lib/api";
 import { Link } from "react-router-dom";
-import { ArrowRight, LayoutTemplate, Palette, Settings2 } from "lucide-react";
+import { ArrowRight, Download, LayoutTemplate, Palette, Settings2 } from "lucide-react";
 import { useAuth } from "../../auth/AuthProvider";
 import { displayName, type Profile, type Report } from "../../lib/types";
 import { timeAgo } from "../../lib/format";
@@ -146,6 +146,21 @@ export default function Admin() {
               )}
             </div>
           ))}
+        </div>
+      </section>
+
+      <section className="space-y-3" id="backup">
+        <h2 className="text-xl font-semibold">Backup</h2>
+        <div className="card space-y-3 p-5">
+          <p className="text-sm text-ink-600">
+            Download everything on this site as one file: members, posts, messages, albums, settings, and every photo and video.
+            Keep a copy somewhere safe, or use it to move the site to another server.
+          </p>
+          <p className="text-sm text-ink-500">
+            The file holds private posts and messages, so treat it like the site itself. Passwords in it are scrambled, as they are on the site.
+            To restore it, start a new site and choose "Restore from a backup" on its setup page.
+          </p>
+          <a className="btn-secondary" href="/api/admin/backup" download><Download size={16} /> Download a backup</a>
         </div>
       </section>
     </div>

@@ -14,6 +14,8 @@ import { siteUrl } from "../url.js";
 import { profile } from "../serialize.js";
 import { appUrl } from "../url.js";
 import { config } from "../config.js";
+import { RestoreError, restoreBackup } from "../backup.js";
+import type { Storage } from "../storage.js";
 
 const password = z.string().min(8, "Use at least 8 characters").max(200);
 const name = z.string().trim().min(1).max(100);
@@ -107,7 +109,7 @@ export async function acceptInvite(db: DB, body: z.infer<typeof acceptSchema>, s
   return { id, pending: false };
 }
 
-export const authRoutes = new Hono<AppEnv>()
+export const authRoutes = (storage: Storage) => new Hono<AppEnv>()
   .get("/session", async (c) => {
     const db = c.get("db");
     const user = c.get("user");
@@ -148,6 +150,27 @@ export const authRoutes = new Hono<AppEnv>()
     if (!created) throw new HTTPException(409, { message: "Setup is already complete" });
     await startSession(c, db, id);
     return c.json({ ok: true });
+  })
+
+  // Moving a site: a brand new site can be filled from a backup file instead of
+  // being set up. The body is the .tar.gz itself. Same rules as /setup.
+  .post("/restore", async (c) => {
+    const db = c.get("db");
+    if (config.setupToken && !sameSecret(c.req.query("setup_token") ?? "", config.setupToken)) {
+      rateLimit(`setup:${c.req.header("x-forwarded-for") ?? "local"}`);
+      throw new HTTPException(403, { message: "This site is set up with the link from its welcome email" });
+    }
+    if (await db.selectFrom("users").select("id").limit(1).executeTakeFirst()) {
+      throw new HTTPException(409, { message: "Setup is already complete" });
+    }
+    if (!c.req.raw.body) throw new HTTPException(400, { message: "Choose a backup file" });
+    try {
+      const done = await restoreBackup(db, storage, c.req.raw.body as unknown as AsyncIterable<Uint8Array>);
+      return c.json({ ok: true, members: done.tables.users ?? 0, posts: done.tables.posts ?? 0, files: done.files });
+    } catch (err) {
+      if (err instanceof RestoreError) throw new HTTPException(400, { message: err.message });
+      throw err;
+    }
   })
 
   .post("/login", async (c) => {

@@ -1,6 +1,9 @@
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
+import { Readable } from "node:stream";
+import { createBackup } from "../backup.js";
+import type { Storage } from "../storage.js";
 import { homeSchema, themeSchema } from "../appearance.js";
 import { newToken, requireAdmin, resetExpiry, type AppEnv } from "../auth.js";
 import { now, type DB } from "../db/index.js";
@@ -19,10 +22,23 @@ async function withSavedPassword(db: DB, input: unknown) {
   return settings;
 }
 
-export const adminRoutes = new Hono<AppEnv>()
+export const adminRoutes = (storage: Storage) => new Hono<AppEnv>()
   .use(async (c, next) => {
     requireAdmin(c);
     await next();
+  })
+
+  // The whole site in one file. It holds password hashes and private posts, so
+  // it is for the website only, like the rest of the admin pages.
+  .get("/backup", (c) => {
+    const day = now().slice(0, 10);
+    return new Response(Readable.toWeb(createBackup(c.get("db"), storage)) as ReadableStream, {
+      headers: {
+        "content-type": "application/gzip",
+        "content-disposition": `attachment; filename="northern-lights-backup-${day}.tar.gz"`,
+        "cache-control": "no-store",
+      },
+    });
   })
 
   // Only the fields sent are changed.

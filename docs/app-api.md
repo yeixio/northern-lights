@@ -163,6 +163,32 @@ for the 50 before it. Without `with` it returns every message, as before.
 `POST /api/messages/read` takes `{ "with": "<person id>" }` to mark a whole
 conversation read, or `{ "ids": [...] }`.
 
+On sites that list `message-photos`, `POST /api/messages` takes
+`{ "recipient_id", "content", "media_urls": ["/files/..."] }` (words, photos
+or both; upload with `POST /api/uploads` first) and every message carries
+`media_urls`.
+
+### Group chats
+
+Sites that list `group-chats` in `features` have these. Only the people in a
+group can see it; everyone else gets 404.
+
+| Request | What it does |
+|---|---|
+| `GET /api/groups` | The member's groups: `{ id, title, created_by, created_at, member_ids, last, unread }`, most recent first |
+| `POST /api/groups` with `{ "title", "member_ids": [...] }` | Starts a group with those people and the member; answers `{ "id" }` |
+| `PATCH /api/groups/<id>` with `{ "title" }` | Renames it (anyone in it) |
+| `POST /api/groups/<id>/members` with `{ "user_ids": [...] }` | Adds people (anyone in it). They see what is written from then on |
+| `DELETE /api/groups/<id>/members/<person id>` | Leave (your own id), or remove someone (the person who started it, or an admin). The group goes when the last person leaves |
+| `GET /api/groups/<id>/messages` | The newest 50, oldest first; `before=<created_at>,<id>` for the 50 before |
+| `POST /api/groups/<id>/messages` with `{ "content", "media_urls" }` | Writes in the group |
+| `POST /api/groups/<id>/read` | Marks everything so far read for this member |
+| `DELETE /api/groups/<id>/messages/<message id>` | Removes a message (its sender, or an admin in the group) |
+
+Group messages count in `unread_messages`, arrive as `messages` events, and
+are reported like any message (`"kind": "message"`). Messages from someone the
+member blocked are left out.
+
 ## Editing a post
 
 `PATCH /api/posts/<id>` with `content` and/or `is_public`, by the author only.

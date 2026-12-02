@@ -42,7 +42,12 @@ async function reportTarget(db: DB, kind: ReportsTable["kind"], id: string, repo
     // Only the person a message was sent to can report it.
     const m = await db.selectFrom("messages").select(["sender_id", "content"])
       .where("id", "=", id).where("recipient_id", "=", reporterId).executeTakeFirst();
-    return m ? { userId: m.sender_id, text: m.content } : null;
+    if (m) return { userId: m.sender_id, text: m.content || "(photos or videos, no text)" };
+    // Or a message in a group the reporter is in.
+    const g = await db.selectFrom("chat_group_messages as gm")
+      .innerJoin("chat_group_members as me", (join) => join.onRef("me.group_id", "=", "gm.group_id").on("me.user_id", "=", reporterId))
+      .select(["gm.sender_id", "gm.content"]).where("gm.id", "=", id).executeTakeFirst();
+    return g ? { userId: g.sender_id, text: g.content || "(photos or videos, no text)" } : null;
   }
   const u = await db.selectFrom("users").select(["id", "bio"]).where("id", "=", id).executeTakeFirst();
   return u ? { userId: u.id, text: u.bio ?? "" } : null;
@@ -162,9 +167,19 @@ export const moderationAdminRoutes = new Hono<AppEnv>()
     if (action === "remove") {
       if (report.kind === "member") throw new HTTPException(400, { message: "Suspend or remove the member from the members list" });
       const table = report.kind === "post" ? "posts" : report.kind === "comment" ? "comments" : "messages";
+      const hear = [report.reporter_id, report.target_user_id].filter((id): id is string => Boolean(id));
+      if (report.kind === "message") {
+        // The message may be one in a group chat; then everyone in the group sees it go.
+        const inGroup = await db.selectFrom("chat_group_messages").select("group_id").where("id", "=", report.target_id).executeTakeFirst();
+        if (inGroup) {
+          const members = await db.selectFrom("chat_group_members").select("user_id").where("group_id", "=", inGroup.group_id).execute();
+          hear.push(...members.map((m) => m.user_id));
+          await db.deleteFrom("chat_group_messages").where("id", "=", report.target_id).execute();
+        }
+      }
       await db.deleteFrom(table).where("id", "=", report.target_id).execute();
       publish({ type: "posts" });
-      if (report.kind === "message") publish({ type: "messages", userIds: [report.reporter_id, report.target_user_id].filter((id): id is string => Boolean(id)) });
+      if (report.kind === "message") publish({ type: "messages", userIds: [...new Set(hear)] });
     }
     // Every open report about the same thing is settled together.
     await db.updateTable("reports")

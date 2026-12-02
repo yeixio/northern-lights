@@ -292,6 +292,42 @@ const migrations: Record<string, Migration> = {
       await db.schema.alterTable("posts").addColumn("mentions", "text").execute();
     },
   },
+
+  "2026_12_02_009_group_chats": {
+    async up(db: Kysely<any>) {
+      // A message can carry photos and videos, as a JSON list like a post's.
+      await db.schema.alterTable("messages").addColumn("media_urls", "text").execute();
+
+      // A group chat: a named conversation between three or more members.
+      await db.schema
+        .createTable("chat_groups")
+        .addColumn("id", "text", (c) => c.primaryKey())
+        .addColumn("title", "text", (c) => c.notNull())
+        .addColumn("created_by", "text", (c) => c.references("users.id").onDelete("set null"))
+        .addColumn("created_at", "text", (c) => c.notNull())
+        .execute();
+      await db.schema
+        .createTable("chat_group_members")
+        .addColumn("group_id", "text", (c) => c.notNull().references("chat_groups.id").onDelete("cascade"))
+        .addColumn("user_id", "text", (c) => c.notNull().references("users.id").onDelete("cascade"))
+        .addColumn("joined_at", "text", (c) => c.notNull())
+        // Everything after this moment is unread for the member.
+        .addColumn("last_read_at", "text", (c) => c.notNull())
+        .addPrimaryKeyConstraint("chat_group_members_pk", ["group_id", "user_id"])
+        .execute();
+      await db.schema.createIndex("chat_group_members_user_idx").on("chat_group_members").column("user_id").execute();
+      await db.schema
+        .createTable("chat_group_messages")
+        .addColumn("id", "text", (c) => c.primaryKey())
+        .addColumn("group_id", "text", (c) => c.notNull().references("chat_groups.id").onDelete("cascade"))
+        .addColumn("sender_id", "text", (c) => c.notNull().references("users.id").onDelete("cascade"))
+        .addColumn("content", "text", (c) => c.notNull())
+        .addColumn("media_urls", "text")
+        .addColumn("created_at", "text", (c) => c.notNull())
+        .execute();
+      await db.schema.createIndex("chat_group_messages_group_idx").on("chat_group_messages").columns(["group_id", "created_at"]).execute();
+    },
+  },
 };
 
 export const migrationProvider: MigrationProvider = {

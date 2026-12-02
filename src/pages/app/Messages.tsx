@@ -1,28 +1,43 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { Users } from "lucide-react";
 import { api } from "../../lib/api";
 import { useLive } from "../../lib/live";
+import { uploadFiles } from "../../lib/storage";
 import { useAuth } from "../../auth/AuthProvider";
-import { displayName, type ConversationSummary, type Message, type Profile } from "../../lib/types";
-import { useThread } from "../../lib/thread";
+import { displayName, type ChatGroup, type ConversationSummary, type Profile, type ThreadMessage } from "../../lib/types";
+import { groupTarget, useThread } from "../../lib/thread";
 import { timeAgo } from "../../lib/format";
 import Avatar from "../../components/Avatar";
-import ContentMenu, { ReportButton, webRequest } from "../../components/ContentMenu";
+import ContentMenu, { webRequest } from "../../components/ContentMenu";
+import GroupModal from "../../components/GroupModal";
+import { MessageComposer, preview, ThreadMessages } from "../../components/Thread";
 
+const GroupIcon = ({ small = false }: { small?: boolean }) => (
+  <span className={`flex shrink-0 items-center justify-center rounded-full bg-primary-100 text-primary-700 ${small ? "h-8 w-8" : "h-10 w-10"}`}>
+    <Users size={small ? 16 : 20} />
+  </span>
+);
+
+/** Conversations with one person (/app/messages/:id) and group chats (/app/messages/g/:groupId). */
 export default function Messages() {
-  const { id: otherId } = useParams();
+  const { id: otherId, groupId } = useParams();
+  const navigate = useNavigate();
   const { user: me } = useAuth();
   const [people, setPeople] = useState<Record<string, Profile>>({});
   const [threads, setThreads] = useState<ConversationSummary[]>([]);
-  const { messages: conversation, hasMore, loadEarlier, refresh } = useThread((path) => api.get<Message[]>(path), otherId);
-  const [draft, setDraft] = useState("");
-  const [sendError, setSendError] = useState<string | null>(null);
+  const [groups, setGroups] = useState<ChatGroup[]>([]);
+  const target = groupId ? groupTarget(groupId) : otherId;
+  const { messages: conversation, hasMore, loadEarlier, refresh } = useThread((path) => api.get<ThreadMessage[]>(path), target);
   const bottom = useRef<HTMLDivElement>(null);
   const [blockedIds, setBlockedIds] = useState<string[]>([]);
   const loadBlocked = useCallback(() => api.get<Profile[]>("/api/blocks").then((list) => setBlockedIds(list.map((p) => p.id))), []);
+  const [dialog, setDialog] = useState<"new" | "manage" | null>(null);
 
   const load = useCallback(async () => {
-    setThreads(await api.get<ConversationSummary[]>("/api/conversations"));
+    const [t, g] = await Promise.all([api.get<ConversationSummary[]>("/api/conversations"), api.get<ChatGroup[]>("/api/groups")]);
+    setThreads(t);
+    setGroups(g);
     await refresh();
   }, [refresh]);
 
@@ -37,43 +52,56 @@ export default function Messages() {
 
   // A new latest message scrolls into view and counts as read; loading earlier ones doesn't move the page.
   const latest = conversation.at(-1)?.id;
+  const group = groupId ? groups.find((g) => g.id === groupId) : undefined;
   useEffect(() => {
     bottom.current?.scrollIntoView({ behavior: "smooth" });
-    if (otherId && conversation.some((m) => m.recipient_id === me?.id && !m.read)) void api.post("/api/messages/read", { with: otherId });
-  }, [latest, otherId]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  async function send(e: React.FormEvent) {
-    e.preventDefault();
-    if (!otherId || !draft.trim()) return;
-    setSendError(null);
-    try {
-      await api.post("/api/messages", { recipient_id: otherId, content: draft });
-      setDraft("");
-      await load();
-    } catch (err) {
-      setSendError((err as Error).message);
+    if (groupId) {
+      if (group?.unread) void api.post(`/api/groups/${groupId}/read`);
+    } else if (otherId && conversation.some((m) => m.recipient_id === me?.id && !m.read)) {
+      void api.post("/api/messages/read", { with: otherId });
     }
+  }, [latest, target, group?.unread]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function send(content: string, media_urls: string[]) {
+    if (groupId) await api.post(`/api/groups/${groupId}/messages`, { content, media_urls });
+    else await api.post("/api/messages", { recipient_id: otherId, content, media_urls });
+    await load();
   }
+  const upload = async (files: File[]) => (await uploadFiles(files)).map((u) => u.url);
 
   const other = otherId ? people[otherId] : undefined;
   const newPeople = Object.values(people).filter((p) => p.id !== me?.id && !threads.some((t) => t.with === p.id));
+  // People and groups in one list, the most recent conversation first.
+  const rows = [
+    ...threads.map((t) => ({ key: t.with, at: t.last.created_at, thread: t, group: undefined as ChatGroup | undefined })),
+    ...groups.map((g) => ({ key: groupTarget(g.id), at: g.last?.created_at ?? g.created_at, thread: undefined, group: g })),
+  ].sort((a, b) => (a.at < b.at ? 1 : -1));
 
   return (
     <div className="card flex h-[calc(100vh-9rem)] overflow-hidden">
-      <aside className={`${otherId ? "hidden sm:block" : "block"} w-full overflow-y-auto border-r border-ink-200 sm:w-72`}>
-        <h1 className="p-4 text-lg font-semibold">Messages</h1>
-        {threads.map(({ with: id, last: m, unread }) => (
-          <Link key={id} to={`/app/messages/${id}`} className={`flex gap-3 px-4 py-3 hover:bg-ink-50 ${id === otherId ? "bg-primary-50" : ""}`}>
-            <Avatar profile={people[id]} />
-            <div className="min-w-0 flex-1">
-              <div className="flex justify-between gap-2">
-                <span className={`truncate ${unread ? "font-bold" : "font-medium"}`}>{displayName(people[id])}</span>
-                <span className="shrink-0 text-xs text-ink-400">{timeAgo(m.created_at)}</span>
+      <aside className={`${target ? "hidden sm:block" : "block"} w-full overflow-y-auto border-r border-ink-200 sm:w-72`}>
+        <div className="flex items-center justify-between p-4">
+          <h1 className="text-lg font-semibold">Messages</h1>
+          <button className="btn-secondary px-2 py-1 text-sm" onClick={() => setDialog("new")}><Users size={14} /> New group</button>
+        </div>
+        {rows.map(({ key, at, thread, group: g }) => {
+          const unread = thread?.unread ?? g?.unread ?? 0;
+          const last = thread?.last ?? g?.last;
+          const who = g && last && last.sender_id !== me?.id ? `${people[last.sender_id]?.first_name ?? "Someone"}: ` : "";
+          return (
+            <Link key={key} to={g ? `/app/messages/g/${g.id}` : `/app/messages/${key}`} className={`flex gap-3 px-4 py-3 hover:bg-ink-50 ${key === target ? "bg-primary-50" : ""}`}>
+              {g ? <GroupIcon /> : <Avatar profile={people[key]} />}
+              <div className="min-w-0 flex-1">
+                <div className="flex justify-between gap-2">
+                  <span className={`truncate ${unread ? "font-bold" : "font-medium"}`}>{g ? g.title : displayName(people[key])}</span>
+                  <span className="shrink-0 text-xs text-ink-400">{timeAgo(at)}</span>
+                </div>
+                <p className="truncate text-sm text-ink-500">{last ? `${who}${preview(last)}` : "No messages yet"}</p>
               </div>
-              <p className="truncate text-sm text-ink-500">{m.content}</p>
-            </div>
-          </Link>
-        ))}
+              {unread > 0 && <span className="mt-2 h-2.5 w-2.5 shrink-0 rounded-full bg-primary-600" aria-label={`${unread} unread`} />}
+            </Link>
+          );
+        })}
         {newPeople.length > 0 && <p className="px-4 pt-4 pb-1 text-xs font-semibold text-ink-400 uppercase">Start a conversation</p>}
         {newPeople.map((p) => (
           <Link key={p.id} to={`/app/messages/${p.id}`} className="flex items-center gap-3 px-4 py-2 hover:bg-ink-50">
@@ -81,49 +109,63 @@ export default function Messages() {
           </Link>
         ))}
       </aside>
-      {otherId ? (
-        <section className="flex flex-1 flex-col">
+      {target ? (
+        <section className="flex min-w-0 flex-1 flex-col">
           <header className="flex items-center gap-3 border-b border-ink-200 p-3">
             <Link to="/app/messages" className="text-sm text-ink-500 sm:hidden">Back</Link>
-            <Avatar profile={other} size="sm" />
-            <span className="min-w-0 flex-1 truncate font-medium">{displayName(other)}</span>
-            {other && (
-              <ContentMenu
-                request={webRequest}
-                person={{ id: other.id, name: displayName(other) }}
-                blocked={blockedIds.includes(other.id)}
-                onChange={() => { void loadBlocked(); void load(); }}
-              />
+            {groupId ? (
+              <>
+                <GroupIcon small />
+                <div className="min-w-0 flex-1">
+                  <div className="truncate font-medium">{group?.title ?? "Group"}</div>
+                  {group && <div className="truncate text-xs text-ink-500">{group.member_ids.map((id) => (id === me?.id ? "You" : people[id]?.first_name)).filter(Boolean).join(", ")}</div>}
+                </div>
+                {group && <button className="btn-secondary px-2 py-1 text-sm" onClick={() => setDialog("manage")}>People</button>}
+              </>
+            ) : (
+              <>
+                <Avatar profile={other} size="sm" />
+                <span className="min-w-0 flex-1 truncate font-medium">{displayName(other)}</span>
+                {other && (
+                  <ContentMenu
+                    request={webRequest}
+                    person={{ id: other.id, name: displayName(other) }}
+                    blocked={blockedIds.includes(other.id)}
+                    onChange={() => { void loadBlocked(); void load(); }}
+                  />
+                )}
+              </>
             )}
           </header>
           <div className="flex-1 space-y-2 overflow-y-auto p-4">
             {hasMore && (
               <div className="flex justify-center"><button className="btn-ghost text-sm" onClick={() => void loadEarlier()}>Show earlier messages</button></div>
             )}
-            {conversation.map((m) => (
-              <div key={m.id} className={`group flex items-center gap-2 ${m.sender_id === me?.id ? "justify-end" : "justify-start"}`}>
-                <div className={`max-w-[75%] rounded-2xl px-3 py-2 text-sm whitespace-pre-wrap ${m.sender_id === me?.id ? "bg-primary-600 text-on-primary" : "bg-ink-100"}`}>
-                  {m.content}
-                </div>
-                {m.sender_id !== me?.id && (
-                  <span className="opacity-60 sm:opacity-0 sm:group-hover:opacity-100"><ReportButton request={webRequest} kind="message" id={m.id} /></span>
-                )}
-              </div>
-            ))}
+            <ThreadMessages messages={conversation} meId={me?.id} request={webRequest} people={groupId ? people : undefined} />
             <div ref={bottom} />
           </div>
           {otherId && blockedIds.includes(otherId) ? (
             <p className="border-t border-ink-200 p-3 text-sm text-ink-500">You blocked this person. Unblock them from the menu above to write to them.</p>
           ) : (
-            <form onSubmit={send} className="flex gap-2 border-t border-ink-200 p-3">
-              <input className="input" placeholder="Type a message" value={draft} onChange={(e) => setDraft(e.target.value)} />
-              <button className="btn-primary" disabled={!draft.trim()}>Send</button>
-            </form>
+            <MessageComposer key={target} placeholder="Type a message" upload={upload} onSend={send} />
           )}
-          {sendError && <p className="px-3 pb-3 text-sm text-rose-600">{sendError}</p>}
         </section>
       ) : (
         <section className="hidden flex-1 items-center justify-center text-ink-400 sm:flex">Pick a conversation</section>
+      )}
+      {dialog && me && (dialog === "new" || group) && (
+        <GroupModal
+          group={dialog === "manage" ? group : undefined}
+          people={Object.values(people)}
+          me={me}
+          request={webRequest}
+          onClose={() => setDialog(null)}
+          onDone={(id) => {
+            if (dialog === "new" || id === null) setDialog(null);
+            void load();
+            navigate(id ? `/app/messages/g/${id}` : "/app/messages");
+          }}
+        />
       )}
     </div>
   );

@@ -171,6 +171,25 @@ async function seedDemo() {
     }).execute();
   }
 
+  // A group chat, with a photo in it.
+  const groupId = newId();
+  await db.insertInto("chat_groups").values({ id: groupId, title: "Cabin weekend", created_by: ids.astrid, created_at: ago(72) }).execute();
+  await db.insertInto("chat_group_members")
+    .values((["astrid", "erik", "maja", "nils"] as Who[]).map((who) => ({ group_id: groupId, user_id: ids[who], joined_at: ago(72), last_read_at: ago(who === "astrid" ? 6 : 0) })))
+    .execute();
+  const chat: [Who, number, string, string[]?][] = [
+    ["astrid", 71, "Who is coming up to the cabin next weekend?"],
+    ["erik", 70, "We are! I'll bring the fish soup."],
+    ["nils", 50, "In, if someone has room for my skis."],
+    ["maja", 5, "The lake froze over. Look at this.", [await picture(SCENES.fjord, ids.maja)]],
+    ["erik", 4.5, "Skates it is, then."],
+  ];
+  for (const [from, hours, content, media = []] of chat) {
+    await db.insertInto("chat_group_messages").values({
+      id: newId(), group_id: groupId, sender_id: ids[from], content, media_urls: JSON.stringify(media), created_at: ago(hours),
+    }).execute();
+  }
+
   // ---- site and home page ------------------------------------------------------
   const hero = await picture(SCENES.aurora, ids.astrid, [1600, 900]);
   const about = await picture(SCENES.fjord, ids.astrid);

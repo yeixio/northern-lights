@@ -99,7 +99,7 @@ let friendId = "";
 
 before(async () => {
   // Start from an empty database when reusing a Postgres test db.
-  for (const t of ["notifications", "reports", "hidden_posts", "blocks", "imports", "media", "albums", "messages", "reactions", "comments", "posts", "files",
+  for (const t of ["chat_groups", "notifications", "reports", "hidden_posts", "blocks", "imports", "media", "albums", "messages", "reactions", "comments", "posts", "files",
     "password_resets", "invitations", "pairing_codes", "sessions", "users"] as const) {
     await db.deleteFrom(t).execute();
   }
@@ -271,6 +271,113 @@ describe("feed and message basics", () => {
     assert.equal((await friend.get("/api/conversations")).data.find((x: any) => x.with === adminId).unread, 30);
     await friend.post("/api/messages/read", { with: adminId });
     await db.deleteFrom("messages").where("id", "like", "page-%").execute();
+  });
+});
+
+describe("group chats and photos in messages", () => {
+  let adminId = "";
+  before(async () => {
+    adminId = (await admin.get("/api/auth/session")).data.user.id;
+  });
+  async function join(email: string, first: string) {
+    const c = client();
+    const inv = await admin.post("/api/invitations", { email });
+    await c.post("/api/auth/invitations/accept", {
+      token: new URL(inv.data.link).searchParams.get("token"), password: "chatting1", first_name: first, last_name: "Chatter",
+    });
+    return { c, id: (await c.get("/api/auth/session")).data.user.id as string };
+  }
+  const png = () => {
+    const form = new FormData();
+    form.append("file", new Blob([Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64")], { type: "image/png" }), "dot.png");
+    return form;
+  };
+
+  test("a message can carry photos, with or without words", async () => {
+    const [up] = (await friend.post("/api/uploads", png())).data;
+    assert.equal((await friend.post("/api/messages", { recipient_id: adminId, content: "  " })).status, 400);
+    assert.equal((await friend.post("/api/messages", { recipient_id: adminId, media_urls: ["https://elsewhere.example/x.png"] })).status, 400);
+    assert.equal((await friend.post("/api/messages", { recipient_id: adminId, media_urls: [up.url] })).status, 201);
+    const got = (await admin.get(`/api/messages?with=${friendId}`)).data.at(-1);
+    assert.equal(got.content, "");
+    assert.deepEqual(got.media_urls, [up.url]);
+    assert.deepEqual((await admin.get("/api/conversations")).data.find((x: any) => x.with === friendId).last.media_urls, [up.url]);
+    await friend.del(`/api/messages/${got.id}`);
+    await admin.post("/api/messages/read", { with: friendId });
+  });
+
+  test("group chats: members write and read, others see nothing", async () => {
+    const { c: gia, id: giaId } = await join("gia@example.com", "Gia");
+    const { c: out, id: outId } = await join("outsider@example.com", "Otto");
+    assert.equal((await friend.post("/api/groups", { title: "Trip", member_ids: [] })).status, 400);
+    const made = await friend.post("/api/groups", { title: "Trip", member_ids: [adminId, giaId, friendId, "nobody"] });
+    assert.equal(made.status, 201);
+    const gid = made.data.id;
+
+    const [up] = (await friend.post("/api/uploads", png())).data;
+    assert.equal((await friend.post(`/api/groups/${gid}/messages`, {})).status, 400);
+    await friend.post(`/api/groups/${gid}/messages`, { content: "Who brings the tent?" });
+    await gia.post(`/api/groups/${gid}/messages`, { media_urls: [up.url] });
+
+    const mine = (await admin.get("/api/groups")).data;
+    assert.equal(mine.length, 1);
+    assert.equal(mine[0].title, "Trip");
+    assert.deepEqual([...mine[0].member_ids].sort(), [adminId, friendId, giaId].sort());
+    assert.equal(mine[0].unread, 2);
+    assert.deepEqual(mine[0].last.media_urls, [up.url]);
+    assert.equal((await friend.get("/api/groups")).data[0].unread, 1);
+    const before = (await admin.get("/api/app/summary")).data.unread_messages;
+    assert.ok(before >= 2);
+
+    const thread = (await admin.get(`/api/groups/${gid}/messages`)).data;
+    assert.deepEqual(thread.map((m: any) => m.content), ["Who brings the tent?", ""]);
+    assert.equal(thread[0].sender_id, friendId);
+    await admin.post(`/api/groups/${gid}/read`);
+    assert.equal((await admin.get("/api/groups")).data[0].unread, 0);
+    assert.equal((await admin.get("/api/app/summary")).data.unread_messages, before - 2);
+
+    // Someone outside the group can't see, write to or join it on their own.
+    assert.deepEqual((await out.get("/api/groups")).data, []);
+    assert.equal((await out.get(`/api/groups/${gid}/messages`)).status, 404);
+    assert.equal((await out.post(`/api/groups/${gid}/messages`, { content: "hi" })).status, 404);
+    assert.equal((await out.post(`/api/groups/${gid}/members`, { user_ids: [outId] })).status, 404);
+
+    // Anyone in it can rename it and add people; a new member sees only what comes after.
+    await gia.patch(`/api/groups/${gid}`, { title: "Summer trip" });
+    await new Promise((r) => setTimeout(r, 5));
+    assert.deepEqual((await gia.post(`/api/groups/${gid}/members`, { user_ids: [outId, adminId] })).data.added, [outId]);
+    assert.equal((await out.get("/api/groups")).data[0].title, "Summer trip");
+    assert.deepEqual((await out.get(`/api/groups/${gid}/messages`)).data, []);
+
+    // Blocking someone hides what they write in a group too.
+    await admin.post(`/api/people/${giaId}/block`);
+    assert.deepEqual((await admin.get(`/api/groups/${gid}/messages`)).data.map((m: any) => m.sender_id), [friendId]);
+    await admin.del(`/api/people/${giaId}/block`);
+
+    // A member reports a group message; removing it takes it out for everyone.
+    const photo = thread[1].id;
+    assert.equal((await out.post("/api/reports", { kind: "message", id: thread[0].id })).status, 201);
+    assert.equal((await admin.post("/api/reports", { kind: "message", id: photo, reason: "not ok" })).status, 201);
+    const report = (await admin.get("/api/admin/reports")).data.find((r: any) => r.target_id === photo);
+    assert.equal(report.target_user.id, giaId);
+    await admin.post(`/api/admin/reports/${report.id}/resolve`, { action: "remove" });
+    assert.equal((await friend.get(`/api/groups/${gid}/messages`)).data.length, 1);
+    const other = (await admin.get("/api/admin/reports")).data.find((r: any) => r.target_id === thread[0].id);
+    await admin.post(`/api/admin/reports/${other.id}/resolve`, { action: "dismiss" });
+
+    // Only the sender (or an admin) deletes a message; only the starter (or an admin) removes someone.
+    assert.equal((await gia.del(`/api/groups/${gid}/messages/${thread[0].id}`)).status, 403);
+    assert.equal((await gia.del(`/api/groups/${gid}/members/${outId}`)).status, 403);
+    assert.equal((await friend.del(`/api/groups/${gid}/members/${outId}`)).status, 200);
+    assert.equal((await out.get(`/api/groups/${gid}/messages`)).status, 404);
+
+    // Leaving, and the group goes when the last person has left.
+    for (const c of [gia, friend, admin]) assert.equal((await c.del(`/api/groups/${gid}/members/${(await c.get("/api/auth/session")).data.user.id}`)).status, 200);
+    assert.equal((await db.selectFrom("chat_groups").selectAll().execute()).length, 0);
+    assert.equal((await db.selectFrom("chat_group_messages").selectAll().execute()).length, 0);
+    await db.deleteFrom("notifications").execute();
+    await db.deleteFrom("reports").execute();
+    for (const id of [giaId, outId]) await admin.del(`/api/admin/members/${id}`);
   });
 });
 

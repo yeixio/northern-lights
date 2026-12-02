@@ -1,8 +1,11 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Plus } from "lucide-react";
 import { useSummaries } from "../inbox";
 import { SiteLogo } from "../SiteBadge";
-import { removeSite, useSites } from "../sites";
+import { call, forgetSite, removeSite, useSites, type Site } from "../sites";
+import DeleteAccount from "../../components/DeleteAccount";
+import { Modal } from "../../components/ui";
 import { displayName } from "../../lib/types";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -11,6 +14,13 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 export default function HubSites() {
   const sites = useSites();
   const { summaries } = useSummaries(sites.filter((s) => !s.signedOut));
+  const [deleting, setDeleting] = useState<Site | null>(null);
+
+  async function deleteAccount(site: Site, password: string, keep_posts: boolean) {
+    await call(site, "POST", "/api/me/delete", { password, keep_posts });
+    forgetSite(site);
+    setDeleting(null);
+  }
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
@@ -39,6 +49,9 @@ export default function HubSites() {
                 {site.signedOut
                   ? <div className="text-sm text-rose-600">Signed out. <Link className="font-medium underline" to={`/add?site=${encodeURIComponent(site.url)}`}>Sign in again</Link></div>
                   : news && <div className="text-sm text-primary-700">{news}</div>}
+                {!site.signedOut && (
+                  <button className="text-xs text-ink-500 underline hover:text-rose-600" onClick={() => setDeleting(site)}>Delete my account on this site</button>
+                )}
                 {site.info.contact_email && (
                   <div className="truncate text-xs text-ink-500">Run by <a className="underline" href={`mailto:${site.info.contact_email}`}>{site.info.contact_email}</a></div>
                 )}
@@ -54,6 +67,11 @@ export default function HubSites() {
           );
         })}
       </section>
+      {deleting && (
+        <Modal title={`Delete your account on ${deleting.info.name}`} onClose={() => setDeleting(null)}>
+          <DeleteAccount siteName={deleting.info.name} onCancel={() => setDeleting(null)} onDelete={(password, keep) => deleteAccount(deleting, password, keep)} />
+        </Modal>
+      )}
     </div>
   );
 }

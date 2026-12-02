@@ -19,6 +19,7 @@ import Invite from "./pages/app/Invite";
 import GetApp from "./pages/app/GetApp";
 import Admin from "./pages/app/Admin";
 import Appearance from "./pages/app/Appearance";
+import Account from "./pages/app/Account";
 import SiteSettings from "./pages/app/SiteSettings";
 import { SiteProvider } from "./lib/site";
 
@@ -50,6 +51,7 @@ export default function App() {
                 <Route path="import/facebook" element={<ImportFacebook />} />
                 <Route path="invite" element={<Invite />} />
                 <Route path="settings" element={<Appearance />} />
+                <Route path="account" element={<Account />} />
                 <Route path="get-app" element={<GetApp />} />
                 <Route element={<RequireAdmin />}>
                   <Route path="admin" element={<Admin />} />

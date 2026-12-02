@@ -300,6 +300,79 @@ describe("report, block and hide", () => {
   });
 });
 
+describe("my account", () => {
+  async function join(email: string, first: string) {
+    const c = client();
+    const inv = await admin.post("/api/invitations", { email });
+    await c.post("/api/auth/invitations/accept", {
+      token: new URL(inv.data.link).searchParams.get("token"), password: "leaving1", first_name: first, last_name: "Leaver",
+    });
+    const id = (await c.get("/api/auth/session")).data.user.id as string;
+    return { c, id };
+  }
+  const png = () => {
+    const form = new FormData();
+    form.append("file", new File([new Uint8Array([137, 80, 78, 71])], "a.png", { type: "image/png" }));
+    return form;
+  };
+
+  test("members download a copy of what they put on the site", async () => {
+    const { c, id } = await join("exporter@example.com", "Exa");
+    await c.post("/api/posts", { content: "mine to keep" });
+    await c.post("/api/messages", { recipient_id: friendId, content: "a private note" });
+    const data = (await c.get("/api/me/export")).data;
+    assert.equal(data.profile.id, id);
+    assert.equal(data.profile.password_hash, undefined);
+    assert.deepEqual(data.posts.map((p: any) => p.content), ["mine to keep"]);
+    assert.deepEqual(data.messages.map((m: any) => m.content), ["a private note"]);
+    assert.equal((await anon.get("/api/me/export")).status, 401);
+    await admin.del(`/api/admin/members/${id}`);
+  });
+
+  test("deleting an account needs the password and removes everything", async () => {
+    const { c, id } = await join("leaver@example.com", "Lee");
+    const [up] = (await c.post("/api/uploads", png())).data;
+    const post = (await c.post("/api/posts", { content: "soon gone", media_urls: [up.url] })).data.id;
+    const shared = (await admin.post("/api/albums", { title: "Shared" })).data.id;
+    await c.post(`/api/albums/${shared}/media`, { items: [{ url: up.url, type: "image" }] });
+    await c.post("/api/messages", { recipient_id: friendId, content: "bye" });
+
+    assert.equal((await c.post("/api/me/delete", { password: "wrong" })).status, 400);
+    assert.equal((await c.post("/api/me/delete", { password: "leaving1" })).status, 200);
+    assert.equal((await c.get("/api/auth/session")).data.user, null);
+    assert.ok(!(await admin.get("/api/posts")).data.some((p: any) => p.id === post));
+    assert.ok(!(await admin.get("/api/admin/members")).data.some((p: any) => p.id === id));
+    assert.ok(!(await friend.get("/api/messages")).data.some((m: any) => m.content === "bye"));
+    assert.equal((await admin.get(`/api/albums/${shared}`)).data.media.length, 0);
+    assert.equal((await admin.get(up.url)).status, 404);
+    assert.equal((await client().post("/api/auth/login", { email: "leaver@example.com", password: "leaving1" })).status, 401);
+    await admin.del(`/api/albums/${shared}`);
+  });
+
+  test("an account can be closed while its posts stay, without a name", async () => {
+    const { c, id } = await join("keeper@example.com", "Kim");
+    const post = (await c.post("/api/posts", { content: "worth keeping" })).data.id;
+    await c.post("/api/messages", { recipient_id: friendId, content: "private" });
+    assert.equal((await c.post("/api/me/delete", { password: "leaving1", keep_posts: true })).status, 200);
+    assert.equal((await c.get("/api/auth/session")).data.user, null);
+    const kept = (await admin.get("/api/posts")).data.find((p: any) => p.id === post);
+    assert.equal(kept.content, "worth keeping");
+    assert.equal(kept.author.first_name, "Former");
+    assert.ok(!kept.author.email.includes("keeper"));
+    assert.ok(!(await admin.get("/api/people")).data.some((p: any) => p.id === id));
+    assert.ok(!(await friend.get("/api/messages")).data.some((m: any) => m.content === "private"));
+    assert.equal((await client().post("/api/auth/login", { email: "keeper@example.com", password: "leaving1" })).status, 401);
+    await admin.del(`/api/posts/${post}`);
+    await admin.del(`/api/admin/members/${id}`);
+  });
+
+  test("the only admin can't delete their account", async () => {
+    const res = await admin.post("/api/me/delete", { password: "correct horse" });
+    assert.equal(res.status, 400);
+    assert.match(res.data.error, /only admin/);
+  });
+});
+
 describe("the Northern Lights app", () => {
   const appOrigin = { origin: "https://app.yeix.io", host: "localhost" };
   let phoneToken = "";

@@ -11,6 +11,7 @@ import type { DB } from "./db/index.js";
 import type { Storage } from "./storage.js";
 import { appUrl } from "./url.js";
 import { signFileUrls } from "./signing.js";
+import { accountRoutes } from "./routes/account.js";
 import { adminRoutes } from "./routes/admin.js";
 import { appRoutes, instanceInfo } from "./routes/app.js";
 import { albumRoutes } from "./routes/albums.js";
@@ -63,6 +64,7 @@ export function createApp(db: DB, storage: Storage, opts: { serveClient?: boolea
     .route("/admin", adminRoutes)
     .route("/admin", moderationAdminRoutes)
     .route("/", appRoutes)
+    .route("/", accountRoutes(storage))
     .route("/", inviteRoutes)
     .route("/", messageRoutes)
     .route("/", moderationRoutes)
@@ -127,7 +129,7 @@ export function withSiteMeta(html: string, site: { site_name: string; tagline: s
 }
 
 // Signing in and out still work on a read-only site, so people can look.
-const READ_ONLY_ALLOWED = new Set(["/api/auth/login", "/api/auth/logout", "/api/app/login", "/api/app/pair"]);
+const READ_ONLY_ALLOWED = new Set(["/api/auth/login", "/api/auth/logout", "/api/app/login", "/api/app/pair", "/api/me/delete"]);
 
 /** On a read-only site (READ_ONLY=true), refuses every change. */
 const readOnlyGuard: MiddlewareHandler<AppEnv> = async (c, next) => {

@@ -119,3 +119,13 @@ don't want to see:
 
 Admins review reports on the website. `contact_email` in
 `/.well-known/northern-lights` is where to reach the people who run the site.
+
+## Deleting an account
+
+Sites that list `account-deletion` in `features` let a member delete their own
+account from the app: `POST /api/me/delete` with
+`{ "password": "...", "keep_posts": false }`. The password is checked again.
+With `keep_posts: true` the account is closed but its posts, comments and
+photos stay, shown as from a "Former member". The only admin of a site has to
+make someone else an admin first. `GET /api/me/export` returns the member's
+own data as JSON.

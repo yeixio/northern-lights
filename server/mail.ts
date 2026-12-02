@@ -67,11 +67,11 @@ async function current(db: DB) {
 }
 
 /** Sends an email if email is set up. Returns false when mail is off or sending failed. */
-export async function sendMail(db: DB, to: string, subject: string, text: string) {
+export async function sendMail(db: DB, to: string, subject: string, text: string, replyTo?: string) {
   const mail = await current(db);
   if (!mail) return false;
   try {
-    await mail.transport.sendMail({ from: mail.from, to, subject, text });
+    await mail.transport.sendMail({ from: mail.from, to, subject, text, replyTo });
     return true;
   } catch (err) {
     console.error("[mail] send failed:", err);

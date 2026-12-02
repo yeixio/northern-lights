@@ -43,7 +43,9 @@ export default function PublicLayout() {
             {settings?.footer_text && <p className="max-w-md text-center text-xs text-ink-400 sm:text-left">{settings.footer_text}</p>}
           </div>
           <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
-            {settings?.contact_email && <a className="hover:text-ink-900" href={`mailto:${settings.contact_email}`}>{settings.contact_email}</a>}
+            {settings?.contact_form
+              ? <Link className="hover:text-ink-900" to="/contact">Contact</Link>
+              : settings?.contact_email && <a className="hover:text-ink-900" href={`mailto:${settings.contact_email}`}>{settings.contact_email}</a>}
             <Link className="hover:text-ink-900" to="/gallery">Gallery</Link>
             <Link className="hover:text-ink-900" to={user ? "/app" : "/login"}>Members</Link>
             {settings?.show_credit !== false && (

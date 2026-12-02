@@ -46,6 +46,8 @@ export interface Post {
   comment_count: number;
   liked: boolean;
   created_at: string;
+  /** Later than created_at once the author has edited the words. */
+  updated_at: string;
   author: Author;
 }
 
@@ -72,6 +74,13 @@ export interface Message {
   content: string;
   read: boolean;
   created_at: string;
+}
+
+/** One line of the inbox: the person, their latest message and how many are unread. */
+export interface ConversationSummary {
+  with: string;
+  last: Message;
+  unread: number;
 }
 
 export interface Album {

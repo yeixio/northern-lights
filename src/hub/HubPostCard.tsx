@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
-import { Heart, MessageCircle, Trash2 } from "lucide-react";
+import { Heart, MessageCircle, Pencil, Trash2 } from "lucide-react";
 import Avatar from "../components/Avatar";
 import MediaGrid from "../components/MediaGrid";
 import { timeAgo } from "../lib/format";
 import { displayName, type Comment } from "../lib/types";
 import type { FeedPost } from "./feed";
 import SiteBadge from "./SiteBadge";
+import PostEditor from "../components/PostEditor";
 import ContentMenu, { ReportButton, type Request } from "../components/ContentMenu";
 import { call, withSiteAuthor } from "./sites";
 
@@ -17,6 +18,14 @@ export default function HubPostCard({ post, onChange, openComments = false }: { 
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
   const canDelete = me.id === post.user_id || me.is_admin;
+  const [editing, setEditing] = useState(false);
+  const edited = Boolean(post.updated_at) && post.updated_at > post.created_at;
+
+  async function saveEdit(content: string, is_public: boolean) {
+    await call(site, "PATCH", `/api/posts/${post.id}`, { content, is_public });
+    setEditing(false);
+    onChange();
+  }
   const request: Request = (method, path, body) => call(site, method, path, body);
 
   async function act(fn: () => Promise<unknown>) {
@@ -76,11 +85,14 @@ export default function HubPostCard({ post, onChange, openComments = false }: { 
           <div className="flex min-w-0 items-center gap-1 text-xs text-ink-500">
             <SiteBadge site={site} />
             <span>·</span>
-            <span className="shrink-0">{timeAgo(post.created_at)}</span>
+            <span className="shrink-0">{timeAgo(post.created_at)}{edited && " · edited"}</span>
           </div>
         </div>
         {me.id !== post.user_id && (
           <ContentMenu request={request} postId={post.id} person={{ id: post.user_id, name: displayName(post.author) }} onChange={onChange} />
+        )}
+        {me.id === post.user_id && !editing && (
+          <button onClick={() => setEditing(true)} className="text-ink-400 hover:text-primary-700" aria-label="Edit post"><Pencil size={17} /></button>
         )}
         {canDelete && (
           <button onClick={deletePost} className="text-ink-400 hover:text-rose-600" aria-label="Delete post">
@@ -89,7 +101,9 @@ export default function HubPostCard({ post, onChange, openComments = false }: { 
         )}
       </header>
 
-      {post.content && <p className="whitespace-pre-wrap">{post.content}</p>}
+      {editing
+        ? <PostEditor content={post.content} isPublic={post.is_public} hasMedia={post.media_urls.length > 0} onSave={saveEdit} onCancel={() => setEditing(false)} />
+        : post.content && <p className="whitespace-pre-wrap">{post.content}</p>}
       <MediaGrid urls={post.media_urls} />
 
       <div className="flex gap-4 border-t border-ink-100 pt-2 text-sm text-ink-600">

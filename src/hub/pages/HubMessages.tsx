@@ -5,7 +5,9 @@ import Avatar from "../../components/Avatar";
 import Spinner from "../../components/Spinner";
 import { Modal } from "../../components/ui";
 import { timeAgo } from "../../lib/format";
-import { displayName, type Profile } from "../../lib/types";
+import { displayName, type Message, type Profile } from "../../lib/types";
+import { useThread } from "../../lib/thread";
+import { useSiteEvents } from "../live";
 import { useInbox } from "../inbox";
 import SiteBadge from "../SiteBadge";
 import ContentMenu, { ReportButton, type Request } from "../../components/ContentMenu";
@@ -40,13 +42,20 @@ export default function HubMessages() {
   useEffect(loadBlocked, [site?.url]); // eslint-disable-line react-hooks/exhaustive-deps
   const blocked = personId !== null && blockedIds.includes(personId);
 
-  // Reading a conversation marks it read on its site.
+  const thread = useThread(site ? (path) => call<Message[]>(site, "GET", path) : null, personId, site?.url);
+  const messages = thread.messages;
+  useSiteEvents(site ? [site] : [], (_s, event) => {
+    if (event === "messages") void thread.refresh();
+  });
+
+  // Reading a conversation marks it read on its site. `ids` is for sites that don't know `with` yet.
+  const latest = messages.at(-1)?.id;
   useEffect(() => {
-    if (!current || !site) return;
-    const ids = current.messages.filter((m) => m.recipient_id === site.user.id && !m.read).map((m) => m.id);
-    if (ids.length) void call(site, "POST", "/api/messages/read", { ids });
+    if (!site || !personId) return;
+    const ids = messages.filter((m) => m.recipient_id === site.user.id && !m.read).map((m) => m.id);
+    if (ids.length) void call(site, "POST", "/api/messages/read", { with: personId, ids });
     bottom.current?.scrollIntoView();
-  }, [current?.messages.length, open]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [latest, open]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function send(e: React.FormEvent) {
     e.preventDefault();
@@ -55,7 +64,7 @@ export default function HubMessages() {
     try {
       await call(site, "POST", "/api/messages", { recipient_id: personId, content: draft });
       setDraft("");
-      await reload(site);
+      await Promise.all([reload(site), thread.refresh()]);
     } catch (err) {
       setError((err as Error).message);
     }
@@ -107,7 +116,10 @@ export default function HubMessages() {
             />
           </header>
           <div className="flex-1 space-y-2 overflow-y-auto p-4">
-            {current?.messages.map((m) => {
+            {thread.hasMore && (
+              <div className="flex justify-center"><button className="btn-ghost text-sm" onClick={() => void thread.loadEarlier()}>Show earlier messages</button></div>
+            )}
+            {messages.map((m) => {
               const mine = m.sender_id === site.user.id;
               return (
                 <div key={m.id} className={`flex items-center gap-2 ${mine ? "justify-end" : ""}`}>

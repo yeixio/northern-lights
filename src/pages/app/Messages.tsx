@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api } from "../../lib/api";
 import { useLive } from "../../lib/live";
 import { useAuth } from "../../auth/AuthProvider";
-import { displayName, type Message, type Profile } from "../../lib/types";
+import { displayName, type ConversationSummary, type Message, type Profile } from "../../lib/types";
+import { useThread } from "../../lib/thread";
 import { timeAgo } from "../../lib/format";
 import Avatar from "../../components/Avatar";
 import ContentMenu, { ReportButton, webRequest } from "../../components/ContentMenu";
@@ -12,7 +13,8 @@ export default function Messages() {
   const { id: otherId } = useParams();
   const { user: me } = useAuth();
   const [people, setPeople] = useState<Record<string, Profile>>({});
-  const [messages, setMessages] = useState<Message[]>([]);
+  const [threads, setThreads] = useState<ConversationSummary[]>([]);
+  const { messages: conversation, hasMore, loadEarlier, refresh } = useThread((path) => api.get<Message[]>(path), otherId);
   const [draft, setDraft] = useState("");
   const [sendError, setSendError] = useState<string | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
@@ -20,8 +22,9 @@ export default function Messages() {
   const loadBlocked = useCallback(() => api.get<Profile[]>("/api/blocks").then((list) => setBlockedIds(list.map((p) => p.id))), []);
 
   const load = useCallback(async () => {
-    setMessages(await api.get<Message[]>("/api/messages"));
-  }, []);
+    setThreads(await api.get<ConversationSummary[]>("/api/conversations"));
+    await refresh();
+  }, [refresh]);
 
   useEffect(() => {
     api.get<Profile[]>("/api/people").then((list) => {
@@ -32,23 +35,12 @@ export default function Messages() {
   }, [load, loadBlocked]);
   useLive("messages", () => void load());
 
-  // Latest message per conversation partner, newest first.
-  const threads = useMemo(() => {
-    const latest = new Map<string, Message>();
-    for (const m of messages) {
-      const other = m.sender_id === me?.id ? m.recipient_id : m.sender_id;
-      latest.set(other, m);
-    }
-    return [...latest.entries()].sort((a, b) => b[1].created_at.localeCompare(a[1].created_at));
-  }, [messages, me]);
-
-  const conversation = messages.filter((m) => otherId && (m.sender_id === otherId || m.recipient_id === otherId));
-
+  // A new latest message scrolls into view and counts as read; loading earlier ones doesn't move the page.
+  const latest = conversation.at(-1)?.id;
   useEffect(() => {
     bottom.current?.scrollIntoView({ behavior: "smooth" });
-    const unread = conversation.filter((m) => m.recipient_id === me?.id && !m.read).map((m) => m.id);
-    if (unread.length) void api.post("/api/messages/read", { ids: unread });
-  }, [conversation.length, otherId]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (otherId && conversation.some((m) => m.recipient_id === me?.id && !m.read)) void api.post("/api/messages/read", { with: otherId });
+  }, [latest, otherId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function send(e: React.FormEvent) {
     e.preventDefault();
@@ -64,18 +56,18 @@ export default function Messages() {
   }
 
   const other = otherId ? people[otherId] : undefined;
-  const newPeople = Object.values(people).filter((p) => p.id !== me?.id && !threads.some(([id]) => id === p.id));
+  const newPeople = Object.values(people).filter((p) => p.id !== me?.id && !threads.some((t) => t.with === p.id));
 
   return (
     <div className="card flex h-[calc(100vh-9rem)] overflow-hidden">
       <aside className={`${otherId ? "hidden sm:block" : "block"} w-full overflow-y-auto border-r border-ink-200 sm:w-72`}>
         <h1 className="p-4 text-lg font-semibold">Messages</h1>
-        {threads.map(([id, m]) => (
+        {threads.map(({ with: id, last: m, unread }) => (
           <Link key={id} to={`/app/messages/${id}`} className={`flex gap-3 px-4 py-3 hover:bg-ink-50 ${id === otherId ? "bg-primary-50" : ""}`}>
             <Avatar profile={people[id]} />
             <div className="min-w-0 flex-1">
               <div className="flex justify-between gap-2">
-                <span className={`truncate ${!m.read && m.recipient_id === me?.id ? "font-bold" : "font-medium"}`}>{displayName(people[id])}</span>
+                <span className={`truncate ${unread ? "font-bold" : "font-medium"}`}>{displayName(people[id])}</span>
                 <span className="shrink-0 text-xs text-ink-400">{timeAgo(m.created_at)}</span>
               </div>
               <p className="truncate text-sm text-ink-500">{m.content}</p>
@@ -105,6 +97,9 @@ export default function Messages() {
             )}
           </header>
           <div className="flex-1 space-y-2 overflow-y-auto p-4">
+            {hasMore && (
+              <div className="flex justify-center"><button className="btn-ghost text-sm" onClick={() => void loadEarlier()}>Show earlier messages</button></div>
+            )}
             {conversation.map((m) => (
               <div key={m.id} className={`group flex items-center gap-2 ${m.sender_id === me?.id ? "justify-end" : "justify-start"}`}>
                 <div className={`max-w-[75%] rounded-2xl px-3 py-2 text-sm whitespace-pre-wrap ${m.sender_id === me?.id ? "bg-primary-600 text-on-primary" : "bg-ink-100"}`}>

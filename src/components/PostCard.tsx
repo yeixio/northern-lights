@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Globe, Heart, MessageCircle, Trash2 } from "lucide-react";
+import { Globe, Heart, MessageCircle, Pencil, Trash2 } from "lucide-react";
 import { api } from "../lib/api";
 import { useAuth } from "../auth/AuthProvider";
 import { displayName, type Comment, type Post } from "../lib/types";
 import { timeAgo } from "../lib/format";
 import Avatar from "./Avatar";
 import MediaGrid from "./MediaGrid";
+import PostEditor from "./PostEditor";
 import ContentMenu, { ReportButton, webRequest } from "./ContentMenu";
 
 export default function PostCard({ post, onChange, openComments = false }: { post: Post; onChange: () => void; openComments?: boolean }) {
@@ -15,6 +16,14 @@ export default function PostCard({ post, onChange, openComments = false }: { pos
   const [comments, setComments] = useState<Comment[] | null>(null);
   const [draft, setDraft] = useState("");
   const canDelete = profile && (profile.id === post.user_id || profile.is_admin);
+  const [editing, setEditing] = useState(false);
+  const edited = post.updated_at > post.created_at;
+
+  async function saveEdit(content: string, is_public: boolean) {
+    await api.patch(`/api/posts/${post.id}`, { content, is_public });
+    setEditing(false);
+    onChange();
+  }
 
   async function toggleLike() {
     if (liked) await api.del(`/api/posts/${post.id}/like`);
@@ -60,11 +69,15 @@ export default function PostCard({ post, onChange, openComments = false }: { pos
           </Link>
           <div className="flex items-center gap-1 text-xs text-ink-500">
             {timeAgo(post.created_at)}
+            {edited && <><span>·</span>edited</>}
             {post.is_public && <><span>·</span><Globe size={12} /> Public</>}
           </div>
         </div>
         {profile && profile.id !== post.user_id && (
           <ContentMenu request={webRequest} postId={post.id} person={{ id: post.user_id, name: displayName(post.author) }} onChange={onChange} />
+        )}
+        {profile?.id === post.user_id && !editing && (
+          <button onClick={() => setEditing(true)} className="text-ink-400 hover:text-primary-700" aria-label="Edit post"><Pencil size={17} /></button>
         )}
         {canDelete && (
           <button onClick={deletePost} className="text-ink-400 hover:text-rose-600" aria-label="Delete post">
@@ -73,7 +86,9 @@ export default function PostCard({ post, onChange, openComments = false }: { pos
         )}
       </header>
 
-      {post.content && <p className="whitespace-pre-wrap">{post.content}</p>}
+      {editing
+        ? <PostEditor content={post.content} isPublic={post.is_public} hasMedia={post.media_urls.length > 0} onSave={saveEdit} onCancel={() => setEditing(false)} />
+        : post.content && <p className="whitespace-pre-wrap">{post.content}</p>}
       <MediaGrid urls={post.media_urls} />
 
       <div className="flex gap-4 border-t border-ink-100 pt-2 text-sm text-ink-600">

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Plus } from "lucide-react";
+import { Plus, Images, Search, Users } from "lucide-react";
 import { useSummaries } from "../inbox";
 import { SiteLogo } from "../SiteBadge";
 import { call, forgetSite, removeSite, useSites, type Site } from "../sites";
@@ -28,6 +28,11 @@ export default function HubSites() {
         <h1 className="text-2xl font-semibold">Your sites</h1>
         <Link to="/add" className="btn-primary"><Plus size={16} /> Add a site</Link>
       </div>
+      <nav className="grid grid-cols-3 gap-2 md:hidden">
+        {([["/search", "Search", Search], ["/people", "People", Users], ["/albums", "Albums", Images]] as const).map(([to, label, Icon]) => (
+          <Link key={to} to={to} className="card flex flex-col items-center gap-1 p-3 text-sm font-medium hover:bg-ink-50"><Icon size={20} className="text-primary-700" /> {label}</Link>
+        ))}
+      </nav>
       {sites.length === 0 && <p className="text-ink-500">No sites yet.</p>}
       <section className="card divide-y divide-ink-100">
         {sites.map((site) => {

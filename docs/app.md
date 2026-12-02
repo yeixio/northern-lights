@@ -31,6 +31,8 @@ signed out in the app, with a link to sign in again.
 | Feed | Every site's posts merged newest first, live. Posting picks the site with **Post to**. Likes, comments and deletes go to the post's site. A site that can't be reached is skipped with a notice, and the last feed is shown while sites load or offline. |
 | A site's feed | Tap a site in the sidebar or on a post to see only its posts. |
 | Search | One search box for every site: posts, people and events. |
+| People | The members of every site. A person's page shows who they are and what they posted, with a button to message them; your own page is where you change your name, photo, bio and birthday. |
+| Albums | Every site's photo albums. Open one to look through it and add photos; start a new album on any site. |
 | Events | Events from every site, soonest first, with who is coming and your answer, plus birthdays coming up. |
 | Messages | Conversations and group chats from every site in one list, live, with unread dots and photos. The same person on two sites is two accounts, so two conversations; a group lives on one site. |
 | Notifications | Comments and likes on your posts, replies where you commented, and people you invited joining, from every site, with a badge for unseen ones. Tapping one opens the post. |

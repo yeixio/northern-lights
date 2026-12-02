@@ -28,7 +28,8 @@ export async function instanceInfo(c: Context<AppEnv>) {
   const s = await c.get("db").selectFrom("site_settings").select(["site_name", "tagline", "logo_url", "theme", "contact_email"])
     .executeTakeFirstOrThrow();
   const theme = parseJson<z.infer<typeof themeSchema>>(s.theme);
-  const origin = appUrl(c);
+  // The site's own address: the app's requests carry the app's Origin, not the site's.
+  const origin = siteUrl(c);
   return {
     software: "northern-lights",
     api: APP_API_VERSION,

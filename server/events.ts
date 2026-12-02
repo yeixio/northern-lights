@@ -4,7 +4,7 @@ import { EventEmitter } from "node:events";
  * In-process pub/sub for live updates. Each connected browser holds a
  * server-sent events stream and refetches when told something changed.
  */
-export type LiveEvent = { type: "posts" } | { type: "messages"; userIds: string[] };
+export type LiveEvent = { type: "posts" } | { type: "messages" | "notifications"; userIds: string[] };
 
 const bus = new EventEmitter();
 bus.setMaxListeners(0);

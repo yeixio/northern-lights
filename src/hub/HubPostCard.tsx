@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Heart, MessageCircle, Trash2 } from "lucide-react";
 import Avatar from "../components/Avatar";
 import MediaGrid from "../components/MediaGrid";
@@ -10,7 +10,7 @@ import ContentMenu, { ReportButton, type Request } from "../components/ContentMe
 import { call, withSiteAuthor } from "./sites";
 
 /** A post in the combined feed. Every action goes to the site the post came from. */
-export default function HubPostCard({ post, onChange }: { post: FeedPost; onChange: () => void }) {
+export default function HubPostCard({ post, onChange, openComments = false }: { post: FeedPost; onChange: () => void; openComments?: boolean }) {
   const { site } = post;
   const me = site.user;
   const [comments, setComments] = useState<Comment[] | null>(null);
@@ -32,6 +32,10 @@ export default function HubPostCard({ post, onChange }: { post: FeedPost; onChan
     const rows = await call<Comment[]>(site, "GET", `/api/posts/${post.id}/comments`);
     setComments(rows.map((c) => ({ ...c, author: withSiteAuthor(site, c.author) })));
   });
+
+  useEffect(() => {
+    if (openComments) void loadComments();
+  }, [openComments, post.key]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const toggleLike = () => act(async () => {
     await call(site, post.liked ? "DELETE" : "POST", `/api/posts/${post.id}/like`);

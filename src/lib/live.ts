@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 
-type Topic = "posts" | "messages";
+type Topic = "posts" | "messages" | "notifications";
 
 let source: EventSource | null = null;
 const listeners = new Map<Topic, Set<() => void>>();
@@ -8,7 +8,7 @@ const listeners = new Map<Topic, Set<() => void>>();
 function ensureSource() {
   if (source) return;
   source = new EventSource("/api/events");
-  for (const topic of ["posts", "messages"] as Topic[]) {
+  for (const topic of ["posts", "messages", "notifications"] as Topic[]) {
     source.addEventListener(topic, () => listeners.get(topic)?.forEach((fn) => fn()));
   }
 }

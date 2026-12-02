@@ -8,7 +8,7 @@ export const liveRoutes = new Hono<AppEnv>().get("/events", (c) => {
   const user = requireUser(c);
   return streamSSE(c, async (stream) => {
     const unsubscribe = subscribe((event) => {
-      if (event.type === "messages" && !event.userIds.includes(user.id)) return;
+      if (event.type !== "posts" && !event.userIds.includes(user.id)) return;
       void stream.writeSSE({ event: event.type, data: "{}" });
     });
     stream.onAbort(() => {

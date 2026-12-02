@@ -64,10 +64,11 @@ export async function anonymizeAccount(db: DB, storage: Storage, userId: string)
     await trx.deleteFrom("messages").where((eb) => eb.or([eb("sender_id", "=", userId), eb("recipient_id", "=", userId)])).execute();
     await trx.deleteFrom("blocks").where((eb) => eb.or([eb("user_id", "=", userId), eb("blocked_id", "=", userId)])).execute();
     await trx.deleteFrom("hidden_posts").where("user_id", "=", userId).execute();
+    await trx.deleteFrom("notifications").where((eb) => eb.or([eb("user_id", "=", userId), eb("actor_id", "=", userId)])).execute();
     await trx.updateTable("users").set({
       email: `deleted-${userId}@deleted.invalid`,
       password_hash: await hashPassword(randomBytes(32).toString("hex")),
-      first_name: "Former", last_name: "member", display_name: null, bio: null, avatar_url: null,
+      first_name: "Former", last_name: "member", display_name: null, bio: null, avatar_url: null, notify_email: 0,
       preferences: null, is_admin: 0, is_active: 0, updated_at: now(),
     }).where("id", "=", userId).execute();
   });
@@ -89,6 +90,8 @@ export const accountRoutes = (storage: Storage) => new Hono<AppEnv>()
   .get("/me/export", async (c) => {
     const user = requireUser(c);
     const db = c.get("db");
+    const notifications = await db.selectFrom("notifications").select(["kind", "post_id", "text", "created_at"])
+      .where("user_id", "=", user.id).orderBy("created_at").execute();
     const [posts, comments, messages, albums, media, files, invitations] = await Promise.all([
       db.selectFrom("posts").selectAll().where("user_id", "=", user.id).orderBy("created_at").execute(),
       db.selectFrom("comments").selectAll().where("user_id", "=", user.id).orderBy("created_at").execute(),
@@ -111,6 +114,7 @@ export const accountRoutes = (storage: Storage) => new Hono<AppEnv>()
       photos_and_videos_in_albums: media,
       files: files.map((f) => ({ ...f, url: `/files/${f.key}` })),
       invitations_sent: invitations,
+      notifications,
     };
     c.header("Content-Disposition", `attachment; filename="my-data-${now().slice(0, 10)}.json"`);
     return c.json(body);

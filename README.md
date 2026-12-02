@@ -61,6 +61,9 @@ made up, and the photos are painted in code. Run it yourself with
 - Choose per post or per album whether it also appears on the public page
 - Profiles with avatar and bio
 - Live direct messages with unread indicators
+- Notifications for comments and likes on your posts, replies where you
+  commented, and people you invited joining, with an optional email (at most
+  one every 30 minutes) for members who turn it on
 - Shared photo albums with covers and a lightbox viewer
 - Import your photos, videos and albums (and optionally posts) from a Facebook
   "Download your information" export, with captions and original dates

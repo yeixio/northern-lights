@@ -99,7 +99,7 @@ let friendId = "";
 
 before(async () => {
   // Start from an empty database when reusing a Postgres test db.
-  for (const t of ["reports", "hidden_posts", "blocks", "imports", "media", "albums", "messages", "reactions", "comments", "posts", "files",
+  for (const t of ["notifications", "reports", "hidden_posts", "blocks", "imports", "media", "albums", "messages", "reactions", "comments", "posts", "files",
     "password_resets", "invitations", "pairing_codes", "sessions", "users"] as const) {
     await db.deleteFrom(t).execute();
   }
@@ -370,6 +370,84 @@ describe("my account", () => {
     const res = await admin.post("/api/me/delete", { password: "correct horse" });
     assert.equal(res.status, 400);
     assert.match(res.data.error, /only admin/);
+  });
+});
+
+describe("notifications", () => {
+  test("comments, likes and joins reach the right people, once", async () => {
+    await admin.post("/api/notifications/read");
+    await friend.post("/api/notifications/read");
+    const post = (await admin.post("/api/posts", { content: "news from the admin" })).data.id;
+    await friend.post(`/api/posts/${post}/like`);
+    await friend.del(`/api/posts/${post}/like`);
+    await friend.post(`/api/posts/${post}/like`); // liking again doesn't notify again
+    await friend.post(`/api/posts/${post}/comments`, { content: "great news" });
+    await admin.post(`/api/posts/${post}/comments`, { content: "thanks" }); // own post: only the other commenter hears
+
+    const mine = (await admin.get("/api/notifications")).data;
+    assert.equal(mine.unread, 2);
+    assert.deepEqual(mine.items.filter((n: any) => !n.read).map((n: any) => n.kind).sort(), ["comment", "like"]);
+    const comment = mine.items.find((n: any) => n.kind === "comment" && !n.read);
+    assert.equal(comment.text, "great news");
+    assert.equal(comment.actor.first_name, "Fran");
+    assert.equal(comment.post_id, post);
+    assert.equal((await admin.get(`/api/posts/${post}`)).data.content, "news from the admin");
+
+    const theirs = (await friend.get("/api/notifications")).data;
+    assert.deepEqual(theirs.items.filter((n: any) => !n.read).map((n: any) => n.kind), ["also_commented"]);
+
+    await admin.post("/api/notifications/read", { ids: [comment.id] });
+    assert.equal((await admin.get("/api/notifications")).data.unread, 1);
+    await admin.post("/api/notifications/read");
+    assert.equal((await admin.get("/api/notifications")).data.unread, 0);
+
+    const inv = await friend.post("/api/invitations", { email: "newbie@example.com" });
+    const newbie = client();
+    await newbie.post("/api/auth/invitations/accept", {
+      token: new URL(inv.data.link).searchParams.get("token"), password: "newbie123", first_name: "Nia", last_name: "New",
+    });
+    const joined = (await friend.get("/api/notifications")).data.items.find((n: any) => n.kind === "joined" && !n.read);
+    assert.equal(joined.actor.first_name, "Nia");
+    const newbieId = (await newbie.get("/api/auth/session")).data.user.id;
+    await admin.del(`/api/admin/members/${newbieId}`);
+    await admin.del(`/api/posts/${post}`);
+    assert.equal((await friend.get("/api/notifications")).data.items.some((n: any) => n.post_id === post), false);
+  });
+
+  test("nothing arrives from someone you blocked", async () => {
+    await admin.post("/api/notifications/read");
+    const post = (await admin.post("/api/posts", { content: "quiet please" })).data.id;
+    await admin.post(`/api/people/${friendId}/block`);
+    await friend.post(`/api/posts/${post}/comments`, { content: "hello??" });
+    assert.equal((await admin.get("/api/notifications")).data.unread, 0);
+    await admin.del(`/api/people/${friendId}/block`);
+    await admin.del(`/api/posts/${post}`);
+  });
+
+  test("email about activity is opt-in and at most one per half hour", async () => {
+    const smtp = await fakeSmtp();
+    const saved = await admin.put("/api/admin/mail", { host: "127.0.0.1", port: smtp.port, security: "none", user: "me@example.com", pass: "app-pass", from_name: "", from_email: "me@example.com" });
+    assert.equal(saved.status, 200, JSON.stringify(saved.data));
+    const adminId = (await admin.get("/api/auth/session")).data.user.id;
+    const wait = () => new Promise((r) => setTimeout(r, 150));
+
+    await friend.post("/api/messages", { recipient_id: adminId, content: "are you there" });
+    await wait();
+    assert.equal(smtp.messages.length, 0); // not turned on yet
+
+    assert.equal((await admin.put("/api/me/notifications", { email: true })).data.email, true);
+    assert.equal((await admin.get("/api/notifications")).data.email, true);
+    await friend.post("/api/messages", { recipient_id: adminId, content: "hello again" });
+    await wait();
+    await friend.post("/api/messages", { recipient_id: adminId, content: "and again" });
+    await wait();
+    assert.equal(smtp.messages.length, 1);
+    assert.equal(smtp.messages[0].to, "admin@example.com");
+    assert.match(smtp.messages[0].data, /Fran Friend sent you a message/);
+
+    await admin.put("/api/me/notifications", { email: false });
+    await admin.del("/api/admin/mail");
+    smtp.close();
   });
 });
 

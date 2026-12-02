@@ -258,6 +258,30 @@ const migrations: Record<string, Migration> = {
       await db.schema.createIndex("reports_status_idx").on("reports").columns(["status", "created_at"]).execute();
     },
   },
+
+  "2026_12_02_007_notifications": {
+    async up(db: Kysely<any>) {
+      // What happened that a member may want to know about: a comment or like
+      // on their post, a reply where they commented, someone they invited
+      // joining, and (for admins) a new report.
+      await db.schema
+        .createTable("notifications")
+        .addColumn("id", "text", (c) => c.primaryKey())
+        .addColumn("user_id", "text", (c) => c.notNull().references("users.id").onDelete("cascade"))
+        .addColumn("actor_id", "text", (c) => c.notNull().references("users.id").onDelete("cascade"))
+        .addColumn("kind", "text", (c) => c.notNull())
+        .addColumn("post_id", "text", (c) => c.references("posts.id").onDelete("cascade"))
+        .addColumn("text", "text", (c) => c.notNull().defaultTo(""))
+        .addColumn("read", "integer", (c) => c.notNull().defaultTo(0))
+        .addColumn("created_at", "text", (c) => c.notNull())
+        .execute();
+      await db.schema.createIndex("notifications_user_idx").on("notifications").columns(["user_id", "created_at"]).execute();
+
+      // Email about new activity: off until the member turns it on.
+      await db.schema.alterTable("users").addColumn("notify_email", "integer", (c) => c.notNull().defaultTo(0)).execute();
+      await db.schema.alterTable("users").addColumn("notified_at", "text").execute();
+    },
+  },
 };
 
 export const migrationProvider: MigrationProvider = {

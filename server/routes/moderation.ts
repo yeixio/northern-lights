@@ -1,14 +1,14 @@
-import { Hono, type Context } from "hono";
+import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
-import { config } from "../config.js";
 import { requireAdmin, requireUser, type AppEnv } from "../auth.js";
 import { newId, now, type DB } from "../db/index.js";
 import type { ReportsTable } from "../db/schema.js";
 import { publish } from "../events.js";
 import { sendMail, siteMailSettings } from "../mail.js";
 import { profile } from "../serialize.js";
-import { appUrl } from "../url.js";
+import { notify } from "../notify.js";
+import { siteUrl } from "../url.js";
 
 // What a member can do about something they don't want to see: hide a post,
 // block a person, or report a post, comment, message or member to the admins.
@@ -22,13 +22,6 @@ export async function isBlocked(db: DB, byId: string, whoId: string) {
   const row = await db.selectFrom("blocks").select("blocked_id")
     .where("user_id", "=", byId).where("blocked_id", "=", whoId).executeTakeFirst();
   return Boolean(row);
-}
-
-/** The site's own address, for a request from the app (whose Origin is the app, not the site). */
-function siteUrl(c: Context<AppEnv>) {
-  if (config.appUrl) return config.appUrl;
-  const url = new URL(c.req.url);
-  return `${c.req.header("x-forwarded-proto") ?? url.protocol.replace(":", "")}://${c.req.header("x-forwarded-host") ?? c.req.header("host") ?? url.host}`;
 }
 
 const excerpt = (text: string) => (text.length > 500 ? `${text.slice(0, 500)}…` : text);
@@ -130,11 +123,12 @@ export const moderationRoutes = new Hono<AppEnv>()
     }).execute();
 
     // Tell the admins by email when the site can send email; the queue is on the website either way.
-    const admins = await db.selectFrom("users").select("email").where("is_admin", "=", 1).where("is_active", "=", 1).execute();
+    const admins = await db.selectFrom("users").select(["id", "email"]).where("is_admin", "=", 1).where("is_active", "=", 1).execute();
+    for (const a of admins) await notify(db, siteUrl(c), { userId: a.id, actorId: user.id, kind: "report", text: body.reason });
     const { siteName } = await siteMailSettings(db);
     const text = `A member reported a ${body.kind} on ${siteName}.\n\n`
       + (body.reason ? `Their reason: ${body.reason}\n\n` : "")
-      + `Review it here: ${c.get("viaDevice") ? siteUrl(c) : appUrl(c)}/app/admin\n`;
+      + `Review it here: ${siteUrl(c)}/app/admin\n`;
     void Promise.all(admins.map((a) => sendMail(db, a.email, `New report on ${siteName}`, text)));
     return c.json({ ok: true }, 201);
   });

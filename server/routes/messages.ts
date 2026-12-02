@@ -6,6 +6,8 @@ import { newId, now } from "../db/index.js";
 import { publish } from "../events.js";
 import { bool } from "../serialize.js";
 import { blockedBy, isBlocked } from "./moderation.js";
+import { emailActivity } from "../notify.js";
+import { siteUrl } from "../url.js";
 
 export const messageRoutes = new Hono<AppEnv>()
   .get("/messages", async (c) => {
@@ -37,6 +39,8 @@ export const messageRoutes = new Hono<AppEnv>()
       id: newId(), sender_id: user.id, recipient_id: recipient.id, content: body.content, read: 0, created_at: now(),
     }).execute();
     publish({ type: "messages", userIds: [user.id, recipient.id] });
+    const from = user.display_name || `${user.first_name} ${user.last_name}`.trim();
+    void emailActivity(db, recipient.id, siteUrl(c), `${from} sent you a message`, `/app/messages/${user.id}`);
     return c.json({ ok: true }, 201);
   })
 

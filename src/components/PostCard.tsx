@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Globe, Heart, MessageCircle, Trash2 } from "lucide-react";
 import { api } from "../lib/api";
@@ -9,7 +9,7 @@ import Avatar from "./Avatar";
 import MediaGrid from "./MediaGrid";
 import ContentMenu, { ReportButton, webRequest } from "./ContentMenu";
 
-export default function PostCard({ post, onChange }: { post: Post; onChange: () => void }) {
+export default function PostCard({ post, onChange, openComments = false }: { post: Post; onChange: () => void; openComments?: boolean }) {
   const { user: profile } = useAuth();
   const liked = post.liked;
   const [comments, setComments] = useState<Comment[] | null>(null);
@@ -25,6 +25,9 @@ export default function PostCard({ post, onChange }: { post: Post; onChange: () 
   async function loadComments() {
     setComments(await api.get<Comment[]>(`/api/posts/${post.id}/comments`));
   }
+  useEffect(() => {
+    if (openComments) void loadComments();
+  }, [openComments, post.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function addComment(e: React.FormEvent) {
     e.preventDefault();

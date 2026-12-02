@@ -4,9 +4,9 @@ import { api } from "../lib/api";
 import { Modal } from "./ui";
 
 /** How to reach the site the content is on: the website calls itself, the app calls one of its sites. */
-export type Request = (method: "POST" | "DELETE", path: string, body?: unknown) => Promise<unknown>;
+export type Request = (method: "POST" | "PATCH" | "DELETE", path: string, body?: unknown) => Promise<unknown>;
 
-export const webRequest: Request = (method, path, body) => (method === "POST" ? api.post(path, body) : api.del(path));
+export const webRequest: Request = (method, path, body) => (method === "POST" ? api.post(path, body) : method === "PATCH" ? api.patch(path, body) : api.del(path));
 
 export type ReportKind = "post" | "comment" | "message" | "member";
 

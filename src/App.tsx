@@ -50,6 +50,7 @@ export default function App() {
                 <Route path="people/:id" element={<ProfilePage />} />
                 <Route path="messages" element={<Messages />} />
                 <Route path="messages/:id" element={<Messages />} />
+                <Route path="messages/g/:groupId" element={<Messages />} />
                 <Route path="albums" element={<Albums />} />
                 <Route path="albums/:id" element={<AlbumManage />} />
                 <Route path="import/facebook" element={<ImportFacebook />} />

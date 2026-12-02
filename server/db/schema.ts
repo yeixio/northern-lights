@@ -116,6 +116,31 @@ export interface MessagesTable {
   recipient_id: string;
   content: string;
   read: number;
+  /** JSON list of "/files/<key>" links; null on messages from before photos. */
+  media_urls: string | null;
+  created_at: string;
+}
+
+export interface ChatGroupsTable {
+  id: string;
+  title: string;
+  created_by: string | null;
+  created_at: string;
+}
+
+export interface ChatGroupMembersTable {
+  group_id: string;
+  user_id: string;
+  joined_at: string;
+  last_read_at: string;
+}
+
+export interface ChatGroupMessagesTable {
+  id: string;
+  group_id: string;
+  sender_id: string;
+  content: string;
+  media_urls: string | null;
   created_at: string;
 }
 
@@ -214,6 +239,9 @@ export interface Database {
   hidden_posts: HiddenPostsTable;
   reports: ReportsTable;
   notifications: NotificationsTable;
+  chat_groups: ChatGroupsTable;
+  chat_group_members: ChatGroupMembersTable;
+  chat_group_messages: ChatGroupMessagesTable;
 }
 
 export type User = Selectable<UsersTable>;

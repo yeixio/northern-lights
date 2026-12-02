@@ -1,15 +1,33 @@
 import { useCallback, useEffect, useState } from "react";
-import type { ConversationSummary, Message, Profile } from "../lib/types";
+import type { ChatGroup, ConversationSummary, Message, Profile, ThreadMessage } from "../lib/types";
+import { groupTarget } from "../lib/thread";
 import { useSiteEvents } from "./live";
 import { call, SiteError, updateSite, withSiteAuthor, type Site } from "./sites";
 
-/** A conversation with one person on one site. Accounts are per site, so the same person on two sites is two conversations. */
+/**
+ * A conversation on one site: with one person, or a group chat. Accounts are
+ * per site, so the same person on two sites is two conversations.
+ */
 export interface Conversation {
+  /** "<site url> <person id>", or "<site url> g:<group id>". */
   key: string;
   site: Site;
-  person: Profile;
+  person?: Profile;
+  group?: ChatGroup;
   unread: number;
-  last: Message;
+  last: ThreadMessage | null;
+  /** When it was last written in, for sorting. */
+  at: string;
+}
+
+/** A site's group chats, or null on a site from before they (and photos in messages) existed. */
+async function groupsOf(site: Site): Promise<ChatGroup[] | null> {
+  try {
+    return await call<ChatGroup[]>(site, "GET", "/api/groups");
+  } catch (err) {
+    if (err instanceof SiteError && err.status === 404) return null;
+    throw err;
+  }
 }
 
 /** The inbox rows of one site. Sites from before conversations existed send every message instead. */
@@ -31,24 +49,31 @@ async function summaries(site: Site): Promise<ConversationSummary[]> {
   return [...byPerson.values()];
 }
 
-async function loadSite(site: Site): Promise<Conversation[]> {
-  const [list, people] = await Promise.all([summaries(site), call<Profile[]>(site, "GET", "/api/people")]);
-  return list.flatMap((conv) => {
+async function loadSite(site: Site): Promise<{ list: Conversation[]; groups: boolean }> {
+  const [list, people, groups] = await Promise.all([summaries(site), call<Profile[]>(site, "GET", "/api/people"), groupsOf(site)]);
+  const withPeople = list.flatMap((conv): Conversation[] => {
     const person = people.find((p) => p.id === conv.with);
     if (!person) return [];
-    return [{ key: `${site.url} ${conv.with}`, site, person: withSiteAuthor(site, person), unread: conv.unread, last: conv.last }];
+    return [{ key: `${site.url} ${conv.with}`, site, person: withSiteAuthor(site, person), unread: conv.unread, last: conv.last, at: conv.last.created_at }];
   });
+  const inGroups = (groups ?? []).map((group): Conversation => (
+    { key: `${site.url} ${groupTarget(group.id)}`, site, group, unread: group.unread, last: group.last, at: group.last?.created_at ?? group.created_at }
+  ));
+  return { list: [...withPeople, ...inGroups], groups: groups !== null };
 }
 
 /** Every conversation on every site, most recent first, kept live. */
 export function useInbox(sites: Site[]) {
   const [bySite, setBySite] = useState<Record<string, Conversation[]>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
+  // The sites new enough for group chats and photos in messages.
+  const [groupSites, setGroupSites] = useState<string[]>([]);
 
   const reload = useCallback(async (site: Site) => {
     try {
-      const list = await loadSite(site);
+      const { list, groups } = await loadSite(site);
       setBySite((all) => ({ ...all, [site.url]: list }));
+      setGroupSites((all) => (groups === all.includes(site.url) ? all : groups ? [...all, site.url] : all.filter((u) => u !== site.url)));
       setErrors(({ [site.url]: _gone, ...rest }) => rest);
     } catch (err) {
       setErrors((all) => ({ ...all, [site.url]: (err as Error).message }));
@@ -65,8 +90,8 @@ export function useInbox(sites: Site[]) {
   });
 
   const conversations = sites.flatMap((s) => bySite[s.url] ?? [])
-    .sort((a, b) => (a.last.created_at < b.last.created_at ? 1 : -1));
-  return { conversations, errors, reload, loading: sites.some((s) => !bySite[s.url] && !errors[s.url]) };
+    .sort((a, b) => (a.at < b.at ? 1 : -1));
+  return { conversations, errors, reload, groupSites, loading: sites.some((s) => !bySite[s.url] && !errors[s.url]) };
 }
 
 export interface Summary {

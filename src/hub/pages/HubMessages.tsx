@@ -1,28 +1,36 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowLeft, PenSquare } from "lucide-react";
+import { ArrowLeft, PenSquare, Users } from "lucide-react";
 import Avatar from "../../components/Avatar";
 import Spinner from "../../components/Spinner";
 import { Modal } from "../../components/ui";
 import { timeAgo } from "../../lib/format";
-import { displayName, type Message, type Profile } from "../../lib/types";
-import { useThread } from "../../lib/thread";
+import { displayName, type Profile, type ThreadMessage } from "../../lib/types";
+import { groupOf, groupTarget, useThread } from "../../lib/thread";
+import GroupModal from "../../components/GroupModal";
+import { MessageComposer, preview, ThreadMessages } from "../../components/Thread";
+import { useSitePeople } from "../people";
 import { useSiteEvents } from "../live";
 import { useInbox } from "../inbox";
 import SiteBadge from "../SiteBadge";
-import ContentMenu, { ReportButton, type Request } from "../../components/ContentMenu";
+import ContentMenu, { type Request } from "../../components/ContentMenu";
 import { call, useSites, withSiteAuthor, type Site } from "../sites";
 
-/** Every conversation on every site in one inbox. ?c=<site url> <person id> opens one. */
+const GroupIcon = ({ small = false }: { small?: boolean }) => (
+  <span className={`flex shrink-0 items-center justify-center rounded-full bg-primary-100 text-primary-700 ${small ? "h-8 w-8" : "h-10 w-10"}`}>
+    <Users size={small ? 16 : 20} />
+  </span>
+);
+
+/** Every conversation on every site in one inbox. ?c=<site url> <person id> opens one; a group chat is <site url> g:<group id>. */
 export default function HubMessages() {
   const sites = useSites().filter((s) => !s.signedOut);
-  const { conversations, errors, reload, loading } = useInbox(sites);
+  const { conversations, errors, reload, loading, groupSites } = useInbox(sites);
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const open = params.get("c");
   const [picking, setPicking] = useState(false);
-  const [draft, setDraft] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [dialog, setDialog] = useState<"new" | "manage" | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
 
   // A conversation can be opened before it has any messages (from "New message").
@@ -30,7 +38,11 @@ export default function HubMessages() {
   const current = conversations.find((c) => c.key === open);
   const site = sites.find((s) => s.url === openSite);
   const [newPerson, setNewPerson] = useState<Profile | null>(null);
-  const person = current?.person ?? (newPerson?.id === personId ? newPerson : null);
+  const groupId = groupOf(personId);
+  const group = current?.group;
+  const person = groupId ? null : current?.person ?? (newPerson?.id === personId ? newPerson : null);
+  const sitePeople = useSitePeople(site, Boolean(groupId) || dialog !== null);
+  const peopleById = useMemo(() => Object.fromEntries(sitePeople.map((p) => [p.id, p])), [sitePeople]);
   const request: Request = (method, path, body) => call(site!, method, path, body);
 
   // Who the person blocked on the open conversation's site, for the menu and the composer.
@@ -40,9 +52,9 @@ export default function HubMessages() {
     void call<Profile[]>(site, "GET", "/api/blocks").then((list) => setBlockedIds(list.map((p) => p.id))).catch(() => setBlockedIds([]));
   };
   useEffect(loadBlocked, [site?.url]); // eslint-disable-line react-hooks/exhaustive-deps
-  const blocked = personId !== null && blockedIds.includes(personId);
+  const blocked = personId !== null && !groupId && blockedIds.includes(personId);
 
-  const thread = useThread(site ? (path) => call<Message[]>(site, "GET", path) : null, personId, site?.url);
+  const thread = useThread(site ? (path) => call<ThreadMessage[]>(site, "GET", path) : null, personId, site?.url);
   const messages = thread.messages;
   useSiteEvents(site ? [site] : [], (_s, event) => {
     if (event === "messages") void thread.refresh();
@@ -52,22 +64,28 @@ export default function HubMessages() {
   const latest = messages.at(-1)?.id;
   useEffect(() => {
     if (!site || !personId) return;
-    const ids = messages.filter((m) => m.recipient_id === site.user.id && !m.read).map((m) => m.id);
-    if (ids.length) void call(site, "POST", "/api/messages/read", { with: personId, ids });
-    bottom.current?.scrollIntoView();
-  }, [latest, open]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  async function send(e: React.FormEvent) {
-    e.preventDefault();
-    if (!site || !personId || !draft.trim()) return;
-    setError(null);
-    try {
-      await call(site, "POST", "/api/messages", { recipient_id: personId, content: draft });
-      setDraft("");
-      await Promise.all([reload(site), thread.refresh()]);
-    } catch (err) {
-      setError((err as Error).message);
+    if (groupId) {
+      if (group?.unread) void call(site, "POST", `/api/groups/${groupId}/read`).then(() => reload(site));
+    } else {
+      const ids = messages.filter((m) => m.recipient_id === site.user.id && !m.read).map((m) => m.id);
+      if (ids.length) void call(site, "POST", "/api/messages/read", { with: personId, ids });
     }
+    bottom.current?.scrollIntoView();
+  }, [latest, open, group?.unread]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function send(content: string, media_urls: string[]) {
+    if (!site || !personId) return;
+    if (groupId) await call(site, "POST", `/api/groups/${groupId}/messages`, { content, media_urls });
+    else await call(site, "POST", "/api/messages", { recipient_id: personId, content, media_urls });
+    await Promise.all([reload(site), thread.refresh()]);
+  }
+  async function upload(files: File[]) {
+    if (!site) return [];
+    // A site from before photos in messages would drop them silently, so say so instead.
+    if (!groupSites.includes(site.url)) throw new Error("This site can't take photos in messages yet.");
+    const form = new FormData();
+    files.forEach((f) => form.append("file", f));
+    return (await call<{ url: string }[]>(site, "POST", "/api/uploads", form)).map((u) => u.url);
   }
 
   const list = (
@@ -81,14 +99,14 @@ export default function HubMessages() {
       {!loading && conversations.length === 0 && <p className="p-4 text-sm text-ink-500">No messages yet.</p>}
       {conversations.map((c) => (
         <Link key={c.key} to={`/messages?c=${encodeURIComponent(c.key)}`} className={`flex gap-3 px-4 py-3 hover:bg-ink-50 ${c.key === open ? "bg-primary-50" : ""}`}>
-          <Avatar profile={c.person} />
+          {c.group ? <GroupIcon /> : <Avatar profile={c.person} />}
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
-              <span className={`truncate ${c.unread ? "font-semibold" : "font-medium"}`}>{displayName(c.person)}</span>
-              <span className="ml-auto shrink-0 text-xs text-ink-400">{timeAgo(c.last.created_at)}</span>
+              <span className={`truncate ${c.unread ? "font-semibold" : "font-medium"}`}>{c.group ? c.group.title : displayName(c.person)}</span>
+              <span className="ml-auto shrink-0 text-xs text-ink-400">{timeAgo(c.at)}</span>
             </div>
             <div className="text-xs text-ink-500"><SiteBadge site={c.site} link={false} /></div>
-            <p className={`truncate text-sm ${c.unread ? "text-ink-900" : "text-ink-500"}`}>{c.last.content}</p>
+            <p className={`truncate text-sm ${c.unread ? "text-ink-900" : "text-ink-500"}`}>{c.last ? preview(c.last) : "No messages yet"}</p>
           </div>
           {c.unread > 0 && <span className="mt-2 h-2.5 w-2.5 shrink-0 rounded-full bg-primary-600" aria-label={`${c.unread} unread`} />}
         </Link>
@@ -99,46 +117,37 @@ export default function HubMessages() {
   return (
     <div className="mx-auto grid max-w-5xl gap-4 lg:grid-cols-[20rem_minmax(0,1fr)]">
       {list}
-      {open && site && person ? (
+      {open && site && (person || group) ? (
         <section className="card flex h-[calc(100dvh-10rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] flex-col">
           <header className="flex items-center gap-3 border-b border-ink-100 p-4">
             <button className="btn-ghost px-2 lg:hidden" onClick={() => navigate("/messages")} aria-label="Back"><ArrowLeft size={18} /></button>
-            <Avatar profile={person} size="sm" />
+            {group ? <GroupIcon small /> : <Avatar profile={person} size="sm" />}
             <div className="min-w-0 flex-1">
-              <div className="truncate font-semibold">{displayName(person)}</div>
+              <div className="truncate font-semibold">{group ? group.title : displayName(person)}</div>
               <div className="text-xs text-ink-500"><SiteBadge site={site} /></div>
             </div>
-            <ContentMenu
-              request={request}
-              person={{ id: person.id, name: displayName(person) }}
-              blocked={blocked}
-              onChange={() => { loadBlocked(); void reload(site); }}
-            />
+            {group && <button className="btn-secondary px-2 py-1 text-sm" onClick={() => setDialog("manage")}>People</button>}
+            {person && (
+              <ContentMenu
+                request={request}
+                person={{ id: person.id, name: displayName(person) }}
+                blocked={blocked}
+                onChange={() => { loadBlocked(); void reload(site); }}
+              />
+            )}
           </header>
           <div className="flex-1 space-y-2 overflow-y-auto p-4">
             {thread.hasMore && (
               <div className="flex justify-center"><button className="btn-ghost text-sm" onClick={() => void thread.loadEarlier()}>Show earlier messages</button></div>
             )}
-            {messages.map((m) => {
-              const mine = m.sender_id === site.user.id;
-              return (
-                <div key={m.id} className={`flex items-center gap-2 ${mine ? "justify-end" : ""}`}>
-                  <p className={`max-w-[75%] whitespace-pre-wrap rounded-2xl px-3 py-2 text-sm ${mine ? "bg-primary-600 text-on-primary" : "bg-ink-100"}`}>{m.content}</p>
-                  {!mine && <span className="opacity-60"><ReportButton request={request} kind="message" id={m.id} /></span>}
-                </div>
-              );
-            })}
+            <ThreadMessages messages={messages} meId={site.user.id} request={request} people={group ? peopleById : undefined} />
             <div ref={bottom} />
           </div>
           {blocked ? (
             <p className="border-t border-ink-100 p-3 text-sm text-ink-500">You blocked this person. Unblock them from the menu above to write to them.</p>
           ) : (
-            <form onSubmit={send} className="flex gap-2 border-t border-ink-100 p-3">
-              <input className="input" placeholder={`Message ${person.first_name}…`} value={draft} onChange={(e) => setDraft(e.target.value)} />
-              <button className="btn-primary" disabled={!draft.trim()}>Send</button>
-            </form>
+            <MessageComposer key={open} placeholder={group ? `Message ${group.title}…` : `Message ${person?.first_name ?? ""}…`} upload={upload} onSend={send} />
           )}
-          {error && <p className="px-3 pb-3 text-sm text-rose-600">{error}</p>}
         </section>
       ) : (
         <section className="card hidden items-center justify-center p-12 text-ink-500 lg:flex">Pick a conversation</section>
@@ -152,6 +161,34 @@ export default function HubMessages() {
             setNewPerson(p);
             navigate(`/messages?c=${encodeURIComponent(`${s.url} ${p.id}`)}`);
           }}
+          onNewGroup={groupSites.length ? () => { setPicking(false); setDialog("new"); } : undefined}
+        />
+      )}
+      {dialog === "new" && (
+        <NewGroup
+          sites={sites.filter((s) => groupSites.includes(s.url))}
+          onClose={() => setDialog(null)}
+          onDone={async (s, id) => {
+            setDialog(null);
+            await reload(s);
+            navigate(`/messages?c=${encodeURIComponent(`${s.url} ${groupTarget(id)}`)}`);
+          }}
+        />
+      )}
+      {dialog === "manage" && site && group && (
+        <GroupModal
+          group={group}
+          people={sitePeople}
+          me={site.user}
+          request={request}
+          onClose={() => setDialog(null)}
+          onDone={(id) => {
+            void reload(site);
+            if (id === null) {
+              setDialog(null);
+              navigate("/messages");
+            }
+          }}
         />
       )}
     </div>
@@ -159,7 +196,13 @@ export default function HubMessages() {
 }
 
 /** Pick someone to write to, from the members of every site. */
-function NewMessage({ sites, onClose, onPick }: { sites: Site[]; onClose: () => void; onPick: (site: Site, person: Profile) => void }) {
+function NewMessage({ sites, onClose, onPick, onNewGroup }: {
+  sites: Site[];
+  onClose: () => void;
+  onPick: (site: Site, person: Profile) => void;
+  /** Missing when none of the sites has group chats yet. */
+  onNewGroup?: () => void;
+}) {
   const [people, setPeople] = useState<{ site: Site; person: Profile }[] | null>(null);
   const [query, setQuery] = useState("");
 
@@ -174,6 +217,7 @@ function NewMessage({ sites, onClose, onPick }: { sites: Site[]; onClose: () => 
 
   return (
     <Modal title="New message" onClose={onClose}>
+      {onNewGroup && <button className="btn-secondary mb-3 w-full justify-center" onClick={onNewGroup}><Users size={16} /> New group</button>}
       <input className="input mb-3" autoFocus placeholder="Search people" value={query} onChange={(e) => setQuery(e.target.value)} />
       {!people && <div className="flex justify-center p-6"><Spinner /></div>}
       <div className="max-h-80 divide-y divide-ink-100 overflow-y-auto">
@@ -186,5 +230,31 @@ function NewMessage({ sites, onClose, onPick }: { sites: Site[]; onClose: () => 
         ))}
       </div>
     </Modal>
+  );
+}
+
+/** Start a group chat on one of the person's sites. A group lives on one site, so with several they pick which. */
+function NewGroup({ sites, onClose, onDone }: { sites: Site[]; onClose: () => void; onDone: (site: Site, groupId: string) => void }) {
+  const [url, setUrl] = useState(sites[0]?.url);
+  const site = sites.find((s) => s.url === url) ?? sites[0];
+  const people = useSitePeople(site);
+  if (!site) return null;
+  return (
+    <GroupModal
+      key={site.url}
+      people={people}
+      me={site.user}
+      request={(method, path, body) => call(site, method, path, body)}
+      onClose={onClose}
+      onDone={(id) => id && onDone(site, id)}
+      header={sites.length > 1 && (
+        <label className="block text-sm">
+          <span className="mb-1 block text-ink-500">On which site?</span>
+          <select className="input" value={site.url} onChange={(e) => setUrl(e.target.value)}>
+            {sites.map((s) => <option key={s.url} value={s.url}>{s.info.name}</option>)}
+          </select>
+        </label>
+      )}
+    />
   );
 }

@@ -8,6 +8,7 @@ import { now, type DB } from "../db/index.js";
 import { profile } from "../serialize.js";
 import { signFileUrls } from "../signing.js";
 import { appUrl, siteUrl } from "../url.js";
+import { unreadGroupMessages } from "./groups.js";
 import { blockedBy } from "./moderation.js";
 import { acceptInvite, acceptSchema, checkLogin, loginSchema } from "./auth.js";
 
@@ -17,7 +18,7 @@ import { acceptInvite, acceptSchema, checkLogin, loginSchema } from "./auth.js";
 
 /** Bump when the app-facing API changes in a way the app has to know about. */
 export const APP_API_VERSION = 1;
-const FEATURES = ["device-tokens", "pairing", "signed-files", "summary", "feed-cursor", "moderation", "account-deletion", "notifications", "conversations", "reactions", "replies", "mentions"];
+const FEATURES = ["device-tokens", "pairing", "signed-files", "summary", "feed-cursor", "moderation", "account-deletion", "notifications", "conversations", "reactions", "replies", "mentions", "group-chats", "message-photos"];
 const PAIRING_MINUTES = 5;
 
 const deviceName = z.string().trim().min(1).max(100).default("Northern Lights app");
@@ -129,7 +130,7 @@ export const appRoutes = new Hono<AppEnv>()
       since,
       // The person's own profile, so the app's copy (and its signed photo link) stays current.
       user: profile(user),
-      unread_messages: count(unread),
+      unread_messages: count(unread) + await unreadGroupMessages(db, user.id),
       unread_notifications: count(notifications),
       new_posts: count(posts),
       new_comments_on_my_posts: count(comments),

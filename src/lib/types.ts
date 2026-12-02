@@ -87,8 +87,33 @@ export interface Message {
   recipient_id: string;
   content: string;
   read: boolean;
+  /** Photos and videos sent with it. Missing on sites from before messages could carry them. */
+  media_urls?: string[];
   created_at: string;
 }
+
+export interface GroupMessage {
+  id: string;
+  group_id: string;
+  sender_id: string;
+  content: string;
+  media_urls: string[];
+  created_at: string;
+}
+
+/** A group chat as the inbox lists it. */
+export interface ChatGroup {
+  id: string;
+  title: string;
+  created_by: string | null;
+  created_at: string;
+  member_ids: string[];
+  last: GroupMessage | null;
+  unread: number;
+}
+
+/** A message in either kind of conversation, as a thread shows it. */
+export type ThreadMessage = Pick<Message, "id" | "sender_id" | "content" | "created_at" | "media_urls"> & Partial<Pick<Message, "recipient_id" | "read">>;
 
 /** One line of the inbox: the person, their latest message and how many are unread. */
 export interface ConversationSummary {

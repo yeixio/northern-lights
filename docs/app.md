@@ -30,7 +30,7 @@ signed out in the app, with a link to sign in again.
 | --- | --- |
 | Feed | Every site's posts merged newest first, live. Posting picks the site with **Post to**. Likes, comments and deletes go to the post's site. A site that can't be reached is skipped with a notice, and the last feed is shown while sites load or offline. |
 | A site's feed | Tap a site in the sidebar or on a post to see only its posts. |
-| Messages | Conversations from every site in one list, live, with unread dots. The same person on two sites is two accounts, so two conversations. |
+| Messages | Conversations and group chats from every site in one list, live, with unread dots and photos. The same person on two sites is two accounts, so two conversations; a group lives on one site. |
 | Notifications | Comments and likes on your posts, replies where you commented, and people you invited joining, from every site, with a badge for unseen ones. Tapping one opens the post. |
 | Sites | What's new on each site since you last looked, and removing a site. |
 

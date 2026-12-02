@@ -14,7 +14,7 @@ import ProfilePage from "./pages/app/ProfilePage";
 import Messages from "./pages/app/Messages";
 import Albums from "./pages/app/Albums";
 import AlbumManage from "./pages/app/AlbumManage";
-import ImportFacebook from "./pages/app/ImportFacebook";
+import ImportPage from "./pages/app/ImportPage";
 import Invite from "./pages/app/Invite";
 import Events from "./pages/app/Events";
 import SearchPage from "./pages/app/SearchPage";
@@ -59,7 +59,7 @@ export default function App() {
                 <Route path="messages/g/:groupId" element={<Messages />} />
                 <Route path="albums" element={<Albums />} />
                 <Route path="albums/:id" element={<AlbumManage />} />
-                <Route path="import/facebook" element={<ImportFacebook />} />
+                <Route path="import/:source" element={<ImportPage />} />
                 <Route path="invite" element={<Invite />} />
                 <Route path="events" element={<Events />} />
                 <Route path="search" element={<SearchPage />} />

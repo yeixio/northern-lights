@@ -1,6 +1,7 @@
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { X } from "lucide-react";
 import { useCircles } from "../../lib/circles";
+import Memories from "../../components/Memories";
 import SearchBox from "../../components/SearchBox";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../../lib/api";
@@ -82,6 +83,7 @@ export default function Feed() {
         </div>
       )}
       <PostComposer onPosted={reload} circles={circles} circleId={circle?.id ?? null} />
+      {!circleId && <Memories />}
       {!posts && <Spinner full />}
       {posts?.length === 0 && <p className="py-12 text-center text-ink-500">{circleId ? "Nothing posted to this circle yet." : "No posts yet. Say hello!"}</p>}
       {posts?.map((p) => <PostCard key={p.id} post={p} onChange={reload} />)}

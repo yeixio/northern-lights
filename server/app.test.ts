@@ -1735,6 +1735,38 @@ describe("two-step sign-in and new sign-in alerts", () => {
   });
 });
 
+describe("memories", () => {
+  test("on this day shows posts and photos from the same date in earlier years", async () => {
+    const adminId = (await admin.get("/api/auth/session")).data.user.id;
+    const at = (iso: string) => ({ created_at: iso, updated_at: iso });
+    await db.insertInto("posts").values([
+      { id: "mem-1", user_id: adminId, content: "Midsummer by the lake", media_urls: '["/files/mem-a.jpg"]', is_public: 0, ...at("2019-06-21T18:00:00.000Z") },
+      { id: "mem-2", user_id: adminId, content: "Midsummer again", media_urls: "[]", is_public: 0, ...at("2022-06-21T09:00:00.000Z") },
+      { id: "mem-3", user_id: adminId, content: "The day after", media_urls: "[]", is_public: 0, ...at("2022-06-22T09:00:00.000Z") },
+      { id: "mem-4", user_id: adminId, content: "This year is not a memory yet", media_urls: "[]", is_public: 0, ...at("2026-06-21T09:00:00.000Z") },
+    ]).execute();
+    await db.insertInto("albums").values({ id: "mem-album", owner_id: adminId, title: "Old photos", description: null, cover_url: null, is_public: 0, ...at("2020-01-01T00:00:00.000Z") }).execute();
+    await db.insertInto("media").values([
+      { id: "mem-m1", user_id: adminId, album_id: "mem-album", url: "/files/mem-a.jpg", type: "image", caption: null, created_at: "2019-06-21T18:00:00.000Z" },
+      { id: "mem-m2", user_id: adminId, album_id: "mem-album", url: "/files/mem-b.jpg", type: "image", caption: "Bonfire", created_at: "2015-06-21T20:00:00.000Z" },
+      { id: "mem-m3", user_id: adminId, album_id: "mem-album", url: "/files/mem-c.jpg", type: "image", caption: null, created_at: "2015-06-20T20:00:00.000Z" },
+    ]).execute();
+    try {
+      assert.equal((await anon.get("/api/memories?date=2026-06-21")).status, 401);
+      assert.equal((await admin.get("/api/memories?date=June")).status, 400);
+      const day = (await admin.get("/api/memories?date=2026-06-21")).data;
+      assert.deepEqual(day.posts.map((p: any) => p.id), ["mem-2", "mem-1"]);
+      // The photo already shown in a post isn't repeated.
+      assert.deepEqual(day.photos.map((m: any) => m.id).filter((id: string) => id.startsWith("mem-")), ["mem-m2"]);
+      const other = (await admin.get("/api/memories?date=2026-03-03")).data;
+      assert.deepEqual([other.posts, other.photos.filter((m: any) => m.id.startsWith("mem-"))], [[], []]);
+    } finally {
+      await db.deleteFrom("posts").where("id", "like", "mem-%").execute();
+      await db.deleteFrom("albums").where("id", "=", "mem-album").execute();
+    }
+  });
+});
+
 describe("backup and restore", () => {
   test("every table is either in a backup or skipped on purpose", async () => {
     const { BACKUP_TABLES, BACKUP_SKIPPED } = await import("./backup.js");

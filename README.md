@@ -87,8 +87,11 @@ made up, and the photos are painted in code. Run it yourself with
   commented, and people you invited joining, with an optional email (at most
   one every 30 minutes) for members who turn it on
 - Shared photo albums with covers and a lightbox viewer
-- Import your photos, videos and albums (and optionally posts) from a Facebook
-  "Download your information" export, with captions and original dates
+- Import your photos, videos and albums from a Facebook, Instagram or Google
+  Photos export, with captions and the dates they were taken (and optionally
+  your Facebook and Instagram posts). The export is read in your browser
+- "On this day": the feed shows posts and photos from today's date in earlier
+  years, which imported libraries fill nicely
 - Admin tools: suspend, restore, promote, or remove members, and make reset links
 - Members can change their password, download a copy of their data, and delete
   their own account, on the website and in the app

@@ -233,6 +233,13 @@ Sites that list `birthdays`: a profile has `birthday` as `"MM-DD"` (no year)
 or `null`, set with `PATCH /api/me`. On the day, the other members get a
 `birthday` notification.
 
+## On this day
+
+Sites that list `memories` in `features`: `GET /api/memories?date=YYYY-MM-DD`
+(the member's own today) answers `{ "date", "posts", "photos" }`: up to 10
+posts and 12 album photos from that day and month in earlier years, that the
+member can see.
+
 ## Circles
 
 Sites that list `circles` in `features`. A circle is a named part of the

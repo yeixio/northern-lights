@@ -8,7 +8,8 @@ Play Console (Users and permissions):
   PLAY_SERVICE_ACCOUNT_JSON   path to the service account's JSON key
 
   push-play.py --package com.yeix.northernlights --bundle dist/NorthernLights.aab \\
-               --track internal --status completed --name "1.6.0 (29700000)"
+               --track internal --status completed --name "1.6.0 (29700000)" \\
+               [--notes-file mobile/release-notes/1.6.0.txt]
 
 One Play "edit": insert, upload the bundle, set the track's release, commit.
 Play's API can't create an app, so the app's first bundle is uploaded by hand
@@ -96,6 +97,8 @@ def main() -> int:
     parser.add_argument("--track", default="internal")
     parser.add_argument("--status", default="completed", choices=["completed", "draft"])
     parser.add_argument("--name", default="")
+    parser.add_argument("--notes-file", default="", help="What's New for the release (500 characters at most)")
+    parser.add_argument("--language", default="en-US", help="The language of --notes-file")
     args = parser.parse_args()
 
     key_path = os.environ.get("PLAY_SERVICE_ACCOUNT_JSON")
@@ -125,6 +128,13 @@ def main() -> int:
     release = {"versionCodes": [version_code], "status": status}
     if args.name:
         release["name"] = args.name
+    if args.notes_file and os.path.isfile(args.notes_file):
+        with open(args.notes_file, encoding="utf-8") as handle:
+            notes = handle.read().strip()
+        if len(notes) > 500:
+            raise SystemExit(f"{args.notes_file} is {len(notes)} characters; Google Play allows 500")
+        if notes:
+            release["releaseNotes"] = [{"language": args.language, "text": notes}]
     try:
         call(token, "PUT", f"{base}/{edit}/tracks/{args.track}", {"track": args.track, "releases": [release]})
     except PlayError as error:

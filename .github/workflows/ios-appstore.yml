@@ -1,18 +1,38 @@
 name: iPhone App Store
 
 # Builds, signs and uploads the iPhone app (mobile/ios) to App Store Connect,
-# where it lands in TestFlight. Runs for app tags (app-v1.2.3) and by hand.
+# where it lands in TestFlight, then (with submit) waits for Apple to process
+# it and submits it for App Review. App release (app-release.yml) calls it
+# for each app release; it can also be run by hand.
 # Adapted from yeixio/prox .github/workflows/ios-appstore.yml; the signing
 # secrets are the yeixio organization ones (docs/mobile.md).
+#
+# The repository variable APPSTORE_RELEASE_TYPE is AFTER_APPROVAL (the
+# default: the version goes live once Apple approves it) or MANUAL (it waits
+# for a press of Release in App Store Connect).
 on:
-  push:
-    tags: ["app-v*"]
+  workflow_call:
+    inputs:
+      version:
+        description: "Version, like 1.0.0"
+        required: true
+        type: string
+      submit:
+        description: "Submit for App Review once processed"
+        required: false
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       version:
         description: "Version, like 1.0.0"
         required: true
         type: string
+      submit:
+        description: "Submit for App Review once processed"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -25,6 +45,8 @@ jobs:
   upload:
     runs-on: ${{ fromJSON(vars.MAC_RUNS_ON || '"macos-26"') }}
     timeout-minutes: 45
+    outputs:
+      build: ${{ steps.build.outputs.number }}
     steps:
       - uses: actions/checkout@v4
       - name: Select the newest Xcode
@@ -54,9 +76,12 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      # The time, so builds from every run always increase.
+      - id: build
+        run: echo "number=$(date -u +%Y%m%d%H%M)" >> "$GITHUB_OUTPUT"
       - name: Sign the iOS app and upload
         env:
-          VERSION: ${{ inputs.version || github.ref_name }}
+          VERSION: ${{ inputs.version }}
           APPSTORE_DISTRIBUTION_P12_BASE64: ${{ secrets.APPSTORE_DISTRIBUTION_P12_BASE64 }}
           APPSTORE_DISTRIBUTION_PASSWORD: ${{ secrets.APPSTORE_DISTRIBUTION_PASSWORD }}
           IOS_PROVISION_PROFILE_BASE64: ${{ secrets.IOS_PROVISION_PROFILE_BASE64 }}
@@ -109,8 +134,7 @@ jobs:
           fi
           export APPSTORE_DISTRIBUTION_IDENTITY
           export IOS_PROVISION_PROFILE="$PROFILE"
-          # The time, so builds from manual and tag runs always increase.
-          export IOS_BUILD_NUMBER="$(date -u +%Y%m%d%H%M)"
+          export IOS_BUILD_NUMBER="${{ steps.build.outputs.number }}"
           export ASC_API_KEY="$RUNNER_TEMP/AuthKey.p8"
           export UPLOAD_APPSTORE=1
           ./mobile/scripts/package-ios.sh
@@ -119,7 +143,7 @@ jobs:
       - name: Push the App Store listing and screenshots
         continue-on-error: true
         env:
-          VERSION: ${{ inputs.version || github.ref_name }}
+          VERSION: ${{ inputs.version }}
           ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
           ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
           APP_REVIEW_SITE: ${{ secrets.APP_REVIEW_SITE }}
@@ -129,6 +153,9 @@ jobs:
           set -euo pipefail
           export APPSTORE_VERSION="${VERSION#app-}"
           export APPSTORE_VERSION="${APPSTORE_VERSION#v}"
+          export APPSTORE_VERSION="${APPSTORE_VERSION%%-*}"
+          # What's New comes from mobile/release-notes/<version>.txt when there is one.
+          export APPSTORE_WHATS_NEW_FILE="mobile/release-notes/$APPSTORE_VERSION.txt"
           export ASC_API_KEY="$RUNNER_TEMP/AuthKey.p8"
           python3 mobile/scripts/push-appstore-metadata.py
           python3 mobile/scripts/push-screenshots.py
@@ -137,3 +164,31 @@ jobs:
         run: |
           security delete-keychain "$RUNNER_TEMP/ios-appstore.keychain-db" || true
           rm -f "$RUNNER_TEMP/distribution.p12" "$RUNNER_TEMP/northern-lights.mobileprovision" "$RUNNER_TEMP/AuthKey.p8"
+
+  # Apple takes a while to process a build, so this waits on a Linux runner
+  # rather than holding the Mac.
+  submit:
+    needs: upload
+    if: inputs.submit
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Submit for App Review
+        env:
+          VERSION: ${{ inputs.version }}
+          IOS_BUILD_NUMBER: ${{ needs.upload.outputs.build }}
+          APPSTORE_RELEASE_TYPE: ${{ vars.APPSTORE_RELEASE_TYPE || 'AFTER_APPROVAL' }}
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
+          ASC_API_KEY_P8_BASE64: ${{ secrets.ASC_API_KEY_P8_BASE64 }}
+        run: |
+          set -euo pipefail
+          export APPSTORE_VERSION="${VERSION#app-}"
+          export APPSTORE_VERSION="${APPSTORE_VERSION#v}"
+          export ASC_API_KEY="$RUNNER_TEMP/AuthKey.p8"
+          echo "$ASC_API_KEY_P8_BASE64" | base64 --decode > "$ASC_API_KEY"
+          python3 mobile/scripts/submit-appstore.py
+      - name: Remove the API key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/AuthKey.p8"

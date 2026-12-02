@@ -19,7 +19,7 @@ export default function Events() {
   const [editing, setEditing] = useState<CalendarEvent | "new" | null>(null);
 
   const load = useCallback(async () => {
-    setEvents(await api.get<CalendarEvent[]>(`/api/events${past ? "?past=1" : ""}`));
+    setEvents(await api.get<CalendarEvent[]>(`/api/calendar${past ? "?past=1" : ""}`));
   }, [past]);
   useEffect(() => {
     setEvents(null);

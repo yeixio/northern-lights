@@ -55,7 +55,8 @@ async function withRsvps(db: DB, rows: Selectable<EventsTable>[], viewerId: stri
 export const eventRoutes = new Hono<AppEnv>()
   // What's coming up, soonest first (anything that hasn't ended, or started in
   // the last 12 hours). With ?past=1: the 50 most recent that are over.
-  .get("/events", async (c) => {
+  // Not at GET /events: that address is the live stream (routes/live.ts).
+  .get("/calendar", async (c) => {
     const user = requireUser(c);
     const db = c.get("db");
     const cutoff = new Date(Date.now() - 12 * 3_600_000).toISOString();

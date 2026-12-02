@@ -18,7 +18,7 @@ export default function HubEvents() {
   const load = useCallback(async (site: Site) => {
     try {
       const [events, people] = await Promise.all([
-        call<CalendarEvent[]>(site, "GET", "/api/events"),
+        call<CalendarEvent[]>(site, "GET", "/api/calendar"),
         call<Profile[]>(site, "GET", "/api/people"),
       ]);
       setBySite((all) => ({ ...all, [site.url]: { events, people: people.map((p) => withSiteAuthor(site, p)) } }));

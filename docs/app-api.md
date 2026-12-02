@@ -211,7 +211,7 @@ Sites that list `events` in `features`:
 
 | Request | What it does |
 |---|---|
-| `GET /api/events` | What's coming up, soonest first. `?past=1` gives the 50 most recent that are over |
+| `GET /api/calendar` | What's coming up, soonest first. `?past=1` gives the 50 most recent that are over |
 | `GET /api/events/<id>` | One event |
 | `POST /api/events` with `{ "title", "starts_at", "ends_at"?, "all_day"?, "location"?, "description"? }` | Adds an event (any member); times are ISO 8601 with an offset. Answers `{ "id" }` |
 | `PATCH /api/events/<id>`, `DELETE /api/events/<id>` | Changes or removes it (its author, or an admin) |

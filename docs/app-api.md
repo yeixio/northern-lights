@@ -150,3 +150,21 @@ Sites that list `notifications` in `features` keep a list per member:
   new activity (messages, comments and replies; at most one every 30 minutes).
 
 The events stream sends a `notifications` event when the member's list changes.
+
+## Messages
+
+`GET /api/conversations` (sites that list `conversations` in `features`)
+returns one row per person the member has written with:
+`{ "with": "<person id>", "last": <message>, "unread": 3 }`, newest first.
+
+`GET /api/messages?with=<person id>` returns the newest 50 messages of that
+conversation, oldest first; pass `before=<created_at>,<id>` of the first one
+for the 50 before it. Without `with` it returns every message, as before.
+`POST /api/messages/read` takes `{ "with": "<person id>" }` to mark a whole
+conversation read, or `{ "ids": [...] }`.
+
+## Editing a post
+
+`PATCH /api/posts/<id>` with `content` and/or `is_public`, by the author only.
+`updated_at` moves only when the words change, so a post whose `updated_at` is
+later than its `created_at` has been edited.

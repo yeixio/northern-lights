@@ -225,6 +225,55 @@ describe("messages", () => {
   });
 });
 
+describe("feed and message basics", () => {
+  test("authors edit their posts, and only the words mark it edited", async () => {
+    const id = (await friend.post("/api/posts", { content: "frist draft" })).data.id;
+    assert.equal((await admin.patch(`/api/posts/${id}`, { content: "hijacked" })).status, 403);
+    const before = (await friend.get(`/api/posts/${id}`)).data;
+    assert.equal(before.updated_at, before.created_at);
+    await friend.patch(`/api/posts/${id}`, { is_public: true });
+    assert.equal((await friend.get(`/api/posts/${id}`)).data.updated_at, before.created_at);
+    assert.equal((await friend.patch(`/api/posts/${id}`, { content: "  " })).status, 400);
+    await new Promise((r) => setTimeout(r, 5));
+    assert.equal((await friend.patch(`/api/posts/${id}`, { content: "first draft" })).status, 200);
+    const after = (await friend.get(`/api/posts/${id}`)).data;
+    assert.equal(after.content, "first draft");
+    assert.equal(after.is_public, true);
+    assert.ok(after.updated_at > after.created_at);
+    await friend.del(`/api/posts/${id}`);
+  });
+
+  test("the inbox lists conversations, and a conversation loads a page at a time", async () => {
+    const adminId = (await admin.get("/api/auth/session")).data.user.id;
+    const t = Date.now();
+    await db.insertInto("messages").values(Array.from({ length: 60 }, (_, i) => ({
+      id: `page-${String(i).padStart(2, "0")}`, sender_id: i % 2 ? adminId : friendId, recipient_id: i % 2 ? friendId : adminId,
+      content: `paged ${i}`, read: 0, created_at: new Date(t + i).toISOString(),
+    }))).execute();
+
+    const inbox = (await admin.get("/api/conversations")).data;
+    const conv = inbox.find((x: any) => x.with === friendId);
+    assert.equal(conv.last.content, "paged 59");
+    assert.ok(conv.unread >= 30);
+    assert.equal(inbox.filter((x: any) => x.with === friendId).length, 1);
+
+    const newest = (await admin.get(`/api/messages?with=${friendId}`)).data;
+    assert.equal(newest.length, 50);
+    assert.equal(newest[0].content, "paged 10");
+    assert.equal(newest.at(-1).content, "paged 59");
+    const older = (await admin.get(`/api/messages?with=${friendId}&before=${encodeURIComponent(`${newest[0].created_at},${newest[0].id}`)}`)).data;
+    assert.equal(older.at(-1).content, "paged 9");
+    assert.ok(older.every((m: any) => !m.content.startsWith("paged") || Number(m.content.slice(6)) < 10));
+
+    await admin.post("/api/messages/read", { with: friendId });
+    assert.equal((await admin.get("/api/conversations")).data.find((x: any) => x.with === friendId).unread, 0);
+    // What the admin sent is still unread on the friend's side.
+    assert.equal((await friend.get("/api/conversations")).data.find((x: any) => x.with === adminId).unread, 30);
+    await friend.post("/api/messages/read", { with: adminId });
+    await db.deleteFrom("messages").where("id", "like", "page-%").execute();
+  });
+});
+
 describe("report, block and hide", () => {
   let adminId = "";
   let postId = "";

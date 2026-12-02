@@ -10,7 +10,7 @@ import ImagePicker from "../../components/ImagePicker";
 import PostCard from "../../components/PostCard";
 import Spinner from "../../components/Spinner";
 import ContentMenu, { webRequest } from "../../components/ContentMenu";
-import { usePosts } from "./Feed";
+import { MorePosts, usePosts } from "./Feed";
 
 export default function ProfilePage() {
   const { id } = useParams();
@@ -19,7 +19,7 @@ export default function ProfilePage() {
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [form, setForm] = useState({ first_name: "", last_name: "", display_name: "", bio: "" });
-  const { posts, reload } = usePosts(id);
+  const { posts, reload, hasMore, loadMore } = usePosts(id);
   const isMe = me?.id === id;
   const [blocked, setBlocked] = useState(false);
 
@@ -103,6 +103,7 @@ export default function ProfilePage() {
         </div>
       </section>
       {posts?.map((p) => <PostCard key={p.id} post={p} onChange={reload} />)}
+      <MorePosts hasMore={hasMore} loadMore={loadMore} count={posts?.length ?? 0} />
     </div>
   );
 }

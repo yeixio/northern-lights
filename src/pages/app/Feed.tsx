@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../../lib/api";
 import { useLive } from "../../lib/live";
 import type { Post } from "../../lib/types";
@@ -6,24 +6,68 @@ import PostComposer from "../../components/PostComposer";
 import PostCard from "../../components/PostCard";
 import Spinner from "../../components/Spinner";
 
+const PAGE = 30;
+
+/** Newest posts first, live, with older ones loaded on request. */
 export function usePosts(authorId?: string) {
   const [posts, setPosts] = useState<Post[] | null>(null);
+  const [hasMore, setHasMore] = useState(false);
+  const author = authorId ? `author=${authorId}&` : "";
+
+  // Reloads the newest page and keeps the older posts already on screen.
   const load = useCallback(async () => {
-    setPosts(await api.get<Post[]>(`/api/posts${authorId ? `?author=${authorId}` : ""}`));
-  }, [authorId]);
-  useEffect(() => void load(), [load]);
+    const rows = await api.get<Post[]>(`/api/posts?${author}`);
+    setPosts((prev) => {
+      const last = rows.at(-1);
+      if (!prev || !last || rows.length < PAGE) return rows;
+      return [...rows, ...prev.filter((p) => p.created_at < last.created_at || (p.created_at === last.created_at && p.id < last.id))];
+    });
+    setHasMore((had) => had || rows.length >= PAGE);
+  }, [author]);
+
+  useEffect(() => {
+    setPosts(null);
+    setHasMore(false);
+    void load();
+  }, [load]);
   useLive("posts", () => void load());
-  return { posts, reload: load };
+
+  const loadMore = useCallback(async () => {
+    const last = posts?.at(-1);
+    if (!last) return;
+    const rows = await api.get<Post[]>(`/api/posts?${author}before=${encodeURIComponent(`${last.created_at},${last.id}`)}`);
+    setHasMore(rows.length >= PAGE);
+    setPosts((prev) => {
+      const known = new Set((prev ?? []).map((p) => p.id));
+      return [...(prev ?? []), ...rows.filter((p) => !known.has(p.id))];
+    });
+  }, [author, posts]);
+
+  return { posts, reload: load, hasMore, loadMore };
+}
+
+/** Loads the next page when the end of the list scrolls into view. */
+export function MorePosts({ hasMore, loadMore, count }: { hasMore: boolean; loadMore: () => Promise<void>; count: number }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !hasMore) return;
+    const io = new IntersectionObserver((entries) => entries[0].isIntersecting && void loadMore(), { rootMargin: "600px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [hasMore, loadMore, count]);
+  return <div ref={ref}>{hasMore && count > 0 && <div className="flex justify-center py-6"><Spinner /></div>}</div>;
 }
 
 export default function Feed() {
-  const { posts, reload } = usePosts();
+  const { posts, reload, hasMore, loadMore } = usePosts();
   return (
     <div className="mx-auto max-w-2xl space-y-4">
       <PostComposer onPosted={reload} />
       {!posts && <Spinner full />}
       {posts?.length === 0 && <p className="py-12 text-center text-ink-500">No posts yet. Say hello!</p>}
       {posts?.map((p) => <PostCard key={p.id} post={p} onChange={reload} />)}
+      <MorePosts hasMore={hasMore} loadMore={loadMore} count={posts?.length ?? 0} />
     </div>
   );
 }

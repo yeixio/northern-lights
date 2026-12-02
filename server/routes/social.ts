@@ -111,10 +111,16 @@ export const socialRoutes = new Hono<AppEnv>()
     if (post.user_id !== user.id) throw new HTTPException(403, { message: "Not your post" });
     const body = z.object({ content: z.string().max(10_000).optional(), is_public: z.boolean().optional() })
       .parse(await c.req.json());
+    const hasMedia = (JSON.parse(post.media_urls) as string[]).length > 0;
+    if (body.content !== undefined && !body.content.trim() && !hasMedia) {
+      throw new HTTPException(400, { message: "A post needs some text or a photo" });
+    }
+    const textChanged = body.content !== undefined && body.content.trim() !== post.content;
     await db.updateTable("posts").set({
       ...(body.content !== undefined && { content: body.content.trim() }),
       ...(body.is_public !== undefined && { is_public: body.is_public ? 1 : 0 }),
-      updated_at: now(),
+      // updated_at only moves when the words change, so it can show "edited".
+      ...(textChanged && { updated_at: now() }),
     }).where("id", "=", post.id).execute();
     publish({ type: "posts" });
     return c.json({ ok: true });

@@ -1,40 +1,42 @@
 import { useCallback, useEffect, useState } from "react";
-import type { Message, Profile } from "../lib/types";
+import type { ConversationSummary, Message, Profile } from "../lib/types";
 import { useSiteEvents } from "./live";
-import { call, updateSite, withSiteAuthor, type Site } from "./sites";
+import { call, SiteError, updateSite, withSiteAuthor, type Site } from "./sites";
 
 /** A conversation with one person on one site. Accounts are per site, so the same person on two sites is two conversations. */
 export interface Conversation {
   key: string;
   site: Site;
   person: Profile;
-  messages: Message[];
   unread: number;
   last: Message;
 }
 
-async function loadSite(site: Site): Promise<Conversation[]> {
-  const [messages, people] = await Promise.all([
-    call<Message[]>(site, "GET", "/api/messages"),
-    call<Profile[]>(site, "GET", "/api/people"),
-  ]);
-  const me = site.user.id;
-  const byPerson = new Map<string, Message[]>();
-  for (const m of messages) {
-    const other = m.sender_id === me ? m.recipient_id : m.sender_id;
-    byPerson.set(other, [...(byPerson.get(other) ?? []), m]);
+/** The inbox rows of one site. Sites from before conversations existed send every message instead. */
+async function summaries(site: Site): Promise<ConversationSummary[]> {
+  try {
+    return await call<ConversationSummary[]>(site, "GET", "/api/conversations");
+  } catch (err) {
+    if (!(err instanceof SiteError) || err.status !== 404) throw err;
   }
-  return [...byPerson].flatMap(([id, list]) => {
-    const person = people.find((p) => p.id === id);
+  const me = site.user.id;
+  const byPerson = new Map<string, ConversationSummary>();
+  for (const m of await call<Message[]>(site, "GET", "/api/messages")) {
+    const other = m.sender_id === me ? m.recipient_id : m.sender_id;
+    const conv = byPerson.get(other) ?? { with: other, last: m, unread: 0 };
+    conv.last = m;
+    if (m.recipient_id === me && !m.read) conv.unread++;
+    byPerson.set(other, conv);
+  }
+  return [...byPerson.values()];
+}
+
+async function loadSite(site: Site): Promise<Conversation[]> {
+  const [list, people] = await Promise.all([summaries(site), call<Profile[]>(site, "GET", "/api/people")]);
+  return list.flatMap((conv) => {
+    const person = people.find((p) => p.id === conv.with);
     if (!person) return [];
-    return [{
-      key: `${site.url} ${id}`,
-      site,
-      person: withSiteAuthor(site, person),
-      messages: list,
-      unread: list.filter((m) => m.recipient_id === me && !m.read).length,
-      last: list.at(-1)!,
-    }];
+    return [{ key: `${site.url} ${conv.with}`, site, person: withSiteAuthor(site, person), unread: conv.unread, last: conv.last }];
   });
 }
 

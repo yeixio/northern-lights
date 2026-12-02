@@ -9,16 +9,54 @@ import { blockedBy, isBlocked } from "./moderation.js";
 import { emailActivity } from "../notify.js";
 import { siteUrl } from "../url.js";
 
+const PAGE = 50;
+
 export const messageRoutes = new Hono<AppEnv>()
+  // One row per person the member has written with: the latest message and
+  // how many are unread. The list for the inbox, without loading every message.
+  .get("/conversations", async (c) => {
+    const user = requireUser(c);
+    const db = c.get("db");
+    const rows = await db.selectFrom("messages").selectAll()
+      .where((eb) => eb.or([eb("sender_id", "=", user.id), eb("recipient_id", "=", user.id)]))
+      .where("sender_id", "not in", blockedBy(db, user.id))
+      .orderBy("created_at", "desc").orderBy("id", "desc")
+      .execute();
+    const byPerson = new Map<string, { with: string; last: (typeof rows)[number]; unread: number }>();
+    for (const m of rows) {
+      const other = m.sender_id === user.id ? m.recipient_id : m.sender_id;
+      let conv = byPerson.get(other);
+      if (!conv) byPerson.set(other, conv = { with: other, last: m, unread: 0 });
+      if (m.recipient_id === user.id && !m.read) conv.unread++;
+    }
+    return c.json([...byPerson.values()].map((conv) => ({ ...conv, last: { ...conv.last, read: bool(conv.last.read) } })));
+  })
+
+  // With ?with=<person id>: the newest 50 messages of that conversation, oldest
+  // first; pass before=<created_at>,<id> of the first one for the 50 before it.
+  // Without it, every message the member can see (older versions of the app use this).
   .get("/messages", async (c) => {
     const user = requireUser(c);
-    const rows = await c.get("db").selectFrom("messages").selectAll()
+    const db = c.get("db");
+    const other = c.req.query("with");
+    let q = db.selectFrom("messages").selectAll()
       .where((eb) => eb.or([eb("sender_id", "=", user.id), eb("recipient_id", "=", user.id)]))
       // Messages from someone the reader blocked stay out of their inbox.
-      .where("sender_id", "not in", blockedBy(c.get("db"), user.id))
-      .orderBy("created_at")
-      .execute();
-    return c.json(rows.map((m) => ({ ...m, read: bool(m.read) })));
+      .where("sender_id", "not in", blockedBy(db, user.id));
+    if (!other) {
+      const rows = await q.orderBy("created_at").execute();
+      return c.json(rows.map((m) => ({ ...m, read: bool(m.read) })));
+    }
+    q = q.where((eb) => eb.or([eb("sender_id", "=", other), eb("recipient_id", "=", other)]));
+    const before = c.req.query("before");
+    if (before) {
+      const [at, id] = before.split(",");
+      q = id
+        ? q.where((eb) => eb.or([eb("created_at", "<", at), eb.and([eb("created_at", "=", at), eb("id", "<", id)])]))
+        : q.where("created_at", "<", at);
+    }
+    const rows = await q.orderBy("created_at", "desc").orderBy("id", "desc").limit(PAGE).execute();
+    return c.json(rows.reverse().map((m) => ({ ...m, read: bool(m.read) })));
   })
 
   .post("/messages", async (c) => {
@@ -46,12 +84,15 @@ export const messageRoutes = new Hono<AppEnv>()
 
   .post("/messages/read", async (c) => {
     const user = requireUser(c);
-    const { ids } = z.object({ ids: z.array(z.string()).max(500) }).parse(await c.req.json());
-    if (ids.length) {
-      await c.get("db").updateTable("messages").set({ read: 1 })
-        .where("recipient_id", "=", user.id).where("id", "in", ids).execute();
-      publish({ type: "messages", userIds: [user.id] });
-    }
+    // Either the messages to mark, or `with` to mark everything from one person.
+    const body = z.object({ ids: z.array(z.string()).max(500).optional(), with: z.string().optional() }).parse(await c.req.json());
+    let q = c.get("db").updateTable("messages").set({ read: 1 }).where("recipient_id", "=", user.id).where("read", "=", 0);
+    if (body.with) q = q.where("sender_id", "=", body.with);
+    else if (body.ids?.length) q = q.where("id", "in", body.ids);
+    else return c.json({ ok: true });
+    const res = await q.executeTakeFirst();
+    // The sender hears too, so "read" shows on their side.
+    if (Number(res.numUpdatedRows)) publish({ type: "messages", userIds: [user.id, ...(body.with ? [body.with] : [])] });
     return c.json({ ok: true });
   })
 

@@ -14,7 +14,7 @@ import { useSiteEvents } from "../live";
 import { useInbox } from "../inbox";
 import SiteBadge from "../SiteBadge";
 import ContentMenu, { type Request } from "../../components/ContentMenu";
-import { call, useSites, withSiteAuthor, type Site } from "../sites";
+import { abs, call, useSites, withSiteAuthor, type Site } from "../sites";
 
 const GroupIcon = ({ small = false }: { small?: boolean }) => (
   <span className={`flex shrink-0 items-center justify-center rounded-full bg-primary-100 text-primary-700 ${small ? "h-8 w-8" : "h-10 w-10"}`}>
@@ -55,7 +55,11 @@ export default function HubMessages() {
   const blocked = personId !== null && !groupId && blockedIds.includes(personId);
 
   const thread = useThread(site ? (path) => call<ThreadMessage[]>(site, "GET", path) : null, personId, site?.url);
-  const messages = thread.messages;
+  // Photos are served by the conversation's site.
+  const messages = useMemo(
+    () => thread.messages.map((m) => (m.media_urls?.length && site ? { ...m, media_urls: m.media_urls.map((u) => abs(site, u)!) } : m)),
+    [thread.messages, site?.url], // eslint-disable-line react-hooks/exhaustive-deps
+  );
   useSiteEvents(site ? [site] : [], (_s, event) => {
     if (event === "messages") void thread.refresh();
   });

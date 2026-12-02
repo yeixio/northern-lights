@@ -365,7 +365,7 @@ server/
 hub/               the Northern Lights app's page and icon (built with vite.hub.config.ts)
 mobile/            the iPhone and Android projects, store scripts, and app.yeix.io (capacitor.config.ts)
 src/
-  hub/             the Northern Lights app: sites, merged feed, messages
+  hub/             the Northern Lights app: sites, merged feed, messages, events, people, albums, search
   auth/            session context, route guards
   components/      layouts, post card, composer, avatars, theme panel
   components/home/ home page sections and the in-place editor

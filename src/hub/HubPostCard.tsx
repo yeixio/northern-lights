@@ -1,3 +1,5 @@
+import { personLink } from "./pages/HubPeople";
+import { Link } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { MessageCircle, Pencil, Trash2 } from "lucide-react";
 import Avatar from "../components/Avatar";
@@ -86,9 +88,9 @@ export default function HubPostCard({ post, onChange, openComments = false }: { 
   return (
     <article className="card space-y-3 p-4">
       <header className="flex items-center gap-3">
-        <Avatar profile={post.author} />
+        <Link to={personLink(site, post.user_id)}><Avatar profile={post.author} /></Link>
         <div className="min-w-0 flex-1">
-          <div className="font-semibold">{displayName(post.author)}</div>
+          <Link to={personLink(site, post.user_id)} className="block font-semibold hover:underline">{displayName(post.author)}</Link>
           <div className="flex min-w-0 items-center gap-1 text-xs text-ink-500">
             <SiteBadge site={site} />
             <span>·</span>

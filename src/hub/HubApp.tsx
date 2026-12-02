@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { BrowserRouter, Link, Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { App as NativeApp } from "@capacitor/app";
-import { Bell, Home, LayoutGrid, Mail, Plus, CalendarDays } from "lucide-react";
+import { Bell, CalendarDays, Home, Images, LayoutGrid, Mail, Plus, Search, Users } from "lucide-react";
 import { applyTheme, DEFAULT_THEME, resolveTheme } from "../lib/theme";
 import { useSummaries } from "./inbox";
 import { linkPath } from "./links";
@@ -11,6 +11,10 @@ import HubFeed from "./pages/HubFeed";
 import HubMessages from "./pages/HubMessages";
 import HubEvents from "./pages/HubEvents";
 import HubSearch from "./pages/HubSearch";
+import HubPeople from "./pages/HubPeople";
+import HubPerson from "./pages/HubPerson";
+import HubAlbums from "./pages/HubAlbums";
+import HubAlbum from "./pages/HubAlbum";
 import HubNotifications from "./pages/HubNotifications";
 import HubPost from "./pages/HubPost";
 import HubSites from "./pages/HubSites";
@@ -67,6 +71,12 @@ function Layout() {
     { to: "/notifications", label: "Notifications", icon: Bell, badge: unreadNotifications },
     { to: "/sites", label: "Sites", icon: LayoutGrid },
   ];
+  // The sidebar has room for everything; on a phone these three are reached from the Sites tab.
+  const more = [
+    { to: "/search", label: "Search", icon: Search },
+    { to: "/people", label: "People", icon: Users },
+    { to: "/albums", label: "Albums", icon: Images },
+  ];
 
   // With no sites yet, the only thing to do is add one.
   if (sites.length === 0 && pathname !== "/add") return <Navigate to="/add" replace />;
@@ -82,6 +92,9 @@ function Layout() {
             <NavLink key={to} to={to} end={end} className={(a) => link({ isActive: a.isActive && !(to === "/" && search) })}>
               <Icon size={18} /> {label} <Badge n={badge ?? 0} />
             </NavLink>
+          ))}
+          {more.map(({ to, label, icon: Icon }) => (
+            <NavLink key={to} to={to} className={link}><Icon size={18} /> {label}</NavLink>
           ))}
         </nav>
         <div className="flex-1 overflow-y-auto border-t border-ink-200 px-3 py-3">
@@ -130,6 +143,10 @@ export default function HubApp() {
           <Route path="notifications" element={<HubNotifications />} />
           <Route path="events" element={<HubEvents />} />
           <Route path="search" element={<HubSearch />} />
+          <Route path="people" element={<HubPeople />} />
+          <Route path="person" element={<HubPerson />} />
+          <Route path="albums" element={<HubAlbums />} />
+          <Route path="album" element={<HubAlbum />} />
           <Route path="post" element={<HubPost />} />
           <Route path="sites" element={<HubSites />} />
         </Route>

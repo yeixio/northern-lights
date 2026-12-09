@@ -10,6 +10,7 @@ From yeixio/toskar-apps (#209 there).
 
   check-16k-alignment.py app-release.apk [app-release.aab ...] [lib.so ...]
 
+A build with no 64-bit native libraries passes: there is nothing to align.
 An App Bundle's libraries are checked as ELF files only: bundletool aligns
 them when it makes the APKs phones install. Exits 1 when any library fails,
 naming each one.
@@ -98,8 +99,9 @@ def main(paths):
     for problem in problems:
         print(f"::error::Not 16 KB aligned: {problem}")
     if count == 0:
-        print("::error::No 64-bit native libraries found to check.")
-        return 1
+        # An app with no native code of its own (a web app in a shell) has nothing to align.
+        print("No 64-bit native libraries in this build, so there is nothing to align.")
+        return 0
     if problems:
         print(f"{len(problems)} of {count} 64-bit native libraries don't support 16 KB pages.")
         return 1

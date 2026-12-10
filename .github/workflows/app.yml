@@ -52,6 +52,7 @@ jobs:
           done
           curl -fsS http://localhost:8080/add | grep -q 'Open in Northern Lights'
           curl -fsS http://localhost:8080/favicon.svg > /dev/null
+          curl -fsS http://localhost:8080/delete-account | grep -q 'Delete your Northern Lights account'
           docker logs app
 
       - id: meta

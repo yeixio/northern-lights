@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="description" content="Every Northern Lights site you belong to, in one app for iPhone and Android." />
+    <title>Delete your Northern Lights account</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #f7f8fa;
+        --card: #ffffff;
+        --ink: #0f172a;
+        --muted: #475569;
+        --line: #e2e8f0;
+        --primary: #059669;
+        --on-primary: #ffffff;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0b1220;
+          --card: #111a2e;
+          --ink: #e2e8f0;
+          --muted: #94a3b8;
+          --line: #1e293b;
+          --primary: #34d399;
+          --on-primary: #052e1f;
+        }
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px 16px;
+        background: var(--bg);
+        color: var(--ink);
+        font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      }
+      main { width: 100%; max-width: 640px; }
+      h2 { font-size: 1.1rem; margin: 24px 0 4px; }
+      a { color: var(--primary); }
+      .logo { width: 72px; height: 72px; }
+      h1 { font-size: 1.6rem; margin: 16px 0 4px; }
+      p { color: var(--muted); margin: 0 0 16px; }
+      .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 20px; margin-top: 24px; }
+      .card p:last-child { margin-bottom: 0; }
+      .btn {
+        display: block;
+        padding: 12px 16px;
+        margin: 10px 0;
+        border-radius: 12px;
+        border: 1px solid var(--line);
+        color: var(--ink);
+        text-decoration: none;
+        font-weight: 600;
+      }
+      .btn.primary { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+      .btn[aria-disabled="true"] { opacity: 0.55; pointer-events: none; }
+      .small { font-size: 0.875rem; }
+      [hidden] { display: none !important; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Delete your Northern Lights account</h1>
+      <p>Northern Lights Social, by yeix. Your account belongs to one Northern Lights site, so you delete it per
+      site. Each way below deletes the account for good.</p>
+
+      <h2>In the app</h2>
+      <p>Open <strong>Sites</strong>, find the site, and tap <strong>Delete my account on this site</strong>. Type
+      your password to confirm.</p>
+
+      <h2>On the site</h2>
+      <p>Sign in to the site in a browser, open <strong>Account</strong>, and choose <strong>Delete my
+      account</strong>.</p>
+
+      <h2>If you can't sign in</h2>
+      <p>Ask the site's owner to remove you. For a site hosted by yeix, you can also write to
+      <a href="mailto:info@yeix.io">info@yeix.io</a> from the email address on your account and name the site.</p>
+
+      <h2>What is deleted</h2>
+      <p>Your profile, sign-ins and everything else tied to your account on that site are deleted. You choose whether
+      your posts, comments and photos are deleted too, or stay on the site without your name. Copies in backups the
+      site's owner keeps go when those backups are replaced.</p>
+
+      <p class="small"><a href="/privacy">Privacy</a></p>
+    </main>
+  </body>
+</html>

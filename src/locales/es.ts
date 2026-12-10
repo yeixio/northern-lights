@@ -842,6 +842,19 @@ const es: Dictionary = {
   "{n} days": { one: "1 día", other: "{n} días" },
   "{n} members": { one: "1 miembro", other: "{n} miembros" },
   "{n} files": { one: "1 archivo", other: "{n} archivos" },
+  "On": "Activado",
+  "Off": "Desactivado",
+  "No HTTPS": "Sin HTTPS",
+  "Couldn't check": "No se pudo comprobar",
+  "Visitors with a current browser get it automatically. Checked at {0}.": "Los visitantes con un navegador actual lo obtienen automáticamente. Comprobado en {0}.",
+  "Your site is encrypted, but not against future quantum computers. This is usually fixed by updating the web server in front of Northern Lights (Caddy 2.10 or newer, or nginx with OpenSSL 3.5 or newer), or by removing a setting that limits which key exchanges it allows.": "Tu sitio está cifrado, pero no frente a futuros ordenadores cuánticos. Normalmente se arregla actualizando el servidor web que está delante de Northern Lights (Caddy 2.10 o posterior, o nginx con OpenSSL 3.5 o posterior) o quitando un ajuste que limita los intercambios de claves que permite.",
+  "Your site isn't using HTTPS, so what people send to it isn't encrypted at all. The install guide's Caddy option sets up HTTPS for free.": "Tu sitio no usa HTTPS, así que lo que la gente le envía no está cifrado. La opción de Caddy de la guía de instalación configura HTTPS gratis.",
+  "The server couldn't reach its own address ({0}), which some home routers block. To check yourself, open your site in Chrome, press F12 and choose Security: \"Key exchange\" should say X25519MLKEM768.": "El servidor no pudo llegar a su propia dirección ({0}), algo que bloquean algunos routers domésticos. Para comprobarlo tú, abre tu sitio en Chrome, pulsa F12 y elige Seguridad: el intercambio de claves debería decir X25519MLKEM768.",
+  "This server's Node.js is too old to run the check. Updating to Node.js 22.20 or newer fixes that.": "El Node.js de este servidor es demasiado antiguo para la comprobación. Actualizar a Node.js 22.20 o posterior lo soluciona.",
+  "Post-quantum encryption": "Cifrado poscuántico",
+  "What is post-quantum encryption?": "¿Qué es el cifrado poscuántico?",
+  "Encryption keeps what people send to and see on your site private. Post-quantum encryption also protects it from quantum computers, which may one day be able to unlock traffic that someone records today. Current Chrome, Edge, Firefox and Safari use it automatically when your server offers it. Nobody has to do anything.": "El cifrado mantiene en privado lo que la gente envía y ve en tu sitio. El cifrado poscuántico además lo protege de los ordenadores cuánticos, que algún día podrían descifrar tráfico que alguien grabe hoy. Las versiones actuales de Chrome, Edge, Firefox y Safari lo usan automáticamente cuando tu servidor lo ofrece. Nadie tiene que hacer nada.",
+  "Check again": "Comprobar de nuevo",
 };
 
 export default es;

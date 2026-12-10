@@ -842,6 +842,19 @@ const de: Dictionary = {
   "{n} days": { one: "1 Tag", other: "{n} Tage" },
   "{n} members": { one: "1 Mitglied", other: "{n} Mitglieder" },
   "{n} files": { one: "1 Datei", other: "{n} Dateien" },
+  "On": "An",
+  "Off": "Aus",
+  "No HTTPS": "Kein HTTPS",
+  "Couldn't check": "Prüfung nicht möglich",
+  "Visitors with a current browser get it automatically. Checked at {0}.": "Besucher mit einem aktuellen Browser bekommen sie automatisch. Geprüft auf {0}.",
+  "Your site is encrypted, but not against future quantum computers. This is usually fixed by updating the web server in front of Northern Lights (Caddy 2.10 or newer, or nginx with OpenSSL 3.5 or newer), or by removing a setting that limits which key exchanges it allows.": "Deine Seite ist verschlüsselt, aber nicht gegen künftige Quantencomputer. Meist hilft es, den Webserver vor Northern Lights zu aktualisieren (Caddy 2.10 oder neuer, oder nginx mit OpenSSL 3.5 oder neuer) oder eine Einstellung zu entfernen, die die erlaubten Schlüsselaustausche einschränkt.",
+  "Your site isn't using HTTPS, so what people send to it isn't encrypted at all. The install guide's Caddy option sets up HTTPS for free.": "Deine Seite nutzt kein HTTPS, also ist nichts verschlüsselt, was Leute an sie senden. Die Caddy-Option in der Installationsanleitung richtet HTTPS kostenlos ein.",
+  "The server couldn't reach its own address ({0}), which some home routers block. To check yourself, open your site in Chrome, press F12 and choose Security: \"Key exchange\" should say X25519MLKEM768.": "Der Server konnte seine eigene Adresse ({0}) nicht erreichen, was manche Heimrouter blockieren. Zum Selbstprüfen öffne deine Seite in Chrome, drücke F12 und wähle Sicherheit: Beim Schlüsselaustausch sollte X25519MLKEM768 stehen.",
+  "This server's Node.js is too old to run the check. Updating to Node.js 22.20 or newer fixes that.": "Das Node.js dieses Servers ist zu alt für die Prüfung. Ein Update auf Node.js 22.20 oder neuer behebt das.",
+  "Post-quantum encryption": "Post-Quanten-Verschlüsselung",
+  "What is post-quantum encryption?": "Was ist Post-Quanten-Verschlüsselung?",
+  "Encryption keeps what people send to and see on your site private. Post-quantum encryption also protects it from quantum computers, which may one day be able to unlock traffic that someone records today. Current Chrome, Edge, Firefox and Safari use it automatically when your server offers it. Nobody has to do anything.": "Verschlüsselung hält privat, was Leute an deine Seite senden und dort sehen. Post-Quanten-Verschlüsselung schützt das auch vor Quantencomputern, die eines Tages Datenverkehr entschlüsseln könnten, den jemand heute aufzeichnet. Aktuelle Versionen von Chrome, Edge, Firefox und Safari nutzen sie automatisch, wenn dein Server sie anbietet. Niemand muss etwas tun.",
+  "Check again": "Erneut prüfen",
 };
 
 export default de;

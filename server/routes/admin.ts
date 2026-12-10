@@ -3,6 +3,7 @@ import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import { Readable } from "node:stream";
 import { createBackup } from "../backup.js";
+import { checkEncryption } from "../encryption.js";
 import type { Storage } from "../storage.js";
 import { clearTwoStep } from "./twostep.js";
 import { homeSchema, themeSchema } from "../appearance.js";
@@ -62,6 +63,10 @@ export const adminRoutes = (storage: Storage) => new Hono<AppEnv>()
     await c.get("db").updateTable("site_settings").set(set).where("id", "=", 1).execute();
     return c.json({ ok: true });
   })
+
+  // Whether visitors get post-quantum encryption: the server connects to its
+  // own public address like a current browser and reports the key exchange.
+  .get("/encryption", async (c) => c.json(await checkEncryption(siteUrl(c))))
 
   // Email settings. The password is never sent back, only whether one is saved.
   .get("/mail", async (c) => {

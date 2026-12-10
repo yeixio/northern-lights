@@ -1868,3 +1868,42 @@ describe("backup and restore", () => {
     }
   });
 });
+
+const { checkEncryption, canOfferPostQuantum } = await import("./encryption.js");
+const tlsMod = await import("node:tls");
+const { execFileSync } = await import("node:child_process");
+
+describe("post-quantum encryption check", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nl-tls-"));
+  execFileSync("openssl", ["req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes", "-days", "1", "-subj", "/CN=localhost",
+    "-keyout", path.join(dir, "key.pem"), "-out", path.join(dir, "cert.pem")], { stdio: "ignore" });
+  const creds = { key: fs.readFileSync(path.join(dir, "key.pem")), cert: fs.readFileSync(path.join(dir, "cert.pem")) };
+  /** A TLS server offering the given key exchanges; returns its https:// address. */
+  async function server(ecdhCurve: string) {
+    const s = tlsMod.createServer({ ...creds, ecdhCurve }, (socket) => socket.end());
+    await new Promise<void>((resolve) => s.listen(0, "127.0.0.1", resolve));
+    servers.push(s);
+    return `https://localhost:${(s.address() as { port: number }).port}`;
+  }
+  const servers: import("node:tls").Server[] = [];
+  after(() => {
+    servers.forEach((s) => s.close());
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  test("says on, off, no HTTPS or couldn't check", { skip: !canOfferPostQuantum() && "this Node has no ML-KEM" }, async () => {
+    assert.equal((await checkEncryption(await server("X25519MLKEM768:X25519"))).status, "on");
+    assert.equal((await checkEncryption(await server("X25519:P-256"))).status, "off");
+    assert.equal((await checkEncryption("http://localhost:1")).status, "no_https");
+    const closed = await checkEncryption("https://localhost:1", 2000);
+    assert.deepEqual([closed.status, "reason" in closed && closed.reason], ["unknown", "unreachable"]);
+  });
+
+  test("only admins can run it", async () => {
+    assert.equal((await client().get("/api/admin/encryption")).status, 401);
+    // The test server is plain HTTP, so the admin's check says so.
+    const r = await admin.get("/api/admin/encryption");
+    assert.equal(r.status, 200);
+    assert.equal(r.data.status, "no_https");
+  });
+});

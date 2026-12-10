@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeft, Check, ImagePlus, Lock, Mail, MessageCircle, Send, Trash2 } from "lucide-react";
+import { ArrowLeft, Check, ImagePlus, Info, Lock, Mail, MessageCircle, RefreshCw, Send, ShieldCheck, Trash2 } from "lucide-react";
 import { api, errorText } from "../../lib/api";
 import { uploadFiles } from "../../lib/storage";
 import { useSite } from "../../lib/site";
@@ -8,7 +8,7 @@ import { useAuth } from "../../auth/AuthProvider";
 import type { SiteSettings as Settings } from "../../lib/types";
 import SiteLogo from "../../components/SiteLogo";
 import { Field, Segmented, Toggle } from "../../components/ui";
-import { LANGUAGES, t } from "../../lib/i18n";
+import { LANGUAGES, msg, t } from "../../lib/i18n";
 import { rich } from "../../lib/rich";
 
 type Details = Pick<Settings, "site_name" | "tagline" | "logo_url" | "contact_email" | "footer_text" | "show_credit" | "language">;
@@ -168,6 +168,7 @@ export default function SiteSettings() {
           </form>
 
           <EmailSettings />
+          <EncryptionStatus />
         </div>
 
         <Preview form={form} />
@@ -410,6 +411,92 @@ function EmailSettings() {
         </form>
       )}
       {status && <p className={`text-sm ${status.ok ? "text-primary-700" : "text-rose-600"}`}>{status.text}</p>}
+    </section>
+  );
+}
+
+type Encryption =
+  | { status: "on" | "off" | "no_https"; host: string }
+  | { status: "unknown"; host: string; reason: "unsupported" | "unreachable" };
+
+const BADGES: Record<Encryption["status"], { text: string; className: string }> = {
+  on: { text: msg("On"), className: "bg-emerald-100 text-emerald-800" },
+  off: { text: msg("Off"), className: "bg-amber-100 text-amber-900" },
+  no_https: { text: msg("No HTTPS"), className: "bg-rose-100 text-rose-800" },
+  unknown: { text: msg("Couldn't check"), className: "bg-ink-100 text-ink-600" },
+};
+
+/** An info button that explains a term on hover, focus or tap. */
+function InfoTip({ label, children }: { label: string; children: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <span className="relative inline-flex" onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}>
+      <button
+        type="button"
+        aria-label={label}
+        aria-expanded={open}
+        aria-describedby={open ? "info-tip" : undefined}
+        className="rounded-full p-0.5 text-ink-400 hover:text-ink-700 focus-visible:text-ink-700"
+        onClick={() => setOpen(!open)}
+        onFocus={() => setOpen(true)}
+        onBlur={() => setOpen(false)}
+        onKeyDown={(e) => e.key === "Escape" && setOpen(false)}
+      >
+        <Info size={15} />
+      </button>
+      {open && (
+        <span id="info-tip" role="tooltip" className="absolute top-full left-1/2 z-20 mt-2 w-72 -translate-x-1/2 rounded-lg bg-ink-900 p-3 text-xs leading-relaxed font-normal text-white shadow-lg">
+          {children}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** Whether visitors get post-quantum encryption, checked by the server against its own public address. */
+function EncryptionStatus() {
+  const [state, setState] = useState<Encryption | null>(null);
+  const [checking, setChecking] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  async function check() {
+    setChecking(true);
+    setError(null);
+    try {
+      setState(await api.get<Encryption>("/api/admin/encryption"));
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setChecking(false);
+    }
+  }
+  useEffect(() => { void check(); }, []);
+
+  const badge = state && BADGES[state.status];
+  let hint = "";
+  if (state?.status === "on") hint = t("Visitors with a current browser get it automatically. Checked at {0}.", [state.host]);
+  if (state?.status === "off") hint = t("Your site is encrypted, but not against future quantum computers. This is usually fixed by updating the web server in front of Northern Lights (Caddy 2.10 or newer, or nginx with OpenSSL 3.5 or newer), or by removing a setting that limits which key exchanges it allows.");
+  if (state?.status === "no_https") hint = t("Your site isn't using HTTPS, so what people send to it isn't encrypted at all. The install guide's Caddy option sets up HTTPS for free.");
+  if (state?.status === "unknown" && state.reason === "unreachable") hint = t("The server couldn't reach its own address ({0}), which some home routers block. To check yourself, open your site in Chrome, press F12 and choose Security: \"Key exchange\" should say X25519MLKEM768.", [state.host]);
+  if (state?.status === "unknown" && state.reason === "unsupported") hint = t("This server's Node.js is too old to run the check. Updating to Node.js 22.20 or newer fixes that.");
+
+  return (
+    <section className="card space-y-4 p-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="flex items-center gap-2 text-lg font-semibold">
+          <ShieldCheck size={18} /> {t("Post-quantum encryption")}
+          <InfoTip label={t("What is post-quantum encryption?")}>
+            {t("Encryption keeps what people send to and see on your site private. Post-quantum encryption also protects it from quantum computers, which may one day be able to unlock traffic that someone records today. Current Chrome, Edge, Firefox and Safari use it automatically when your server offers it. Nobody has to do anything.")}
+          </InfoTip>
+        </h2>
+        {badge && !checking && <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${badge.className}`}>{t(badge.text)}</span>}
+      </div>
+      <p className="text-sm text-ink-600" aria-live="polite">
+        {checking ? t("Checking…") : error ?? hint}
+      </p>
+      <button type="button" className="btn-secondary" disabled={checking} onClick={() => void check()}>
+        <RefreshCw size={16} /> {t("Check again")}
+      </button>
     </section>
   );
 }

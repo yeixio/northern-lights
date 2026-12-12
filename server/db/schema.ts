@@ -295,6 +295,46 @@ export interface NotificationsTable {
   created_at: string;
 }
 
+/** A device that uses secret chats. Keys are base64; see src/lib/e2e/keys.ts. */
+export interface E2eDevicesTable {
+  id: string;
+  user_id: string;
+  session_id: string;
+  name: string;
+  identity: string;
+  signed_prekey: string;
+  pq_prekey: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface E2ePrekeysTable {
+  device_id: string;
+  kind: "x25519" | "mlkem";
+  key_id: number;
+  pub: string;
+  sig: string | null;
+}
+
+export interface SecretChatsTable {
+  id: string;
+  initiator_id: string;
+  initiator_device: string;
+  peer_id: string;
+  peer_device: string | null;
+  created_at: string;
+  accepted_at: string | null;
+}
+
+export interface SecretEnvelopesTable {
+  id: string;
+  chat_id: string;
+  from_device: string;
+  to_device: string;
+  envelope: string;
+  created_at: string;
+}
+
 export interface Database {
   users: UsersTable;
   sessions: SessionsTable;
@@ -324,6 +364,10 @@ export interface Database {
   chat_groups: ChatGroupsTable;
   chat_group_members: ChatGroupMembersTable;
   chat_group_messages: ChatGroupMessagesTable;
+  e2e_devices: E2eDevicesTable;
+  e2e_prekeys: E2ePrekeysTable;
+  secret_chats: SecretChatsTable;
+  secret_envelopes: SecretEnvelopesTable;
 }
 
 export type User = Selectable<UsersTable>;

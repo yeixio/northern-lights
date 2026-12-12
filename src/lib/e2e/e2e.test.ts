@@ -10,6 +10,9 @@ import type { PrekeyLookup } from "./pqxdh.js";
 import { CryptoError, dh, hkdf, kemDecapsulate, kemEncapsulate, kemPair } from "./primitives.js";
 import { MAX_SKIP } from "./ratchet.js";
 import { safetyNumber } from "./safety.js";
+import { Keyring, KEEP_OLD_FOR, LOW, ROTATE_AFTER, TARGET } from "./keyring.js";
+import { importStorageKey, MemoryBackend, newRawStorageKey, SealedStore } from "./store.js";
+import { bundleFromWire } from "./wire.js";
 import {
   acceptSession, decryptMessage, encryptMessage, loadSession, startSession, storeSession,
   type Envelope, type Session,
@@ -287,5 +290,91 @@ describe("safety numbers", () => {
     assert.match(one.join(""), /^\d{60}$/);
     const other = safetyNumber({ identity: anna, stableId: "site/anna" }, { identity: newIdentity().public, stableId: "site/ben" });
     assert.notDeepEqual(one, other);
+  });
+});
+
+describe("the device's sealed store", () => {
+  const store = async (backend = new MemoryBackend(), prefix = "https://family.example/") =>
+    ({ backend, store: new SealedStore(backend, await importStorageKey(newRawStorageKey()), prefix) });
+
+  test("values are sealed on disk and come back as they were", async () => {
+    const { backend, store: s } = await store();
+    await s.put("sessions/chat1", { words: "between us", n: 3 });
+    assert.deepEqual(await s.get("sessions/chat1"), { words: "between us", n: 3 });
+    const raw = [...backend.data.values()].join();
+    assert.ok(!raw.includes("between us"));
+    assert.deepEqual(await s.list("sessions/"), ["sessions/chat1"]);
+    assert.equal(await s.get("missing"), undefined);
+  });
+
+  test("a value moved to another name, or opened with another key, is refused", async () => {
+    const { backend, store: s } = await store();
+    await s.put("a", { x: 1 });
+    backend.data.set("https://family.example/b", backend.data.get("https://family.example/a")!);
+    await assert.rejects(s.get("b"), CryptoError);
+    const other = new SealedStore(backend, await importStorageKey(newRawStorageKey()), "https://family.example/");
+    await assert.rejects(other.get("a"), CryptoError);
+  });
+
+  test("each site has its own part of the store, and clearing one leaves the others", async () => {
+    const backend = new MemoryBackend();
+    const key = await importStorageKey(newRawStorageKey());
+    const family = new SealedStore(backend, key, "https://family.example/");
+    const club = new SealedStore(backend, key, "https://club.example/");
+    await family.put("keyring", 1);
+    await club.put("keyring", 2);
+    await family.clear();
+    assert.equal(await family.get("keyring"), undefined);
+    assert.equal(await club.get("keyring"), 2);
+  });
+});
+
+describe("the device's keyring", () => {
+  const sealed = async () => new SealedStore(new MemoryBackend(), await importStorageKey(newRawStorageKey()), "s/");
+
+  test("a new device uploads its keys and a full set of one-time keys, then nothing until it runs low", async () => {
+    const s = await sealed();
+    const t = Date.UTC(2026, 11, 12);
+    const ring = await Keyring.open(s, t);
+    const first = (await ring.upload("Phone", null, t))!;
+    assert.equal(first.one_time.length, TARGET);
+    assert.equal(first.pq_one_time.length, TARGET);
+    assert.equal(await ring.upload("Phone", { one_time: TARGET, pq_one_time: TARGET }, t + 1000), null);
+    const top = (await ring.upload("Phone", { one_time: LOW - 1, pq_one_time: TARGET }, t + 2000))!;
+    assert.equal(top.one_time.length, TARGET - LOW + 1);
+    assert.equal(top.pq_one_time.length, 0);
+    // Reopened from the store, it is the same device.
+    const again = await Keyring.open(s, t + 3000);
+    assert.deepEqual(again.identity.public, ring.identity.public);
+  });
+
+  test("signed prekeys change weekly; old ones still open offers for 30 days", async () => {
+    const t = Date.UTC(2026, 11, 12);
+    const ring = await Keyring.open(await sealed(), t);
+    const first = (await ring.upload("Phone", null, t))!;
+    const later = (await ring.upload("Phone", { one_time: TARGET, pq_one_time: TARGET }, t + ROTATE_AFTER + 1))!;
+    assert.notEqual(later.signed_prekey.id, first.signed_prekey.id);
+    assert.ok(ring.signedPrekey(first.signed_prekey.id));
+    assert.ok(ring.pqPrekey(first.pq_prekey.id));
+    await ring.upload("Phone", { one_time: TARGET, pq_one_time: TARGET }, t + ROTATE_AFTER + KEEP_OLD_FOR + 2);
+    assert.equal(ring.signedPrekey(first.signed_prekey.id), undefined);
+    assert.ok(ring.signedPrekey(later.signed_prekey.id));
+  });
+
+  test("a chat started from what the keyring uploaded opens, and its one-time keys are then gone", async () => {
+    const anna = new Device();
+    const ring = await Keyring.open(await sealed());
+    const up = (await ring.upload("Phone", null))!;
+    const bundle = bundleFromWire({
+      identity: up.identity, signed_prekey: up.signed_prekey,
+      pq_prekey: { ...up.pq_one_time[0], one_time: true }, one_time_prekey: up.one_time[0],
+    });
+    const first = await encryptMessage(startSession(anna.identity, bundle), utf8("hello"), CTX);
+    const accepted = await acceptSession(ring, first.envelope, CTX);
+    assert.equal(fromUtf8(accepted.plaintext), "hello");
+    await ring.used(accepted.used);
+    assert.equal(ring.oneTimePrekey(up.one_time[0].id), undefined);
+    assert.equal(ring.pqPrekey(up.pq_one_time[0].id), undefined);
+    await assert.rejects(acceptSession(ring, first.envelope, CTX), CryptoError);
   });
 });

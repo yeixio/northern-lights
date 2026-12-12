@@ -457,6 +457,61 @@ export const migrations: Record<string, Migration> = {
       await db.schema.alterTable("files").addColumn("poisoned_size", "integer", (c) => c.notNull().defaultTo(0)).execute();
     },
   },
+  "2026_12_12_018_secret_chats": {
+    async up(db: Kysely<any>) {
+      // Secret chats (docs/secret-chats.md). The site keeps public keys and
+      // sealed envelopes only; it never has a key that opens them.
+      // A device that uses secret chats, tied to the sign-in it was set up on.
+      await db.schema
+        .createTable("e2e_devices")
+        .addColumn("id", "text", (c) => c.primaryKey())
+        .addColumn("user_id", "text", (c) => c.notNull().references("users.id").onDelete("cascade"))
+        .addColumn("session_id", "text", (c) => c.notNull().references("sessions.id").onDelete("cascade"))
+        .addColumn("name", "text", (c) => c.notNull())
+        .addColumn("identity", "text", (c) => c.notNull()) // JSON {sign, dh, binding}, base64
+        .addColumn("signed_prekey", "text", (c) => c.notNull()) // JSON {id, pub, sig}
+        .addColumn("pq_prekey", "text", (c) => c.notNull()) // JSON {id, pub, sig}, the last-resort ML-KEM key
+        .addColumn("created_at", "text", (c) => c.notNull())
+        .addColumn("updated_at", "text", (c) => c.notNull())
+        .execute();
+      await db.schema.createIndex("e2e_devices_user_idx").on("e2e_devices").column("user_id").execute();
+      await db.schema.createIndex("e2e_devices_session_idx").on("e2e_devices").column("session_id").unique().execute();
+      // One-time public prekeys, each handed out once.
+      await db.schema
+        .createTable("e2e_prekeys")
+        .addColumn("device_id", "text", (c) => c.notNull().references("e2e_devices.id").onDelete("cascade"))
+        .addColumn("kind", "text", (c) => c.notNull()) // "x25519" | "mlkem"
+        .addColumn("key_id", "integer", (c) => c.notNull())
+        .addColumn("pub", "text", (c) => c.notNull())
+        .addColumn("sig", "text")
+        .addPrimaryKeyConstraint("e2e_prekeys_pk", ["device_id", "kind", "key_id"])
+        .execute();
+      // A secret chat between two devices; peer_device is set when one of the peer's devices accepts.
+      await db.schema
+        .createTable("secret_chats")
+        .addColumn("id", "text", (c) => c.primaryKey())
+        .addColumn("initiator_id", "text", (c) => c.notNull().references("users.id").onDelete("cascade"))
+        .addColumn("initiator_device", "text", (c) => c.notNull().references("e2e_devices.id").onDelete("cascade"))
+        .addColumn("peer_id", "text", (c) => c.notNull().references("users.id").onDelete("cascade"))
+        .addColumn("peer_device", "text", (c) => c.references("e2e_devices.id").onDelete("cascade"))
+        .addColumn("created_at", "text", (c) => c.notNull())
+        .addColumn("accepted_at", "text")
+        .execute();
+      await db.schema.createIndex("secret_chats_initiator_idx").on("secret_chats").column("initiator_device").execute();
+      await db.schema.createIndex("secret_chats_peer_idx").on("secret_chats").column("peer_id").execute();
+      // Sealed envelopes waiting for a device to fetch them.
+      await db.schema
+        .createTable("secret_envelopes")
+        .addColumn("id", "text", (c) => c.primaryKey())
+        .addColumn("chat_id", "text", (c) => c.notNull().references("secret_chats.id").onDelete("cascade"))
+        .addColumn("from_device", "text", (c) => c.notNull().references("e2e_devices.id").onDelete("cascade"))
+        .addColumn("to_device", "text", (c) => c.notNull().references("e2e_devices.id").onDelete("cascade"))
+        .addColumn("envelope", "text", (c) => c.notNull())
+        .addColumn("created_at", "text", (c) => c.notNull())
+        .execute();
+      await db.schema.createIndex("secret_envelopes_to_idx").on("secret_envelopes").columns(["to_device", "created_at"]).execute();
+    },
+  },
 };
 
 export const migrationProvider: MigrationProvider = {

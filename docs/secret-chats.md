@@ -5,8 +5,8 @@ devices, like Telegram's secret chats. The site only stores and forwards
 envelopes it can't open. Regular messages, group chats, posts and photos keep
 the server-side protection described in [encryption.md](encryption.md).
 
-This page describes the protocol. The screens and server routes come in later
-changes.
+This page describes the protocol and the site's part. The screens come in
+later changes.
 
 ## Protocol
 
@@ -47,3 +47,59 @@ Envelopes carry a version number (`v: 1`). Signal's post-quantum ratchet
 Tests: `src/lib/e2e/e2e.test.ts` checks the building blocks against RFC 7748
 (X25519) and RFC 5869 (HKDF), and checks chats for out-of-order and late
 messages, replays, tampering, swapped keys and moved messages.
+
+## The site's part
+
+The site is a directory of public keys and a mailbox for sealed envelopes
+(`server/routes/secret.ts`). It checks only the shape of what it is given;
+the devices check every signature and decrypt.
+
+A secret chat device belongs to the sign-in it was set up on: signing out, or
+removing the device in Account, deletes its keys, its chats, and anything
+waiting for it.
+
+| Route | What it does |
+| --- | --- |
+| `GET /api/e2e/device` | This device's setup and how many one-time keys the site still has |
+| `PUT /api/e2e/device` | Sets up the device, refreshes its prekeys, adds one-time keys (at most 200 of each kind) |
+| `DELETE /api/e2e/device` | Removes secret chats from this device |
+| `GET /api/e2e/users/:id/devices` | Someone's devices and identity keys (empty if either blocked the other) |
+| `POST /api/e2e/devices/:id/bundle` | Hands out a bundle, using up one one-time key of each kind; 20 an hour per pair of people |
+| `GET /api/e2e/chats` | This device's chats, and offers made to it |
+| `POST /api/e2e/chats` | Offers a chat: `{ id, peer_id, offers: [{ device_id, envelope }] }`, one per device of theirs |
+| `POST /api/e2e/chats/:id/accept` | The first device to accept gets the chat; the others' offers are withdrawn |
+| `DELETE /api/e2e/chats/:id` | Ends a chat for both people |
+| `POST /api/e2e/envelopes` | Sends `{ chat_id, envelope }` to the other device |
+| `GET /api/e2e/envelopes` | Envelopes waiting for this device, oldest first |
+| `POST /api/e2e/envelopes/ack` | `{ ids }`: the device has them, so the site deletes them |
+
+Every message is bound to `"<chat id>/<from device>/<to device>"`, so the
+chat id is chosen by the starting device. Envelopes nobody fetches are
+deleted after 30 days. Site backups leave all four secret chat tables out:
+the keys that open the chats are on the devices, and restoring one-time keys
+that were already handed out would let them be used twice. Sites that have
+all this list `secret-chats` in `/.well-known/northern-lights`.
+
+## On the device
+
+Each device keeps its secret chat keys and chats in a sealed store
+(`src/lib/e2e/store.ts`): values in IndexedDB, each sealed with AES-256-GCM
+under one storage key and bound to its own name. The storage key is kept:
+
+- in the phone apps, in the iOS Keychain (after first unlock, this device
+  only, so never in iCloud or on a new phone) or under a key that never
+  leaves the Android Keystore (`src/hub/native.ts`). If secure storage doesn't
+  work on a phone, secret chats are refused there rather than kept somewhere
+  weaker.
+- in browsers, as a non-extractable WebCrypto key in IndexedDB. The site's
+  storage is marked persistent so the browser doesn't clear it to save space.
+
+The keyring (`src/lib/e2e/keyring.ts`) makes the identity once, new signed
+prekeys every week (keeping replaced ones for 30 days, as long as an unopened
+offer can wait on the site), and tops the site back up to 100 one-time keys
+of each kind when it holds fewer than 20. One-time keys are deleted from the
+device once a chat started with them has opened.
+
+Forgetting the storage key (signing out with "Remove secret chats", clearing
+the site's data, deleting the app) makes the device's secret chats
+unreadable for good.

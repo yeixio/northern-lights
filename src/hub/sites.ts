@@ -1,7 +1,7 @@
 import { t } from "../lib/i18n";
 import { useSyncExternalStore } from "react";
 import type { Author, InviteInfo, Profile } from "../lib/types";
-import { keep } from "./native";
+import { keep, readKept } from "./native";
 
 // The Northern Lights app keeps one sign-in per site and talks to each site's
 // own API directly (docs/app-api.md). This file holds that list of sites and
@@ -38,7 +38,7 @@ const MIN_API = 1;
 
 function read(): Site[] {
   try {
-    return JSON.parse(localStorage.getItem(KEY) ?? "[]") as Site[];
+    return JSON.parse(readKept(KEY) ?? "[]") as Site[];
   } catch {
     return [];
   }
@@ -50,11 +50,6 @@ const listeners = new Set<() => void>();
 function write(next: Site[]) {
   sites = next;
   keep(KEY, JSON.stringify(next));
-  try {
-    localStorage.setItem(KEY, JSON.stringify(next));
-  } catch {
-    // Private windows can refuse storage; the list still works until the tab closes.
-  }
   listeners.forEach((fn) => fn());
 }
 

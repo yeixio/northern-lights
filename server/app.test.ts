@@ -2259,6 +2259,18 @@ describe("secret chats", () => {
     await ben.del("/api/e2e/device");
   });
 
+  test("the site takes what a device's keyring uploads", async () => {
+    const phone = await browser(friendId);
+    const store = new e2e.SealedStore(new e2e.MemoryBackend(), await e2e.importStorageKey(e2e.newRawStorageKey()), "site/");
+    const ring = await e2e.Keyring.open(store);
+    const res = await phone.put("/api/e2e/device", await ring.upload("Phone", null));
+    assert.equal(res.status, 200);
+    assert.equal(res.data.device.one_time, e2e.TARGET);
+    assert.equal(res.data.device.pq_one_time, e2e.TARGET);
+    assert.equal(await ring.upload("Phone", res.data.device), null);
+    await phone.del("/api/e2e/device");
+  });
+
   test("the site says it has secret chats", async () => {
     assert.ok((await anon.get("/.well-known/northern-lights")).data.features.includes("secret-chats"));
   });

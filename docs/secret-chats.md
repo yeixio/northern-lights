@@ -79,3 +79,27 @@ deleted after 30 days. Site backups leave all four secret chat tables out:
 the keys that open the chats are on the devices, and restoring one-time keys
 that were already handed out would let them be used twice. Sites that have
 all this list `secret-chats` in `/.well-known/northern-lights`.
+
+## On the device
+
+Each device keeps its secret chat keys and chats in a sealed store
+(`src/lib/e2e/store.ts`): values in IndexedDB, each sealed with AES-256-GCM
+under one storage key and bound to its own name. The storage key is kept:
+
+- in the phone apps, in the iOS Keychain (after first unlock, this device
+  only, so never in iCloud or on a new phone) or under a key that never
+  leaves the Android Keystore (`src/hub/native.ts`). If secure storage doesn't
+  work on a phone, secret chats are refused there rather than kept somewhere
+  weaker.
+- in browsers, as a non-extractable WebCrypto key in IndexedDB. The site's
+  storage is marked persistent so the browser doesn't clear it to save space.
+
+The keyring (`src/lib/e2e/keyring.ts`) makes the identity once, new signed
+prekeys every week (keeping replaced ones for 30 days, as long as an unopened
+offer can wait on the site), and tops the site back up to 100 one-time keys
+of each kind when it holds fewer than 20. One-time keys are deleted from the
+device once a chat started with them has opened.
+
+Forgetting the storage key (signing out with "Remove secret chats", clearing
+the site's data, deleting the app) makes the device's secret chats
+unreadable for good.

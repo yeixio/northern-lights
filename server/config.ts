@@ -37,6 +37,17 @@ export const config = {
   setupToken: env.SETUP_TOKEN || undefined,
   /** Total size of all uploads, in bytes; 0 for no limit. */
   storageQuotaBytes: Number(env.STORAGE_QUOTA_MB ?? 0) * 1024 * 1024,
+  /**
+   * Photos are kept at most this many pixels wide or tall, recompressed and
+   * without their EXIF data (location and camera details), like Facebook does.
+   * OPTIMIZE_PHOTOS=false keeps every photo exactly as it was uploaded.
+   */
+  photos: {
+    optimize: env.OPTIMIZE_PHOTOS !== "false",
+    maxPx: Number(env.PHOTO_MAX_PX ?? 2560),
+  },
+  /** For hosted sites: lets the hosting service read /api/storage with "Authorization: Bearer <token>". */
+  usageToken: env.USAGE_TOKEN || undefined,
   /** Read-only: people can sign in and look, but nothing can be posted, uploaded or changed. */
   readOnly: env.READ_ONLY === "true",
   storage: {

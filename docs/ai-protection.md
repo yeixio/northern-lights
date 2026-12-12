@@ -1,7 +1,7 @@
 # Protecting photos: watermarks, AI signals and poisoning
 
-Admins find three options under **Admin › Site settings › Photo protection**.
-All three are off until an admin turns them on. They apply to every photo
+Admins find these options under **Admin › Site settings › Photo protection**.
+All of them are off until an admin turns them on. They apply to every photo
 members post. Whoever posted a photo, and admins, still get it clean at full
 size when signed in on the website. Profile photos, the logo and the header
 picture are left alone.
@@ -24,6 +24,32 @@ next to the form shows your newest photo as others will see it.
   photos' own size).
 - Text needs a font on the server. The Docker image has one; on a server
   without any, install `fonts-dejavu-core` (Debian and Ubuntu) or `dejavu-sans-fonts` (Fedora).
+
+## Hidden watermark
+
+A watermark nobody can see. Each copy others see carries your site's number
+and the photo's own number, hidden in the photo's fine texture. Under
+**Check a photo**, an admin can drop in a photo found anywhere else and see
+whether it came from the site, who posted it and when, with a link to the post.
+
+- It survives resizing, recompressing (JPEG, WebP), and screenshots of the
+  whole photo.
+- It usually doesn't survive cropping, squashing, filters, heavy editing, or an
+  AI redrawing the photo. Very smooth pictures, like illustrations or a clear
+  sky, have little texture to hide it in, so there it is faint and may not
+  be readable.
+- Photos also get a copyright line (`© <site name>. All rights reserved.`)
+  and a credit in their XMP metadata. That is easy to strip, but anyone who
+  looks at a photo's details sees it.
+- The site's number is picked the first time it is turned on and never
+  changes, so photos marked earlier keep reading as the site's.
+- It can be on with or without the visible watermark.
+
+How it works: the photo is looked at as about a thousand 8 x 8 blocks, and in
+each block a few middle-frequency DCT coefficients are nudged up or down to
+carry one of 48 bits (site, photo and a check sum). Every bit is spread over
+about 21 blocks, and reading takes their majority. Busy blocks are nudged more
+than flat ones, where the change would show. The code is in `server/hiddenmark.ts`.
 
 ## Ask AI companies not to train on photos
 

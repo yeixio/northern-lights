@@ -922,6 +922,19 @@ const es: Dictionary = {
   "Save photo protection": "Guardar la protección de fotos",
   "Add the address of the poisoning service first": "Añade primero la dirección del servicio de envenenamiento",
   "This server can't process photos": "Este servidor no puede procesar fotos",
+  "Hidden watermark": "Marca de agua oculta",
+  "Hides your site and the photo's ID in every photo others see, where nobody can see it. It survives resizing, recompressing and screenshots, but usually not cropping or heavy editing. Photos also get a copyright line in their details.": "Oculta tu sitio y el identificador de la foto en cada foto que ven los demás, sin que nadie lo note. Resiste cambios de tamaño, recompresión y capturas de pantalla, pero normalmente no recortes ni ediciones fuertes. Las fotos también llevan una línea de copyright en sus detalles.",
+  "Check a photo": "Comprobar una foto",
+  "Found one of your photos somewhere else? See if it carries your hidden watermark.": "¿Has encontrado una de tus fotos en otro sitio? Comprueba si lleva tu marca de agua oculta.",
+  "Choose a photo": "Elegir una foto",
+  "No hidden watermark found. The photo may not be from your site, or it was cropped or edited too much to read.": "No se encontró ninguna marca de agua oculta. Puede que la foto no sea de tu sitio, o que se haya recortado o editado demasiado para leerla.",
+  "This photo carries a hidden watermark from another Northern Lights site, not yours.": "Esta foto lleva la marca de agua oculta de otro sitio de Northern Lights, no del tuyo.",
+  "This photo came from your site, but it has since been deleted.": "Esta foto salió de tu sitio, pero ya se ha borrado.",
+  "This photo came from your site.": "Esta foto salió de tu sitio.",
+  "Posted by {0} on {1}.": "Publicada por {0} el {1}.",
+  "Uploaded on {0}.": "Subida el {0}.",
+  "Open the post": "Abrir la publicación",
+  "Open the album": "Abrir el álbum",
 };
 
 export default es;

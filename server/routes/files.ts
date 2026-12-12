@@ -4,7 +4,9 @@ import { sql } from "kysely";
 import { requireAdmin, requireUser, sameSecret, type AppEnv } from "../auth.js";
 import { config } from "../config.js";
 import { now, type DB } from "../db/index.js";
-import { canResize, ensureVariant, heicToJpeg, makeVariants, optimizePhoto, pickWidth } from "../images.js";
+import { canResize, ensureProtected, ensureVariant, heicToJpeg, makeVariants, optimizePhoto, pickWidth, removeProtected } from "../images.js";
+import { NO_AI, photoProtection, siteProtection } from "../protection.js";
+import { queuePoison } from "../poison.js";
 import { validFileSignature } from "../signing.js";
 import type { Storage } from "../storage.js";
 
@@ -36,10 +38,11 @@ async function isPublicFile(db: DB, key: string) {
   return Boolean(row);
 }
 
-/** Bytes used by every upload and its smaller copies. */
+/** Bytes used by every upload and its smaller and protected copies. */
 export async function storageUsed(db: DB) {
   const row = await db.selectFrom("files")
-    .select((eb) => eb.fn.sum<number | string | null>(eb("size", "+", eb.ref("copies_size"))).as("total")).executeTakeFirst();
+    .select((eb) => eb.fn.sum<number | string | null>(eb(eb(eb("size", "+", eb.ref("copies_size")), "+", eb.ref("protected_size")), "+", eb.ref("poisoned_size"))).as("total"))
+    .executeTakeFirst();
   return Number(row?.total ?? 0);
 }
 
@@ -53,6 +56,30 @@ export async function storageUsage(db: DB) {
 /** Counts a smaller copy of a photo toward the site's storage. */
 export const countCopy = (db: DB, key: string) => (size: number) =>
   db.updateTable("files").set((eb) => ({ copies_size: eb("copies_size", "+", size) })).where("key", "=", key).execute();
+
+/** Counts a protected copy of a photo toward the site's storage. */
+const countProtected = (db: DB, key: string) => (size: number) =>
+  db.updateTable("files").set((eb) => ({ protected_size: eb("protected_size", "+", size) })).where("key", "=", key).execute();
+
+/**
+ * Makes sure a photo's protected copies were made with the current settings
+ * (`tag`), removing the old ones when they weren't. Null means the photo
+ * should have none.
+ */
+export async function syncProtected(db: DB, storage: Storage, key: string, had: string | null, tag: string | null) {
+  if (had === tag) return;
+  // Only one request gets to swap the tag, so the old copies go once and the sizes add up.
+  const res = await db.updateTable("files").set({ protected_tag: tag, protected_size: 0 })
+    .where("key", "=", key).where((eb) => had === null ? eb("protected_tag", "is", null) : eb("protected_tag", "=", had))
+    .executeTakeFirst();
+  if (Number(res.numUpdatedRows) > 0) await removeProtected(storage, key);
+}
+
+/** Removes every protected copy, after the settings change. They are made again when next asked for. */
+export async function dropAllProtected(db: DB, storage: Storage) {
+  const rows = await db.selectFrom("files").select(["key", "protected_tag"]).where("protected_tag", "is not", null).execute();
+  for (const f of rows) await syncProtected(db, storage, f.key, f.protected_tag, null);
+}
 
 /**
  * Room a photo's smaller copies take next to the photo itself: they are WebP
@@ -86,6 +113,7 @@ export async function saveUpload(db: DB, storage: Storage, ownerId: string, file
     .values({ key, owner_id: ownerId, mime, size: data.length, created_at: now() }).execute();
   // The copies are made after the upload is answered, so posting stays quick.
   void makeVariants(storage, key, mime, countCopy(db, key)).catch(() => undefined);
+  if (canResize(mime) && (await siteProtection(db)).poison.enabled) queuePoison(db, storage, key);
   return { key, url: `/files/${key}`, type: mime.startsWith("video/") ? "video" as const : "image" as const };
 }
 
@@ -141,10 +169,22 @@ export const fileRoutes = (storage: Storage) => new Hono<AppEnv>()
       "X-Content-Type-Options": "nosniff",
       "Content-Security-Policy": "default-src 'none'; sandbox",
     };
+    const site = await siteProtection(db);
+    if (site.no_ai) headers["X-Robots-Tag"] = NO_AI;
+
+    // Watermark, "no AI training" metadata and poisoning, when the site has them on (server/protection.ts).
+    const protection = canResize(meta.mime) ? await photoProtection(db, storage, key, meta.poisoned_size > 0) : null;
+    if (site.poison.enabled && meta.poisoned_size === 0 && canResize(meta.mime)) queuePoison(db, storage, key);
+    await syncProtected(db, storage, key, meta.protected_tag, protection?.tag ?? null);
+    // Whoever posted the photo, and admins, still get it clean at full size.
+    const viewer = c.get("user");
+    const clean = Boolean(viewer && (viewer.is_admin || viewer.id === meta.owner_id));
 
     // ?w=480 asks for a smaller copy of a photo; anything that can't be resized comes back as it is.
     const width = canResize(meta.mime) ? pickWidth(c.req.query("w")) : null;
-    const variant = width ? await ensureVariant(storage, key, width, countCopy(db, key)) : null;
+    const variant = width
+      ? await (protection ? ensureProtected(storage, key, width, protection, countProtected(db, key)) : ensureVariant(storage, key, width, countCopy(db, key)))
+      : protection && !clean ? await ensureProtected(storage, key, "full", protection, countProtected(db, key)) : null;
     if (variant) {
       const small = await storage.get(variant.key);
       if (small) {

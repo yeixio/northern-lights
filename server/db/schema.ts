@@ -129,6 +129,8 @@ export interface SiteSettingsTable {
   mail: string | null; // JSON, see mailSettingsSchema in server/mail.ts
   /** Who can join from the public page, see SIGNUP_MODES in server/routes/auth.ts. */
   signup_mode: Generated<"invite" | "request" | "open">;
+  /** JSON watermark and "no AI training" settings, see server/protection.ts. */
+  image_protection: string | null;
   updated_at: string;
 }
 
@@ -238,6 +240,12 @@ export interface FilesTable {
   size: number;
   /** Bytes taken by the photo's smaller copies (server/images.ts). */
   copies_size: Generated<number>;
+  /** Which protection settings made the photo's protected copies, null for none. */
+  protected_tag: string | null;
+  /** Bytes taken by those copies. */
+  protected_size: Generated<number>;
+  /** Size of the copy the poisoning service sent back (server/poison.ts), 0 while there is none. */
+  poisoned_size: Generated<number>;
   created_at: string;
 }
 

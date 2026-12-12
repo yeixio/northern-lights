@@ -1295,6 +1295,161 @@ describe("albums and files", () => {
   });
 });
 
+describe("photo protection", () => {
+  const off = { watermark: { enabled: false, kind: "text", text: "", position: "bottom-right", opacity: 0.5, size: "medium" }, no_ai: false, poison: { enabled: false, url: "", token: "" } };
+  const bytesOf = async (res: Response) => Buffer.from(await res.arrayBuffer());
+  const until = async (check: () => Promise<boolean>) => {
+    for (let i = 0; i < 200 && !(await check()); i++) await new Promise((r) => setTimeout(r, 50));
+  };
+  async function upload(as: ReturnType<typeof client>, color = "#3366aa") {
+    const { default: sharp } = await import("sharp");
+    const photo = await sharp({ create: { width: 1600, height: 1000, channels: 3, background: color } }).jpeg().toBuffer();
+    const form = new FormData();
+    form.append("file", new File([new Uint8Array(photo)], "p.jpg", { type: "image/jpeg" }));
+    return (await as.post("/api/uploads", form)).data[0].url as string;
+  }
+  after(async () => {
+    await admin.put("/api/admin/protection", off);
+  });
+
+  test("is off until an admin turns it on", async () => {
+    const got = await admin.get("/api/admin/protection");
+    assert.equal(got.data.watermark.enabled, false);
+    assert.equal(got.data.no_ai, false);
+    assert.equal(got.data.poison.enabled, false);
+    assert.equal((await friend.get("/api/admin/protection")).status, 403);
+    assert.equal((await friend.put("/api/admin/protection", off)).status, 403);
+    const robots = await app.request("/robots.txt");
+    assert.equal(robots.status, 200);
+    assert.ok(!(await robots.text()).includes("GPTBot"));
+    const url = await upload(admin);
+    const res = await app.request(url, { headers: { cookie: friend.cookie() } });
+    assert.equal(res.headers.get("x-robots-tag"), null);
+    assert.equal(res.headers.get("content-type"), "image/jpeg");
+  });
+
+  test("watermarks what others see and asks AI not to train on it", async () => {
+    const { default: sharp } = await import("sharp");
+    const url = await upload(admin);
+    const plain = await bytesOf(await app.request(`${url}?w=960`, { headers: { cookie: friend.cookie() } }));
+    const settings = { ...off, watermark: { ...off.watermark, enabled: true, text: "Smith family", position: "center", opacity: 1, size: "large" }, no_ai: true };
+    assert.equal((await admin.put("/api/admin/protection", settings)).status, 200);
+
+    const marked = await app.request(`${url}?w=960`, { headers: { cookie: friend.cookie() } });
+    assert.equal(marked.headers.get("x-robots-tag"), "noai, noimageai");
+    const markedBytes = await bytesOf(marked);
+    assert.notDeepEqual(markedBytes, plain);
+    const meta = await sharp(markedBytes).metadata();
+    assert.equal(meta.width, 960);
+    assert.ok(meta.xmp?.toString().includes("DMI-PROHIBITED-AIMLTRAINING"));
+    // The middle of a flat blue photo now has white letters on it.
+    const { data, info } = await sharp(markedBytes).raw().toBuffer({ resolveWithObject: true });
+    let bright = 0;
+    for (let y = info.height / 2 - 30; y < info.height / 2 + 10; y++) {
+      for (let x = 300; x < 660; x++) if (data[(y * info.width + x) * info.channels] > 200) bright++;
+    }
+    assert.ok(bright > 100, `${bright} bright pixels`);
+    // The copies count toward the site's storage.
+    const key = url.slice("/files/".length);
+    assert.ok((await db.selectFrom("files").select("protected_size").where("key", "=", key).executeTakeFirstOrThrow()).protected_size > 0);
+
+    // Full size: a watermarked copy for others, the clean photo for whoever posted it and admins.
+    const full = await app.request(url, { headers: { cookie: friend.cookie() } });
+    assert.equal(full.headers.get("content-type"), "image/webp");
+    assert.equal((await sharp(await bytesOf(full)).metadata()).width, 1600);
+    const clean = await app.request(url, { headers: { cookie: admin.cookie() } });
+    assert.equal(clean.headers.get("content-type"), "image/jpeg");
+
+    // Pages and robots.txt carry the same request.
+    const robots = await (await app.request("/robots.txt")).text();
+    assert.match(robots, /User-agent: GPTBot\nDisallow: \//);
+    assert.match(robots, /User-agent: \*\nAllow: \//);
+    assert.ok(withSiteMeta("<title>x</title>", { site_name: "S", tagline: null, logo_url: null }, "https://s.example", undefined, true)
+      .includes(`<meta name="robots" content="noai, noimageai" />`));
+
+    // Turned off again, the protected copies go and the photo is served as before.
+    assert.equal((await admin.put("/api/admin/protection", off)).status, 200);
+    const leftovers = () => fs.readdirSync(config.storage.localDir).filter((f) => f.startsWith(`${key}.`) && f.includes(".p."));
+    await until(async () => leftovers().length === 0
+      && (await db.selectFrom("files").select("protected_tag").where("key", "=", key).executeTakeFirstOrThrow()).protected_tag === null);
+    const row = await db.selectFrom("files").select(["protected_tag", "protected_size"]).where("key", "=", key).executeTakeFirstOrThrow();
+    assert.deepEqual([row.protected_tag, row.protected_size], [null, 0]);
+    assert.deepEqual(leftovers(), []);
+    assert.deepEqual(await bytesOf(await app.request(`${url}?w=960`, { headers: { cookie: friend.cookie() } })), plain);
+  });
+
+  test("profile photos are never watermarked", async () => {
+    const url = await upload(friend);
+    const plain = await bytesOf(await app.request(`${url}?w=480`, { headers: { cookie: friend.cookie() } }));
+    await db.updateTable("users").set({ avatar_url: url }).where("id", "=", friendId).execute();
+    await admin.put("/api/admin/protection", { ...off, watermark: { ...off.watermark, enabled: true, opacity: 1 } });
+    assert.deepEqual(await bytesOf(await app.request(`${url}?w=480`, { headers: { cookie: admin.cookie() } })), plain);
+    await admin.put("/api/admin/protection", off);
+    await db.updateTable("users").set({ avatar_url: null }).where("id", "=", friendId).execute();
+  });
+
+  test("previews the settings before they are saved", async () => {
+    const { default: sharp } = await import("sharp");
+    const res = await app.request("/api/admin/protection/preview", {
+      method: "POST", headers: { cookie: admin.cookie(), "content-type": "application/json" },
+      body: JSON.stringify({ ...off, watermark: { ...off.watermark, enabled: true, position: "tiled" } }),
+    });
+    assert.equal(res.headers.get("content-type"), "image/webp");
+    assert.equal((await sharp(await bytesOf(res)).metadata()).width, 960);
+  });
+
+  test("sends photos to the admin's poisoning service and serves what comes back", async () => {
+    const { default: sharp } = await import("sharp");
+    const http = await import("node:http");
+    const seen: string[] = [];
+    // A stand-in for a GPU running Mist: turns every photo red.
+    const service = http.createServer(async (req, res) => {
+      seen.push(req.headers.authorization ?? "");
+      const chunks: Buffer[] = [];
+      for await (const c of req) chunks.push(c as Buffer);
+      const meta = await sharp(Buffer.concat(chunks)).metadata().catch(() => null);
+      if (!meta) return void res.writeHead(400).end("not a photo");
+      const out = await sharp({ create: { width: meta.width!, height: meta.height!, channels: 3, background: "#ff0000" } }).png().toBuffer();
+      res.writeHead(200, { "content-type": "image/png" }).end(out);
+    });
+    await new Promise<void>((r) => service.listen(0, "127.0.0.1", r));
+    const serviceUrl = `http://127.0.0.1:${(service.address() as { port: number }).port}/protect`;
+    const poison = { enabled: true, url: serviceUrl, token: "s3cret" };
+    try {
+      // A hosted site's admin can't point the server inside its own network.
+      assert.equal((await admin.post("/api/admin/protection/poison-test", { url: serviceUrl, token: "" })).status, 202);
+      await until(async () => !(await admin.get("/api/admin/protection/poison-test")).data.running);
+      assert.match((await admin.get("/api/admin/protection/poison-test")).data.error, /POISON_PRIVATE_URLS/);
+
+      config.poisonPrivateUrls = true;
+      assert.equal((await admin.put("/api/admin/protection", { ...off, poison: { ...poison, url: "" } })).status, 400);
+      const url = await upload(admin, "#2266ee");
+      const key = url.slice("/files/".length);
+      assert.equal((await admin.put("/api/admin/protection", { ...off, poison })).status, 200);
+      const got = (await admin.get("/api/admin/protection")).data;
+      assert.deepEqual([got.poison.token, got.poison.has_token], ["", true]);
+      // Saving again without retyping the token keeps it.
+      assert.equal((await admin.put("/api/admin/protection", { ...off, poison: { ...poison, token: "" } })).status, 200);
+
+      const { poisonIdle } = await import("./poison.js");
+      await app.request(`${url}?w=480`, { headers: { cookie: friend.cookie() } });
+      await poisonIdle();
+      await until(async () => (await db.selectFrom("files").select("poisoned_size").where("key", "=", key).executeTakeFirstOrThrow()).poisoned_size > 0);
+      assert.ok(seen.includes("Bearer s3cret"));
+
+      // Every copy others see is now made from the service's version; the poster still gets the original.
+      const red = await sharp(await bytesOf(await app.request(`${url}?w=480`, { headers: { cookie: friend.cookie() } }))).stats();
+      assert.ok(red.channels[0].mean > 200 && red.channels[2].mean < 60, "served copy comes from the poisoned photo");
+      assert.equal((await app.request(url, { headers: { cookie: admin.cookie() } })).headers.get("content-type"), "image/jpeg");
+      assert.equal((await admin.get("/api/admin/protection")).data.poisoned > 0, true);
+    } finally {
+      config.poisonPrivateUrls = false;
+      service.close();
+      await admin.put("/api/admin/protection", off);
+    }
+  });
+});
+
 describe("admin", () => {
   test("site settings are admin-only and public to read", async () => {
     assert.equal((await friend.put("/api/admin/site", { site_name: "Hacked" })).status, 403);
@@ -1621,7 +1776,8 @@ describe("hosted sites", () => {
   };
 
   const used = async () => Number((await db.selectFrom("files")
-    .select((eb) => eb.fn.sum<number>(eb("size", "+", eb.ref("copies_size"))).as("t")).executeTakeFirst())?.t ?? 0);
+    .select((eb) => eb.fn.sum<number>(eb(eb(eb("size", "+", eb.ref("copies_size")), "+", eb.ref("protected_size")), "+", eb.ref("poisoned_size"))).as("t"))
+    .executeTakeFirst())?.t ?? 0);
 
   test("uploads stop when the site's storage is full", async () => {
     const before = await used();

@@ -7,6 +7,7 @@ import { useSite } from "../../lib/site";
 import { useAuth } from "../../auth/AuthProvider";
 import type { SignupMode, SiteSettings as Settings } from "../../lib/types";
 import SiteLogo from "../../components/SiteLogo";
+import PhotoProtection from "./PhotoProtection";
 import { Field, Segmented, Toggle } from "../../components/ui";
 import { LANGUAGES, msg, t } from "../../lib/i18n";
 import { rich } from "../../lib/rich";
@@ -170,6 +171,7 @@ export default function SiteSettings() {
             </div>
           </form>
 
+          <PhotoProtection />
           <EmailSettings />
           <EncryptionStatus />
         </div>

@@ -445,6 +445,18 @@ export const migrations: Record<string, Migration> = {
       await db.schema.alterTable("users").addColumn("join_note", "text").execute();
     },
   },
+
+  "2026_12_12_017_image_protection": {
+    async up(db: Kysely<any>) {
+      // Watermark and "no AI training" settings, see server/protection.ts.
+      await db.schema.alterTable("site_settings").addColumn("image_protection", "text").execute();
+      // Which settings made a photo's protected copies, and the room they take.
+      await db.schema.alterTable("files").addColumn("protected_tag", "text").execute();
+      await db.schema.alterTable("files").addColumn("protected_size", "integer", (c) => c.notNull().defaultTo(0)).execute();
+      // Size of the copy the poisoning service sent back, 0 while there is none.
+      await db.schema.alterTable("files").addColumn("poisoned_size", "integer", (c) => c.notNull().defaultTo(0)).execute();
+    },
+  },
 };
 
 export const migrationProvider: MigrationProvider = {

@@ -1,0 +1,7 @@
+{
+  "_comment": "Northern Lights' answers to Apple's export compliance questions, filed by mobile/scripts/declare-encryption.py for every uploaded build. Secret chats (docs/secret-chats.md) use only published, standard algorithms (X25519, ML-KEM-768, Ed25519, AES-256-GCM, SHA-2, HKDF) from open-source libraries (@noble/curves, @noble/hashes, @noble/post-quantum, WebCrypto). Changing an answer here files a new declaration with Apple.",
+  "appDescription": "Northern Lights Social is a private social app for family and community sites. It uses HTTPS to talk to the sites, and offers opt-in end-to-end encrypted secret chats between two people. All encryption uses published, standard algorithms (X25519, ML-KEM-768, Ed25519, AES-256-GCM, SHA-2, HKDF) from open-source libraries and the platform's Web Crypto API. The app contains no proprietary or non-standard cryptography.",
+  "containsProprietaryCryptography": false,
+  "containsThirdPartyCryptography": true,
+  "availableOnFrenchStore": true
+}

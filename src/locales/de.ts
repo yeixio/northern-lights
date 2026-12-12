@@ -977,8 +977,10 @@ const de: Dictionary = {
   "They match: mark as verified": "Sie stimmen überein: als überprüft markieren",
   "Start secret chat": "Geheimen Chat beginnen",
   "{0} hasn't set up secret chats yet. Once they have, you can start one.": "{0} hat geheime Chats noch nicht eingerichtet. Sobald das passiert ist, kannst du einen beginnen.",
-  "A secret chat with {0} is end-to-end encrypted. Only this phone and the device {1} accepts it on can read it, not the site or anyone who runs it.": "Ein geheimer Chat mit {0} ist Ende-zu-Ende-verschlüsselt. Nur dieses Handy und das Gerät, auf dem {1} ihn annimmt, können ihn lesen, nicht die Seite und niemand, der sie betreibt.",
-  "It stays on these two devices: it won't show on your other devices, and it is gone if you sign out or delete the app. You can make messages disappear after they're read.": "Er bleibt auf diesen zwei Geräten: Er erscheint nicht auf deinen anderen Geräten und ist weg, wenn du dich abmeldest oder die App löschst. Nachrichten können nach dem Lesen verschwinden.",
+  "A secret chat with {0} is end-to-end encrypted. Only this device and the one {1} accepts it on can read it, not the site or anyone who runs it.": "Ein geheimer Chat mit {0} ist Ende-zu-Ende-verschlüsselt. Nur dieses Gerät und das, auf dem {1} ihn annimmt, können ihn lesen, nicht die Seite und niemand, der sie betreibt.",
+  "It stays on these two devices: it won't show on your other devices, and it is gone if you sign out here. You can make messages disappear after they're read.": "Er bleibt auf diesen zwei Geräten: Er erscheint nicht auf deinen anderen Geräten und ist weg, wenn du dich hier abmeldest. Nachrichten können nach dem Lesen verschwinden.",
+  "This secret chat isn't on this device.": "Dieser geheime Chat ist nicht auf diesem Gerät.",
+  "Secret chats aren't ready in this browser yet.": "Geheime Chats sind in diesem Browser noch nicht bereit.",
   "Remove {0} from the app? You can add it again any time, but secret chats on it will be gone for good.": "{0} aus der App entfernen? Du kannst die Seite jederzeit wieder hinzufügen, aber geheime Chats darauf sind dann für immer weg.",
 };
 

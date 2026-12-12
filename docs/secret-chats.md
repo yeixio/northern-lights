@@ -5,8 +5,8 @@ devices, like Telegram's secret chats. The site only stores and forwards
 envelopes it can't open. Regular messages, group chats, posts and photos keep
 the server-side protection described in [encryption.md](encryption.md).
 
-In the phone app, the lock button in a conversation starts one. The website
-gets the same screens next.
+The lock button in a conversation starts one, in the phone app and on the
+website.
 
 ## Protocol
 
@@ -119,3 +119,16 @@ disappearing messages on both sides), a new timer, or "delete these".
 The app sets up secret chats on each site that has them the first time it
 opens the inbox, so people can start one with anyone using this version.
 Signing out of a site in the app deletes its secret chats on the phone.
+
+## On the website
+
+The website uses the same engine and screens (`src/lib/secretWeb.ts`,
+`src/components/SecretThread.tsx`). Each browser someone signs in on is its
+own device, named after the browser ("Firefox on Mac"), set up the first time
+they open Messages. Signing out deletes that browser's secret chats, and the
+site deletes its half with the sign-in.
+
+A website's keys are only as safe as the code the site sends to the browser,
+and whoever runs the site could change that code. The phone apps come from
+the stores and don't load code from the site, so they are the stronger choice,
+and the website says so in each secret chat.

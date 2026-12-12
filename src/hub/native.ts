@@ -74,3 +74,42 @@ export function keep(key: string, value: string) {
     // Private windows can refuse storage; the value still works until the tab closes.
   }
 }
+
+const SECRET_CHAT_KEY = "nl-secret-chats-key";
+
+/**
+ * The key that seals this device's secret chats (src/lib/e2e/store.ts). In
+ * the apps it is kept in the Keychain or Keystore, and only there: if the
+ * phone's secure storage doesn't work, secret chats are refused rather than
+ * kept somewhere weaker. In a browser it is a non-extractable WebCrypto key.
+ */
+export async function secretChatStorageKey(): Promise<CryptoKey> {
+  const { browserStorageKey, importStorageKey, newRawStorageKey } = await import("../lib/e2e/store");
+  const { b64, unb64 } = await import("../lib/e2e/bytes");
+  if (!isNative) return browserStorageKey();
+  const broken = new Error("This phone's secure storage isn't working, so secret chats can't be used on it");
+  let value: string | null;
+  try {
+    value = (await SecureStore.get({ key: SECRET_CHAT_KEY })).value;
+  } catch {
+    throw broken;
+  }
+  if (value === null) {
+    value = b64(newRawStorageKey());
+    try {
+      await SecureStore.set({ key: SECRET_CHAT_KEY, value });
+    } catch {
+      throw broken;
+    }
+  }
+  return importStorageKey(unb64(value));
+}
+
+/** Forgets the secret chat key, so this device's secret chats can never be opened again. */
+export async function forgetSecretChatStorageKey() {
+  if (!isNative) {
+    const { forgetBrowserStorageKey } = await import("../lib/e2e/store");
+    return forgetBrowserStorageKey();
+  }
+  await SecureStore.remove({ key: SECRET_CHAT_KEY }).catch(() => undefined);
+}

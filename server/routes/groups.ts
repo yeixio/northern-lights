@@ -1,3 +1,4 @@
+import { vaultOf } from "../atrest.js";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
@@ -168,7 +169,7 @@ export const groupRoutes = new Hono<AppEnv>()
     if (!body.content && body.media_urls.length === 0) throw new HTTPException(400, { message: "Write something or add a photo" });
     const t = now();
     await db.insertInto("chat_group_messages").values({
-      id: newId(), group_id: group.id, sender_id: user.id, content: body.content,
+      id: newId(), group_id: group.id, sender_id: user.id, content: vaultOf(db).sealText(body.content),
       media_urls: JSON.stringify(body.media_urls), created_at: t,
     }).execute();
     // Writing means the sender has seen everything up to here.

@@ -1,3 +1,4 @@
+import { vaultOf } from "../atrest.js";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
@@ -124,7 +125,7 @@ export const moderationRoutes = new Hono<AppEnv>()
     }
     await db.insertInto("reports").values({
       id: newId(), reporter_id: user.id, kind: body.kind, target_id: body.id, target_user_id: target.userId,
-      excerpt: excerpt(target.text), reason: body.reason, status: "open", created_at: now(),
+      excerpt: body.kind === "message" ? vaultOf(db).sealText(excerpt(target.text)) : excerpt(target.text), reason: body.reason, status: "open", created_at: now(),
     }).execute();
 
     // Tell the admins by email when the site can send email; the queue is on the website either way.

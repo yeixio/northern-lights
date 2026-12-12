@@ -150,7 +150,7 @@ export default function SetPassword({ mode }: { mode: "setup" | "welcome" | "res
           <p>{t("Moving a site, or bringing one back?")}</p>
           <label className={`mt-1 inline-block cursor-pointer font-medium text-primary-700 underline ${restoring ? "pointer-events-none opacity-60" : ""}`}>
             {restoring ? t("Restoring. Keep this page open…") : t("Restore from a backup")}
-            <input type="file" accept=".gz,.tgz,application/gzip" className="sr-only" disabled={restoring} onChange={(e) => void restore(e.target.files?.[0])} />
+            <input type="file" accept=".gz,.tgz,.enc,application/gzip" className="sr-only" disabled={restoring} onChange={(e) => void restore(e.target.files?.[0])} />
           </label>
         </div>
       )}

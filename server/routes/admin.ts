@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import { Readable } from "node:stream";
-import { createBackup } from "../backup.js";
+import { backupsEncrypted, createBackup } from "../backup.js";
 import { checkEncryption } from "../encryption.js";
 import type { Storage } from "../storage.js";
 import { clearTwoStep } from "./twostep.js";
@@ -35,10 +35,12 @@ export const adminRoutes = (storage: Storage) => new Hono<AppEnv>()
   // it is for the website only, like the rest of the admin pages.
   .get("/backup", (c) => {
     const day = now().slice(0, 10);
+    // With encryption at rest the backup is encrypted with ENCRYPTION_KEY (docs/encryption.md).
+    const encrypted = backupsEncrypted(c.get("db"));
     return new Response(Readable.toWeb(createBackup(c.get("db"), storage)) as ReadableStream, {
       headers: {
-        "content-type": "application/gzip",
-        "content-disposition": `attachment; filename="northern-lights-backup-${day}.tar.gz"`,
+        "content-type": encrypted ? "application/octet-stream" : "application/gzip",
+        "content-disposition": `attachment; filename="northern-lights-backup-${day}.tar.gz${encrypted ? ".enc" : ""}"`,
         "cache-control": "no-store",
       },
     });

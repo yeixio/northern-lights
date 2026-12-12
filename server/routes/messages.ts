@@ -1,3 +1,4 @@
+import { vaultOf } from "../atrest.js";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
@@ -85,7 +86,7 @@ export const messageRoutes = new Hono<AppEnv>()
       throw new HTTPException(403, { message: "This person isn't accepting messages from you." });
     }
     await db.insertInto("messages").values({
-      id: newId(), sender_id: user.id, recipient_id: recipient.id, content: body.content,
+      id: newId(), sender_id: user.id, recipient_id: recipient.id, content: vaultOf(db).sealText(body.content),
       media_urls: JSON.stringify(body.media_urls), read: 0, created_at: now(),
     }).execute();
     publish({ type: "messages", userIds: [user.id, recipient.id] });

@@ -9,12 +9,18 @@ import { migrations } from "./db/migrations.js";
 import type { Database } from "./db/schema.js";
 import { forgetSigningKey } from "./signing.js";
 import type { Storage } from "./storage.js";
+import { BackupKeyError, DATA_KEY, encryptBackup, openBackup, sealRow, vaultOf, type Vault } from "./atrest.js";
 
 // A backup is one .tar.gz file with everything a site holds:
 //
 //   backup.json            what made it, when, and which migrations it has
 //   tables/<name>.ndjson   one JSON row per line
 //   files/<key>            every uploaded photo and video
+//
+// Inside, everything is plain: values the site keeps encrypted are decrypted
+// as they are read. On a site with encryption at rest (server/atrest.ts) the
+// whole file is then encrypted with the site's ENCRYPTION_KEY, and restoring
+// it needs that same key.
 //
 // It doesn't depend on the database (SQLite or Postgres) or on where uploads
 // live (a folder or a bucket), so it also moves a site from one to the other.
@@ -110,7 +116,9 @@ async function* backupParts(db: DB, storage: Storage): AsyncGenerator<Buffer> {
   const tables: Record<string, Buffer> = {};
   const counts: Record<string, number> = {};
   for (const table of BACKUP_TABLES) {
-    const rows = await db.selectFrom(table).selectAll().execute();
+    let rows: Record<string, unknown>[] = await db.selectFrom(table).selectAll().execute();
+    // The data key only fits this site's master key; the site restoring the backup keeps its own.
+    if (table === "secrets") rows = rows.filter((r) => r.name !== DATA_KEY);
     counts[table] = rows.length;
     tables[table] = Buffer.from(rows.map((r) => JSON.stringify(r)).join("\n"));
   }
@@ -129,10 +137,15 @@ async function* backupParts(db: DB, storage: Storage): AsyncGenerator<Buffer> {
   yield Buffer.alloc(BLOCK * 2);
 }
 
-/** The whole site as a .tar.gz stream. */
+/** The whole site as a .tar.gz stream, encrypted when the site has encryption at rest. */
 export function createBackup(db: DB, storage: Storage) {
-  return Readable.from(backupParts(db, storage)).pipe(createGzip());
+  const gz = Readable.from(backupParts(db, storage)).pipe(createGzip());
+  const master = vaultOf(db).master;
+  return master ? gz.pipe(encryptBackup(master)) : gz;
 }
+
+/** Whether backups from this site are encrypted. */
+export const backupsEncrypted = (db: DB) => vaultOf(db).master !== null;
 
 /** Writes a backup to a file. It appears under its name only once it is whole. */
 export async function saveBackup(db: DB, storage: Storage, file: string) {
@@ -141,13 +154,14 @@ export async function saveBackup(db: DB, storage: Storage, file: string) {
   fs.renameSync(partial, file);
 }
 
-const DAILY = /^northern-lights-backup-\d{4}-\d{2}-\d{2}\.tar\.gz$/;
+const DAILY = /^northern-lights-backup-\d{4}-\d{2}-\d{2}\.tar\.gz(\.enc)?$/;
 
 /** Makes today's backup in `dir` unless it is there already, and keeps only the newest `keep`. */
 export async function runDailyBackup(db: DB, storage: Storage, dir: string, keep: number, at = new Date()) {
   fs.mkdirSync(dir, { recursive: true });
-  const file = path.join(dir, `northern-lights-backup-${at.toISOString().slice(0, 10)}.tar.gz`);
-  if (fs.existsSync(file)) return null;
+  const base = path.join(dir, `northern-lights-backup-${at.toISOString().slice(0, 10)}.tar.gz`);
+  const file = backupsEncrypted(db) ? `${base}.enc` : base;
+  if (fs.existsSync(base) || fs.existsSync(`${base}.enc`)) return null;
   await saveBackup(db, storage, file);
   const old = fs.readdirSync(dir).filter((f) => DAILY.test(f)).sort().reverse().slice(Math.max(1, keep));
   for (const f of old) fs.rmSync(path.join(dir, f), { force: true });
@@ -174,8 +188,13 @@ export class RestoreError extends Error {}
  * decides whether that is allowed (an empty site, or an explicit "replace").
  */
 export async function restoreBackup(db: DB, storage: Storage, input: AsyncIterable<Uint8Array>) {
-  const entries = tarEntries(Readable.from(input).pipe(createGunzip()) as AsyncIterable<Buffer>);
-  const first = await entries.next().catch(() => {
+  const plain = Readable.from(openBackup(vaultOf(db).master ?? undefined, input));
+  const gunzip = createGunzip();
+  // A wrong key or a damaged encrypted backup has to reach the reader below, not crash the server.
+  plain.on("error", (err) => gunzip.destroy(err));
+  const entries = tarEntries(plain.pipe(gunzip) as AsyncIterable<Buffer>);
+  const first = await entries.next().catch((err) => {
+    if (err instanceof BackupKeyError) throw new RestoreError(err.message);
     throw new RestoreError("This file is not a Northern Lights backup");
   });
   if (first.done || first.value.name !== "backup.json") throw new RestoreError("This file is not a Northern Lights backup");
@@ -187,7 +206,8 @@ export async function restoreBackup(db: DB, storage: Storage, input: AsyncIterab
   }
 
   // One transaction: a backup that turns out to be damaged halfway leaves the site as it was.
-  const files = await db.transaction().execute((trx) => fill(trx, storage, entries)).catch((err) => {
+  const vault = vaultOf(db);
+  const files = await db.transaction().execute((trx) => fill(trx, storage, entries, vault)).catch((err) => {
     if (err instanceof RestoreError) throw err;
     console.error(err);
     throw new RestoreError("The backup could not be read to the end, so nothing was changed");
@@ -196,9 +216,13 @@ export async function restoreBackup(db: DB, storage: Storage, input: AsyncIterab
   return { ...manifest, files };
 }
 
-async function fill(db: DB, storage: Storage, entries: AsyncIterable<{ name: string; data: Buffer }>) {
-  // Empty every table, last-referenced first, then fill them in order.
-  for (const table of [...BACKUP_SKIPPED, ...[...BACKUP_TABLES].reverse()]) await db.deleteFrom(table).execute();
+async function fill(db: DB, storage: Storage, entries: AsyncIterable<{ name: string; data: Buffer }>, vault: Vault) {
+  // Empty every table, last-referenced first, then fill them in order. This
+  // site's own data key stays: its files and messages are encrypted with it.
+  for (const table of [...BACKUP_SKIPPED, ...[...BACKUP_TABLES].reverse()]) {
+    if (table === "secrets") await db.deleteFrom(table).where("name", "!=", DATA_KEY).execute();
+    else await db.deleteFrom(table).execute();
+  }
   const mimes = new Map<string, string>();
   let files = 0;
   for await (const { name, data } of entries) {
@@ -210,6 +234,10 @@ async function fill(db: DB, storage: Storage, entries: AsyncIterable<{ name: str
         // A backup holds no smaller copies of photos; they are made again, and counted, when first needed.
         rows = rows.map((r) => ("copies_size" in r ? { ...r, copies_size: 0 } : r));
       }
+      // A data key in an older backup belongs to the site it came from.
+      if (table === "secrets") rows = rows.filter((r) => r.name !== DATA_KEY);
+      // Private text is encrypted again with this site's key.
+      rows = rows.map((r) => sealRow(vault, table, r));
       // A reply comes after the comment it answers.
       if (table === "comments") rows = [...rows.filter((r) => !r.parent_id), ...rows.filter((r) => r.parent_id)];
       // Small batches: SQLite limits how many values one statement carries.

@@ -12,7 +12,8 @@ imagePullSecrets: []
 #     MAX_UPLOAD_MB: "100"
 env: {}
 
-# Settings that hold passwords (DATABASE_URL, SMTP_URL, S3_SECRET_ACCESS_KEY...).
+# Settings that hold passwords (DATABASE_URL, SMTP_URL, S3_SECRET_ACCESS_KEY,
+# ENCRYPTION_KEY...).
 # They're stored in a Secret the chart creates.
 secretEnv: {}
 

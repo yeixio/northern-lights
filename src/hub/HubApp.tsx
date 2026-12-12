@@ -17,6 +17,7 @@ import HubAlbums from "./pages/HubAlbums";
 import HubAlbum from "./pages/HubAlbum";
 import HubNotifications from "./pages/HubNotifications";
 import HubPost from "./pages/HubPost";
+import HubApprovals from "./pages/HubApprovals";
 import HubSites from "./pages/HubSites";
 import { SiteLogo } from "./SiteBadge";
 import { useSites } from "./sites";
@@ -149,6 +150,7 @@ export default function HubApp() {
           <Route path="albums" element={<HubAlbums />} />
           <Route path="album" element={<HubAlbum />} />
           <Route path="post" element={<HubPost />} />
+          <Route path="approvals" element={<HubApprovals />} />
           <Route path="sites" element={<HubSites />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />

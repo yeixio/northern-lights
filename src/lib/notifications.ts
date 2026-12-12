@@ -27,6 +27,7 @@ const WHAT: Record<Notification["kind"], string> = {
   event: msg("<0/> added an event"),
   event_reminder: msg("<0/> has an event coming up that you said you'd join"),
   birthday: msg("<0/> has a birthday today"),
+  ai_request: msg("An AI assistant <0/> connected asks for your approval"),
   report: msg("<0/> sent a report for admins to review"),
 };
 

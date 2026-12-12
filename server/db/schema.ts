@@ -131,6 +131,8 @@ export interface SiteSettingsTable {
   signup_mode: Generated<"invite" | "request" | "open">;
   /** JSON watermark and "no AI training" settings, see server/protection.ts. */
   image_protection: string | null;
+  /** 1 when admins may connect AI assistants, see server/assistants.ts. */
+  ai_assistants: Generated<number>;
   updated_at: string;
 }
 
@@ -288,7 +290,7 @@ export interface NotificationsTable {
   id: string;
   user_id: string; // who it is for
   actor_id: string; // who did it
-  kind: "comment" | "also_commented" | "reply" | "mention" | "like" | "joined" | "join_request" | "signed_up" | "report" | "event" | "event_reminder" | "birthday";
+  kind: "comment" | "also_commented" | "reply" | "mention" | "like" | "joined" | "join_request" | "signed_up" | "report" | "event" | "event_reminder" | "birthday" | "ai_request";
   post_id: string | null;
   text: string;
   read: number;
@@ -378,6 +380,70 @@ export interface Database {
   secret_chats: SecretChatsTable;
   secret_envelopes: SecretEnvelopesTable;
   secret_files: SecretFilesTable;
+  ai_clients: AiClientsTable;
+  ai_connections: AiConnectionsTable;
+  ai_tokens: AiTokensTable;
+  ai_codes: AiCodesTable;
+  ai_actions: AiActionsTable;
+}
+
+// ---- AI assistants, see server/assistants.ts ----------------------------------
+
+export type AiAccess = "off" | "read" | "approve" | "full";
+
+export interface AiClientsTable {
+  id: string;
+  name: string;
+  redirect_uris: string; // JSON array
+  created_at: string;
+}
+
+export interface AiConnectionsTable {
+  id: string;
+  name: string;
+  /** The admin who connected it; the assistant acts as them. */
+  user_id: string;
+  client_id: string | null;
+  redirect_host: string | null;
+  access: AiAccess;
+  groups: string; // JSON array of tool groups
+  created_at: string;
+  last_used_at: string | null;
+}
+
+export interface AiTokensTable {
+  id: string; // sha256 of the token
+  connection_id: string;
+  kind: "access" | "refresh" | "key";
+  expires_at: string | null;
+  created_at: string;
+}
+
+export interface AiCodesTable {
+  id: string; // sha256 of the code
+  client_id: string;
+  user_id: string;
+  redirect_uri: string;
+  challenge: string;
+  name: string;
+  access: AiAccess;
+  groups: string;
+  expires_at: string;
+}
+
+export interface AiActionsTable {
+  id: string;
+  connection_id: string | null;
+  connection_name: string;
+  tool: string;
+  args: string; // JSON
+  summary: string;
+  write: number;
+  status: "done" | "failed" | "pending" | "declined" | "expired" | "refused";
+  result: string | null;
+  decided_by: string | null;
+  decided_at: string | null;
+  created_at: string;
 }
 
 export type User = Selectable<UsersTable>;

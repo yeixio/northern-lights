@@ -25,6 +25,8 @@ import Account from "./pages/app/Account";
 import Notifications from "./pages/app/Notifications";
 import PostPage from "./pages/app/PostPage";
 import SiteSettings from "./pages/app/SiteSettings";
+import Assistants from "./pages/app/Assistants";
+import ConnectAssistant from "./pages/app/ConnectAssistant";
 import { SiteProvider } from "./lib/site";
 import PublicPostPage from "./pages/public/PublicPostPage";
 import Contact from "./pages/public/Contact";
@@ -74,6 +76,8 @@ export default function App() {
                 <Route element={<RequireAdmin />}>
                   <Route path="admin" element={<Admin />} />
                   <Route path="admin/site" element={<SiteSettings />} />
+                  <Route path="admin/assistants" element={<Assistants />} />
+                  <Route path="admin/assistants/connect" element={<ConnectAssistant />} />
                 </Route>
               </Route>
             </Route>

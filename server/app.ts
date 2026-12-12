@@ -33,6 +33,7 @@ import { moderationAdminRoutes, moderationRoutes } from "./routes/moderation.js"
 import { notificationRoutes } from "./routes/notifications.js";
 import { publicPostById, publicPosts, publicRoutes } from "./routes/public.js";
 import { socialRoutes } from "./routes/social.js";
+import { assistantAdminRoutes, assistantRequestRoutes, assistantRoutes, type Dispatch } from "./routes/assistants.js";
 
 export function createApp(db: DB, storage: Storage, opts: { serveClient?: boolean } = {}) {
   const app = new Hono<AppEnv>();
@@ -59,10 +60,18 @@ export function createApp(db: DB, storage: Storage, opts: { serveClient?: boolea
   app.use("/api/*", appCors);
   app.use("/files/*", appCors);
   app.use("/.well-known/*", appCors);
+  // AI assistants call the MCP server and sign in from their own origins, with tokens, never cookies.
+  app.use("/mcp", appCors);
+  app.use("/oauth/*", appCors);
 
   app.use("*", loadUser(db));
 
   app.get("/.well-known/northern-lights", async (c) => c.json(await instanceInfo(c)));
+
+  // An AI assistant's tool calls run through the site's own API, as the admin
+  // who connected it (server/assistants.ts), with no session to steal.
+  const dispatch: Dispatch = async (req, userId) => app.fetch(req, { nlAssistant: { userId } });
+  app.route("/", assistantRoutes(storage, dispatch));
 
   const api = new Hono<AppEnv>()
     .use(sameOrigin)
@@ -72,6 +81,8 @@ export function createApp(db: DB, storage: Storage, opts: { serveClient?: boolea
     .route("/public", publicRoutes)
     .route("/admin", adminRoutes(storage))
     .route("/admin", moderationAdminRoutes)
+    .route("/admin/assistants", assistantAdminRoutes())
+    .route("/assistant-requests", assistantRequestRoutes(storage, dispatch))
     .route("/", appRoutes)
     .route("/", accountRoutes(storage))
     .route("/", inviteRoutes)

@@ -38,7 +38,13 @@ export const BACKUP_TABLES = [
   "chat_groups", "chat_group_members", "chat_group_messages",
   "events", "event_rsvps", "reminders_sent",
 ] as const satisfies readonly (keyof Database)[];
-export const BACKUP_SKIPPED = ["pairing_codes", "password_resets"] as const satisfies readonly (keyof Database)[];
+/**
+ * Secret chats stay out too: their keys live only on devices, and restoring
+ * one-time prekeys that were already handed out would let them be used twice.
+ */
+export const BACKUP_SKIPPED = [
+  "pairing_codes", "password_resets", "secret_envelopes", "secret_chats", "e2e_prekeys", "e2e_devices",
+] as const satisfies readonly (keyof Database)[];
 
 interface Manifest {
   format: number;

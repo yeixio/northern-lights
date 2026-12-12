@@ -922,6 +922,17 @@ const de: Dictionary = {
   "Save photo protection": "Fotoschutz speichern",
   "Add the address of the poisoning service first": "Gib zuerst die Adresse des Vergiftungsdienstes ein",
   "This server can't process photos": "Dieser Server kann keine Fotos bearbeiten",
+  "Set up secret chats on this device first": "Richte zuerst geheime Chats auf diesem Gerät ein",
+  "This device already has secret chat keys. Remove them first.": "Dieses Gerät hat schon Schlüssel für geheime Chats. Entferne sie zuerst.",
+  "You can't start a secret chat with this person": "Mit dieser Person kannst du keinen geheimen Chat beginnen",
+  "Pick someone else": "Wähle jemand anderen",
+  "Each offer must be for a different device of this person": "Jedes Angebot muss für ein anderes Gerät dieser Person sein",
+  "That chat id is taken": "Diese Chat-ID ist schon vergeben",
+  "Chat not found": "Chat nicht gefunden",
+  "This chat was accepted on another of your devices": "Dieser Chat wurde auf einem anderen deiner Geräte angenommen",
+  "Waiting for them to accept": "Wartet darauf, dass die andere Person annimmt",
+  "Not base64": "Kein Base64",
+  "Too large": "Zu groß",
 };
 
 export default de;

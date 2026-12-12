@@ -35,6 +35,7 @@ export default function App() {
   return (
     <AuthProvider>
       <ReadOnlyBanner />
+      <StorageBanner />
       <BrowserRouter>
         <SiteProvider>
           <Routes>
@@ -80,6 +81,23 @@ export default function App() {
         </SiteProvider>
       </BrowserRouter>
     </AuthProvider>
+  );
+}
+
+const gb = (bytes: number) => (bytes / 1024 ** 3).toFixed(1);
+
+/** Tells admins when the site's storage is 80% full, and again more firmly at 95%. */
+function StorageBanner() {
+  const { storage, readOnly } = useAuth();
+  if (!storage || readOnly || storage.percent < 80) return null;
+  const vars = [gb(storage.used_bytes), gb(storage.quota_bytes)];
+  const full = storage.percent >= 95;
+  return (
+    <p role="status" className={`px-4 py-2 text-center text-sm ${full ? "bg-red-100 text-red-900" : "bg-amber-100 text-amber-900"}`}>
+      {full
+        ? t("This site's storage is almost full ({0} of {1} GB). Uploads will stop when it's full: remove old photos or videos, or add storage.", vars)
+        : t("This site has used {0} of its {1} GB of storage.", vars)}
+    </p>
   );
 }
 

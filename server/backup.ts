@@ -205,7 +205,11 @@ async function fill(db: DB, storage: Storage, entries: AsyncIterable<{ name: str
     const table = /^tables\/(\w+)\.ndjson$/.exec(name)?.[1] as (typeof BACKUP_TABLES)[number] | undefined;
     if (table && (BACKUP_TABLES as readonly string[]).includes(table)) {
       let rows = data.length ? data.toString().split("\n").map((line) => JSON.parse(line) as Record<string, unknown>) : [];
-      if (table === "files") for (const r of rows) mimes.set(String(r.key), String(r.mime));
+      if (table === "files") {
+        for (const r of rows) mimes.set(String(r.key), String(r.mime));
+        // A backup holds no smaller copies of photos; they are made again, and counted, when first needed.
+        rows = rows.map((r) => ("copies_size" in r ? { ...r, copies_size: 0 } : r));
+      }
       // A reply comes after the comment it answers.
       if (table === "comments") rows = [...rows.filter((r) => !r.parent_id), ...rows.filter((r) => r.parent_id)];
       // Small batches: SQLite limits how many values one statement carries.

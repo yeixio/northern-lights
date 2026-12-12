@@ -146,6 +146,12 @@ export function requireUser(c: Context<AppEnv>): User {
   return user;
 }
 
+/** Compares a secret someone sent with the real one without leaking how much of it matched. */
+export function sameSecret(given: string, expected: string) {
+  const a = Buffer.from(given), b = Buffer.from(expected);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
 export function requireAdmin(c: Context<AppEnv>): User {
   const user = requireUser(c);
   if (!user.is_admin) throw new HTTPException(403, { message: "Admins only" });

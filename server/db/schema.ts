@@ -236,6 +236,8 @@ export interface FilesTable {
   owner_id: string | null;
   mime: string;
   size: number;
+  /** Bytes taken by the photo's smaller copies (server/images.ts). */
+  copies_size: Generated<number>;
   created_at: string;
 }
 

@@ -3,6 +3,8 @@ import type { Dictionary } from "../lib/i18n";
 // German. Each line is the English text from the code and its translation.
 // `npm run i18n` lists what is missing here, or left over.
 const de: Dictionary = {
+  "This site's storage is almost full ({0} of {1} GB). Uploads will stop when it's full: remove old photos or videos, or add storage.": "Der Speicher dieser Seite ist fast voll ({0} von {1} GB). Wenn er voll ist, sind keine Uploads mehr möglich: Lösche alte Fotos oder Videos oder füge Speicher hinzu.",
+  "This site has used {0} of its {1} GB of storage.": "Diese Seite hat {0} ihrer {1} GB Speicher belegt.",
   "This site is read-only for now. You can look around, but not post or change anything.": "Diese Seite ist im Moment schreibgeschützt. Du kannst dich umsehen, aber nichts posten oder ändern.",
   "Switch to light mode": "Zum hellen Modus wechseln",
   "Switch to dark mode": "Zum dunklen Modus wechseln",

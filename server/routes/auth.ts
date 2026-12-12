@@ -1,10 +1,9 @@
-import { timingSafeEqual } from "node:crypto";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import {
   endSession, hashPassword, hashToken, newToken, rateLimit, requireUser, resetExpiry, startSession,
-  verifyPassword, type AppEnv,
+  sameSecret, verifyPassword, type AppEnv,
 } from "../auth.js";
 import { newId, now, type DB } from "../db/index.js";
 import { mailEnabled, sendMail } from "../mail.js";
@@ -14,6 +13,7 @@ import { siteUrl } from "../url.js";
 import { profile } from "../serialize.js";
 import { appUrl } from "../url.js";
 import { config } from "../config.js";
+import { storageUsage } from "./files.js";
 import { RestoreError, restoreBackup } from "../backup.js";
 import { passTwoStep } from "./twostep.js";
 import { noteSignIn, rememberBrowser } from "../devices.js";
@@ -210,6 +210,8 @@ export const authRoutes = (storage: Storage) => new Hono<AppEnv>()
       // A hosted site is claimed with its setup link, not by whoever finds it first.
       setupNeedsLink: !anyUser && Boolean(config.setupToken),
       readOnly: config.readOnly,
+      // Admins are told when a site with a storage limit is getting full.
+      storage: user?.is_admin && config.storageQuotaBytes > 0 ? await storageUsage(db) : undefined,
       mailEnabled: await mailEnabled(db),
     });
   })
@@ -362,7 +364,3 @@ export const authRoutes = (storage: Storage) => new Hono<AppEnv>()
     return c.json({ ok: true });
   });
 
-function sameSecret(given: string, expected: string) {
-  const a = Buffer.from(given), b = Buffer.from(expected);
-  return a.length === b.length && timingSafeEqual(a, b);
-}

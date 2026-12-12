@@ -287,6 +287,8 @@ All settings are environment variables (or lines in `.env`). Everything is optio
 | `MAIL_FROM` | `Northern Lights <no-reply@localhost>` | Sender for emails sent with `SMTP_URL` |
 | `STORAGE` | `local` | `local` or `s3` |
 | `MAX_UPLOAD_MB` | `50` | Largest photo or video allowed |
+| `OPTIMIZE_PHOTOS` | `true` | Photos are kept the way Facebook keeps them: recompressed, turned the right way up, and without their EXIF data (where they were taken, the camera's serial number). A phone photo goes from about 4 MB to about 0.6 MB. `false` keeps every photo exactly as uploaded. To do the same for photos uploaded before, see [Shrinking older photos](#shrinking-older-photos). |
+| `PHOTO_MAX_PX` | `2560` | Photos are kept at most this many pixels wide or tall. `0` keeps their size but still recompresses them and removes their metadata. |
 | `S3_BUCKET`, `S3_REGION`, `S3_ENDPOINT`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_FORCE_PATH_STYLE` | | For `STORAGE=s3`. Works with AWS, Backblaze B2, Cloudflare R2, MinIO and others, and with Google Drive, Dropbox or OneDrive through [rclone](docs/cloud-storage.md). |
 | `SESSION_DAYS` | `30` | How long a login lasts |
 | `INVITE_DAYS` | `14` | How long an invite link works |
@@ -294,12 +296,17 @@ All settings are environment variables (or lines in `.env`). Everything is optio
 | `APP_LINK_URL` | `https://app.yeix.io/add` | Where **Get the app** QR codes point (a page that opens the app) |
 | `S3_PREFIX` | none | A folder for this site's files, for hosts that keep many sites in one bucket |
 | `SETUP_TOKEN` | off | For hosted sites: only the link `/setup?token=<SETUP_TOKEN>` can create the first admin, so nobody else can claim a new site |
-| `STORAGE_QUOTA_MB` | no limit | Total size of all uploads; new uploads are refused once it's reached |
+| `STORAGE_QUOTA_MB` | no limit | Total size of all uploads and the smaller copies of photos; new uploads are refused once it's reached. Admins see a warning at 80% and 95%. |
+| `USAGE_TOKEN` | off | For hosted sites: lets the hosting service read `GET /api/storage` with an `X-Usage-Token` header. Admins can always read it. |
 | `BACKUP_DIR` | off | A folder the site saves a [backup](#backups) into once a day |
 | `BACKUP_KEEP` | `7` | How many daily backups to keep in `BACKUP_DIR` |
 | `READ_ONLY` | `false` | `true` lets people sign in and look, but not post, upload or change anything |
 
 The database schema is created and upgraded automatically when the server starts.
+
+### Shrinking older photos
+
+Photos uploaded before photo optimization came in are kept full size, with their location data. To see how much room shrinking them would save, run `npm run optimize-photos` (in Docker, `docker compose exec app node dist/server/index.js optimize-photos`). Add `--apply` to do it: each photo is replaced under the same name, so every post and album keeps working. The full-size photos are gone afterwards, so make a [backup](#backups) first.
 
 ## Putting it on the internet
 

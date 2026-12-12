@@ -429,7 +429,14 @@ export const migrations: Record<string, Migration> = {
     },
   },
 
-  "2026_12_12_015_signup_mode": {
+  "2026_12_12_015_copies_size": {
+    async up(db: Kysely<any>) {
+      // The smaller copies of each photo count toward the site's storage limit too.
+      await db.schema.alterTable("files").addColumn("copies_size", "integer", (c) => c.notNull().defaultTo(0)).execute();
+    },
+  },
+
+  "2026_12_12_016_signup_mode": {
     async up(db: Kysely<any>) {
       // Who can join from the public page: "invite" (nobody, the default), "request" (asks, an admin approves) or "open".
       await db.schema.alterTable("site_settings")

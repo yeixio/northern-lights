@@ -11,7 +11,7 @@ import { startBackups } from "./backup.js";
 const db = await openDatabase(config.databaseUrl);
 const storage = createStorage();
 
-// "backup <file>" and "restore <file>" do their work and stop; anything else starts the site.
+// "backup <file>", "restore <file>" and "optimize-photos" do their work and stop; anything else starts the site.
 const [command, ...args] = process.argv.slice(2);
 if (command && !command.startsWith("-")) {
   process.exitCode = await runCommand(db, storage, command, args);

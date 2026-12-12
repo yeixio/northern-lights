@@ -2315,6 +2315,85 @@ describe("secret chats", () => {
     await phone.del("/api/e2e/device");
   });
 
+  test("secret chats work end to end between the apps' engines", async () => {
+    const engine = async (userId: string, name: string) => {
+      const b = await browser(userId);
+      const api = async <T,>(method: string, url: string, body?: unknown): Promise<T> => {
+        const r = await (method === "GET" ? b.get(url) : method === "PUT" ? b.put(url, body) : method === "DELETE" ? b.del(url) : b.post(url, body));
+        if (r.status >= 400) throw new Error(r.data.error);
+        return r.data as T;
+      };
+      const store = new e2e.SealedStore(new e2e.MemoryBackend(), await e2e.importStorageKey(e2e.newRawStorageKey()), "https://site/");
+      return new e2e.SecretChats(api, store, "https://site", userId, name);
+    };
+    const anna = await engine(friendId, "Anna's phone");
+    const benPhone = await engine(adminId, "Ben's phone");
+    const benLaptop = await engine(adminId, "Ben's laptop");
+    assert.equal(await anna.ready(), false);
+    await anna.setUp();
+    assert.equal(await anna.ready(), true);
+    await assert.rejects(anna.start(adminId), /haven't set up/);
+    await benPhone.setUp();
+    await benLaptop.setUp();
+
+    const id = await anna.start(adminId);
+    assert.equal((await anna.chat(id))!.state, "waiting");
+    await benPhone.sync();
+    await benLaptop.sync();
+    assert.equal((await benPhone.chat(id))!.state, "offered");
+    assert.equal((await benLaptop.chat(id))!.state, "offered");
+    await benPhone.accept(id);
+    await benLaptop.sync();
+    assert.equal(await benLaptop.chat(id), undefined);
+    await anna.sync();
+    assert.equal((await anna.chat(id))!.state, "active");
+
+    await anna.send(id, "Only you can read this");
+    await anna.send(id, "And this");
+    await benPhone.sync();
+    const got = (await benPhone.chat(id))!;
+    assert.deepEqual(got.messages.map((m) => m.text), ["Only you can read this", "And this"]);
+    assert.equal(got.unread, 2);
+    await benPhone.send(id, "Got it");
+    await anna.sync();
+    assert.equal((await anna.chat(id))!.messages.at(-1)!.text, "Got it");
+
+    // Disappearing messages: the timer starts when the other person has read them.
+    await anna.setTimer(id, 5);
+    const short = await anna.send(id, "Gone in 5 seconds");
+    await benPhone.sync();
+    assert.equal((await benPhone.chat(id))!.ttl, 5);
+    await benPhone.markSeen(id);
+    const read = (await benPhone.chat(id))!.messages.find((m) => m.id === short.id)!;
+    assert.ok(read.expiresAt && read.expiresAt <= Date.now() + 5000);
+    await anna.sync();
+    assert.ok((await anna.chat(id))!.messages.find((m) => m.id === short.id)!.expiresAt);
+
+    // Delete for both.
+    await anna.deleteMessages(id, [short.id]);
+    await benPhone.sync();
+    assert.equal((await benPhone.chat(id))!.messages.some((m) => m.id === short.id), false);
+
+    // Both see the same safety number; marking it verified sticks to that key.
+    assert.deepEqual(await anna.safetyNumber(id), await benPhone.safetyNumber(id));
+    assert.equal(await anna.verification(id), "unverified");
+    await anna.markVerified(id);
+    assert.equal(await anna.verification(id), "verified");
+
+    // The site never had the words.
+    const everything = JSON.stringify(await db.selectFrom("secret_envelopes").selectAll().execute());
+    assert.ok(!everything.includes("Only you"));
+
+    // Ending the chat removes it on both devices.
+    await benPhone.end(id);
+    await anna.sync();
+    assert.equal(await anna.chat(id), undefined);
+    await anna.remove();
+    assert.equal(await anna.ready(), false);
+    await benPhone.remove();
+    await benLaptop.remove();
+  });
+
   test("the site says it has secret chats", async () => {
     assert.ok((await anon.get("/.well-known/northern-lights")).data.features.includes("secret-chats"));
   });

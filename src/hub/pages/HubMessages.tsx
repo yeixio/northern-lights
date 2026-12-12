@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowLeft, PenSquare, Users } from "lucide-react";
+import { ArrowLeft, Lock, PenSquare, Users } from "lucide-react";
 import Avatar from "../../components/Avatar";
 import Spinner from "../../components/Spinner";
 import { Modal } from "../../components/ui";
 import { timeAgo } from "../../lib/format";
 import { displayName, type Profile, type ThreadMessage } from "../../lib/types";
-import { groupOf, groupTarget, useThread } from "../../lib/thread";
+import { groupOf, groupTarget, secretOf, secretTarget, useThread } from "../../lib/thread";
+import SecretThread, { secretPreview } from "../../components/SecretThread";
+import { hasSecretChats, secretChatsOn, useSecretChats } from "../secret";
 import GroupModal from "../../components/GroupModal";
 import { MessageComposer, preview, ThreadMessages } from "../../components/Thread";
 import { useSitePeople } from "../people";
@@ -27,6 +29,8 @@ const GroupIcon = ({ small = false }: { small?: boolean }) => (
 export default function HubMessages() {
   const sites = useSites().filter((s) => !s.signedOut);
   const { conversations, errors, reload, loading, groupSites } = useInbox(sites);
+  const secret = useSecretChats(sites);
+  const [secretSetup, setSecretSetup] = useState<{ site: Site; person: Profile } | null>(null);
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const open = params.get("c");
@@ -40,8 +44,10 @@ export default function HubMessages() {
   const site = sites.find((s) => s.url === openSite);
   const [newPerson, setNewPerson] = useState<Profile | null>(null);
   const groupId = groupOf(personId);
+  const secretId = secretOf(personId);
+  const secretChat = secretId && site ? secret.chats[site.url]?.find((c) => c.id === secretId) : undefined;
   const group = current?.group;
-  const person = groupId ? null : current?.person ?? (newPerson?.id === personId ? newPerson : null);
+  const person = groupId || secretId ? null : current?.person ?? (newPerson?.id === personId ? newPerson : null);
   const sitePeople = useSitePeople(site, Boolean(groupId) || dialog !== null);
   const peopleById = useMemo(() => Object.fromEntries(sitePeople.map((p) => [p.id, p])), [sitePeople]);
   const request: Request = (method, path, body) => call(site!, method, path, body);
@@ -53,7 +59,7 @@ export default function HubMessages() {
     void call<Profile[]>(site, "GET", "/api/blocks").then((list) => setBlockedIds(list.map((p) => p.id))).catch(() => setBlockedIds([]));
   };
   useEffect(loadBlocked, [site?.url]); // eslint-disable-line react-hooks/exhaustive-deps
-  const blocked = personId !== null && !groupId && blockedIds.includes(personId);
+  const blocked = personId !== null && !groupId && !secretId && blockedIds.includes(personId);
 
   const thread = useThread(site ? (path) => call<ThreadMessage[]>(site, "GET", path) : null, personId, site?.url);
   // Photos are served by the conversation's site.
@@ -68,7 +74,7 @@ export default function HubMessages() {
   // Reading a conversation marks it read on its site. `ids` is for sites that don't know `with` yet.
   const latest = messages.at(-1)?.id;
   useEffect(() => {
-    if (!site || !personId) return;
+    if (!site || !personId || secretId) return;
     if (groupId) {
       if (group?.unread) void call(site, "POST", `/api/groups/${groupId}/read`).then(() => reload(site));
     } else {
@@ -102,6 +108,25 @@ export default function HubMessages() {
       {Object.entries(errors).map(([url, msg]) => <p key={url} className="px-4 py-2 text-sm text-ink-500">{msg}</p>)}
       {loading && conversations.length === 0 && <div className="flex justify-center p-6"><Spinner /></div>}
       {!loading && conversations.length === 0 && <p className="p-4 text-sm text-ink-500">{t("No messages yet.")}</p>}
+      {sites.flatMap((s) => (secret.chats[s.url] ?? []).map((chat) => ({ s, chat }))).map(({ s, chat }) => {
+        const who = secret.people[s.url]?.[chat.with];
+        const key = `${s.url} ${secretTarget(chat.id)}`;
+        const at = chat.messages.at(-1)?.at ?? chat.createdAt;
+        return (
+          <Link key={key} to={`/messages?c=${encodeURIComponent(key)}`} className={`flex gap-3 px-4 py-3 hover:bg-ink-50 ${key === open ? "bg-primary-50" : ""}`}>
+            <Avatar profile={who} />
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2">
+                <span className={`flex min-w-0 items-center gap-1 truncate text-emerald-700 ${chat.unread ? "font-semibold" : "font-medium"}`}><Lock size={13} className="shrink-0" /> {who ? displayName(who) : t("Secret chat")}</span>
+                <span className="ml-auto shrink-0 text-xs text-ink-400">{timeAgo(at)}</span>
+              </div>
+              <div className="text-xs text-ink-500"><SiteBadge site={s} link={false} /></div>
+              <p className={`truncate text-sm ${chat.unread ? "text-ink-900" : "text-ink-500"}`}>{secretPreview(chat, who ? displayName(who) : t("Someone"))}</p>
+            </div>
+            {chat.unread > 0 && <span className="mt-2 h-2.5 w-2.5 shrink-0 rounded-full bg-emerald-600" aria-label={t("{0} unread", [chat.unread])} />}
+          </Link>
+        );
+      })}
       {conversations.map((c) => (
         <Link key={c.key} to={`/messages?c=${encodeURIComponent(c.key)}`} className={`flex gap-3 px-4 py-3 hover:bg-ink-50 ${c.key === open ? "bg-primary-50" : ""}`}>
           {c.group ? <GroupIcon /> : <Avatar profile={c.person} />}
@@ -122,7 +147,20 @@ export default function HubMessages() {
   return (
     <div className="mx-auto grid max-w-5xl gap-4 lg:grid-cols-[20rem_minmax(0,1fr)]">
       {list}
-      {open && site && (person || group) ? (
+      {open && site && secretId && secretChat && secret.engines[site.url] ? (
+        <SecretThread
+          engine={secret.engines[site.url]}
+          chat={secretChat}
+          person={secret.people[site.url]?.[secretChat.with] ?? null}
+          badge={<SiteBadge site={site} />}
+          onBack={() => navigate("/messages")}
+          onChange={() => void secret.reread(site)}
+          onEnded={() => {
+            void secret.reread(site);
+            navigate("/messages");
+          }}
+        />
+      ) : open && site && (person || group) ? (
         <section className="card flex h-[calc(100dvh-10rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] flex-col">
           <header className="flex items-center gap-3 border-b border-ink-100 p-4">
             <button className="btn-ghost px-2 lg:hidden" onClick={() => navigate("/messages")} aria-label={t("Back")}><ArrowLeft size={18} /></button>
@@ -132,6 +170,11 @@ export default function HubMessages() {
               <div className="text-xs text-ink-500"><SiteBadge site={site} /></div>
             </div>
             {group && <button className="btn-secondary px-2 py-1 text-sm" onClick={() => setDialog("manage")}>{t("People")}</button>}
+            {person && hasSecretChats(site) && !blocked && (
+              <button className="btn-ghost px-2 text-emerald-700" onClick={() => setSecretSetup({ site, person })} aria-label={t("Start secret chat")} title={t("Start secret chat")}>
+                <Lock size={18} />
+              </button>
+            )}
             {person && (
               <ContentMenu
                 request={request}
@@ -156,6 +199,20 @@ export default function HubMessages() {
         </section>
       ) : (
         <section className="card hidden items-center justify-center p-12 text-ink-500 lg:flex">{t("Pick a conversation")}</section>
+      )}
+      {secretSetup && (
+        <StartSecretChat
+          site={secretSetup.site}
+          person={secretSetup.person}
+          ready={secret.ready[secretSetup.site.url] ?? false}
+          onClose={() => setSecretSetup(null)}
+          onStarted={(id) => {
+            const s = secretSetup.site;
+            setSecretSetup(null);
+            void secret.refresh(s, false);
+            navigate(`/messages?c=${encodeURIComponent(`${s.url} ${secretTarget(id)}`)}`);
+          }}
+        />
       )}
       {picking && (
         <NewMessage
@@ -261,5 +318,46 @@ function NewGroup({ sites, onClose, onDone }: { sites: Site[]; onClose: () => vo
         </label>
       )}
     />
+  );
+}
+
+/** Starts a secret chat, setting secret chats up on this phone first if needed. */
+function StartSecretChat({ site, person, ready, onClose, onStarted }: {
+  site: Site;
+  person: Profile;
+  ready: boolean;
+  onClose: () => void;
+  onStarted: (chatId: string) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function start() {
+    setBusy(true);
+    setError(null);
+    try {
+      const engine = await secretChatsOn(site);
+      if (!ready && !(await engine.ready())) await engine.setUp();
+      onStarted(await engine.start(person.id));
+    } catch (err) {
+      const msg = (err as Error).message;
+      setError(msg === "They haven't set up secret chats yet"
+        ? t("{0} hasn't set up secret chats yet. Once they have, you can start one.", [displayName(person)])
+        : msg);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal title={t("Start secret chat")} onClose={onClose}>
+      <div className="space-y-3 text-sm">
+        <p>{t("A secret chat with {0} is end-to-end encrypted. Only this phone and the device {1} accepts it on can read it, not the site or anyone who runs it.", [displayName(person), person.first_name])}</p>
+        <p className="text-ink-500">{t("It stays on these two devices: it won't show on your other devices, and it is gone if you sign out or delete the app. You can make messages disappear after they're read.")}</p>
+        {error && <p className="text-rose-600">{error}</p>}
+        <div className="flex justify-end gap-2">
+          <button className="btn-secondary" onClick={onClose}>{t("Cancel")}</button>
+          <button className="btn-primary" disabled={busy} onClick={() => void start()}>{busy ? t("Starting…") : t("Start secret chat")}</button>
+        </div>
+      </div>
+    </Modal>
   );
 }

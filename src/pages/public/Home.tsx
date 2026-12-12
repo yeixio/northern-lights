@@ -171,6 +171,7 @@ export default function Home() {
         ))}
 
         {editing && <InsertPoint always onClick={() => setAdding(sections.length)} />}
+        {!editing && !user && settings?.signup_mode && settings.signup_mode !== "invite" && <JoinBand mode={settings.signup_mode} name={settings.site_name} />}
         {!editing && sections.length === 0 && (
           <div className="px-4 py-32 text-center text-ink-500">{t("Nothing here yet.")}</div>
         )}
@@ -205,6 +206,23 @@ export default function Home() {
         )}
       </HomeDataContext.Provider>
     </EditingContext.Provider>
+  );
+}
+
+/** At the end of the home page, when visitors can join from it. */
+function JoinBand({ mode, name }: { mode: "request" | "open"; name: string }) {
+  return (
+    <section className="border-t border-ink-200 bg-primary-50/60">
+      <div className="mx-auto flex max-w-6xl flex-col items-center gap-4 px-4 py-14 text-center sm:px-6">
+        <h2 className="text-2xl font-semibold tracking-tight">{t("Want to be part of {0}?", [name])}</h2>
+        <p className="max-w-xl text-ink-600">
+          {mode === "request"
+            ? t("Ask to join. An admin looks at each request, and you can sign in once they say yes.")
+            : t("Make an account to see the members' feed, photos and messages.")}
+        </p>
+        <Link to="/join" className="btn-primary px-5 py-2.5">{mode === "request" ? t("Ask to join") : t("Join")}</Link>
+      </div>
+    </section>
   );
 }
 

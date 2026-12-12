@@ -24,7 +24,7 @@ const REMOVE: Record<string, [button: string, question: string]> = {
 };
 
 /** A member as admins see them: also people who asked to join and wait for a yes. */
-type Member = Profile & { pending?: boolean; two_step?: boolean };
+type Member = Profile & { pending?: boolean; join_note?: string | null; two_step?: boolean };
 
 export default function Admin() {
   const { user: me } = useAuth();
@@ -146,6 +146,7 @@ export default function Admin() {
                   {!p.is_active && !p.pending && <span className="ml-2 rounded bg-rose-100 px-1.5 py-0.5 text-xs text-rose-700">{t("Suspended")}</span>}
                 </div>
                 <div className="text-xs text-ink-500">{p.email.endsWith("@deleted.invalid") ? t("Deleted their account and left their posts. Remove to delete the posts too.") : p.email}</div>
+                {p.pending && p.join_note && <p className="mt-1 rounded-lg bg-ink-100 px-2.5 py-1.5 text-sm italic text-ink-700">“{p.join_note}”</p>}
               </div>
               {p.pending ? (
                 <div className="flex flex-wrap gap-2">

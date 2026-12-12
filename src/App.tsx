@@ -28,6 +28,7 @@ import SiteSettings from "./pages/app/SiteSettings";
 import { SiteProvider } from "./lib/site";
 import PublicPostPage from "./pages/public/PublicPostPage";
 import Contact from "./pages/public/Contact";
+import Join from "./pages/public/Join";
 import { t } from "./lib/i18n";
 
 export default function App() {
@@ -45,6 +46,7 @@ export default function App() {
               <Route path="updates/:id" element={<PublicPostPage />} />
               <Route path="contact" element={<Contact />} />
               <Route path="login" element={<Login />} />
+              <Route path="join" element={<Join />} />
               <Route path="setup" element={<SetPassword mode="setup" />} />
               <Route path="welcome" element={<SetPassword mode="welcome" />} />
               <Route path="reset-password" element={<SetPassword mode="reset" />} />

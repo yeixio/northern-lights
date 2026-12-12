@@ -24,6 +24,7 @@ export interface UsersTable {
   totp_enabled: Generated<number>; // 1 = a code is asked for at sign-in
   recovery_codes: string | null; // JSON list of hashed one-time codes
   known_devices: string | null; // JSON list of hashed browser ids this member signed in from
+  join_note: string | null; // what they wrote when asking to join from the public page
   created_at: string;
   updated_at: string;
 }
@@ -126,6 +127,8 @@ export interface SiteSettingsTable {
   footer_text: string | null;
   show_credit: number;
   mail: string | null; // JSON, see mailSettingsSchema in server/mail.ts
+  /** Who can join from the public page, see SIGNUP_MODES in server/routes/auth.ts. */
+  signup_mode: Generated<"invite" | "request" | "open">;
   updated_at: string;
 }
 
@@ -277,7 +280,7 @@ export interface NotificationsTable {
   id: string;
   user_id: string; // who it is for
   actor_id: string; // who did it
-  kind: "comment" | "also_commented" | "reply" | "mention" | "like" | "joined" | "join_request" | "report" | "event" | "event_reminder" | "birthday";
+  kind: "comment" | "also_commented" | "reply" | "mention" | "like" | "joined" | "join_request" | "signed_up" | "report" | "event" | "event_reminder" | "birthday";
   post_id: string | null;
   text: string;
   read: number;

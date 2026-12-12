@@ -14,7 +14,7 @@ function target(n: Row) {
   const site = encodeURIComponent(n.site.url);
   if (n.post_id && n.kind !== "report") return `/post?site=${site}&id=${n.post_id}`;
   if (n.kind === "event" || n.kind === "event_reminder") return "/events";
-  if (n.kind === "birthday" || n.kind === "joined") return `/person?site=${site}&id=${encodeURIComponent(n.actor.id)}`;
+  if (n.kind === "birthday" || n.kind === "joined" || n.kind === "signed_up") return `/person?site=${site}&id=${encodeURIComponent(n.actor.id)}`;
   return `/?site=${site}`;
 }
 

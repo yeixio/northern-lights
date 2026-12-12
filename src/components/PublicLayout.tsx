@@ -12,6 +12,8 @@ export default function PublicLayout() {
   const { user } = useAuth();
   const { settings } = useSite();
   const name = settings?.site_name ?? "Northern Lights";
+  const mode = settings?.signup_mode ?? "invite";
+  const joinLabel = mode === "request" ? t("Ask to join") : t("Join");
   return (
     <div className="flex min-h-screen flex-col">
       <header className="sticky top-0 z-50 border-b border-ink-200/70 bg-surface/80 backdrop-blur-xl">
@@ -26,7 +28,10 @@ export default function PublicLayout() {
             {user ? (
               <Link to="/app" className="btn-primary ml-2 py-1.5">{t("Members")} <ArrowRight size={14} /></Link>
             ) : (
-              <Link to="/login" className="btn-secondary ml-2 py-1.5">{t("Sign in")}</Link>
+              <>
+                <Link to="/login" className={mode === "invite" ? "btn-secondary ml-2 py-1.5" : "btn-ghost ml-1 py-1.5"}>{t("Sign in")}</Link>
+                {mode !== "invite" && <Link to="/join" className="btn-primary ml-1 py-1.5">{joinLabel}</Link>}
+              </>
             )}
           </div>
         </nav>
@@ -49,6 +54,7 @@ export default function PublicLayout() {
               : settings?.contact_email && <a className="hover:text-ink-900" href={`mailto:${settings.contact_email}`}>{settings.contact_email}</a>}
             <Link className="hover:text-ink-900" to="/gallery">{t("Gallery")}</Link>
             <Link className="hover:text-ink-900" to={user ? "/app" : "/login"}>{t("Members")}</Link>
+            {!user && mode !== "invite" && <Link className="hover:text-ink-900" to="/join">{joinLabel}</Link>}
             {settings?.show_credit !== false && (
               <a className="text-ink-400 hover:text-ink-900" href="https://github.com/yeixio/northern-lights" target="_blank" rel="noreferrer">{t("Powered by Northern Lights")}</a>
             )}

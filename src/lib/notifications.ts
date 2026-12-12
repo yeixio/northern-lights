@@ -23,6 +23,7 @@ const WHAT: Record<Notification["kind"], string> = {
   like: msg("<0/> reacted to your post"),
   joined: msg("<0/> accepted your invitation and joined"),
   join_request: msg("<0/> asked to join and waits for your approval"),
+  signed_up: msg("<0/> signed up from the public page"),
   event: msg("<0/> added an event"),
   event_reminder: msg("<0/> has an event coming up that you said you'd join"),
   birthday: msg("<0/> has a birthday today"),

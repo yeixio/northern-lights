@@ -22,6 +22,7 @@ const SUMMARY: Record<NotificationsTable["kind"], string> = {
   like: "reacted to your post",
   joined: "accepted your invitation and joined",
   join_request: "asked to join and waits for your approval",
+  signed_up: "signed up from the public page",
   event: "added an event",
   event_reminder: "has an event coming up that you said you'd join",
   birthday: "has a birthday today",

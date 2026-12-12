@@ -511,6 +511,77 @@ describe("shared invite links", () => {
   });
 });
 
+describe("joining from the public page", () => {
+  const person = (email: string, first = "Pat") => ({ email, password: "joinpass1", first_name: first, last_name: "Public" });
+  let n = 0;
+  // Each join comes from its own address, so the per-address limit doesn't get in the way.
+  const from = () => ({ "x-forwarded-for": `203.0.113.${++n}` });
+  const setMode = (signup_mode: string) => admin.put("/api/admin/site", { signup_mode });
+
+  test("invite only is the default, and refuses sign-ups", async () => {
+    assert.equal((await anon.get("/api/public/site")).data.signup_mode, "invite");
+    const res = await client().post("/api/auth/join", person("nobody@example.com"), from());
+    assert.equal(res.status, 403);
+    assert.equal(await db.selectFrom("users").select("id").where("email", "=", "nobody@example.com").executeTakeFirst(), undefined);
+    assert.equal((await friend.put("/api/admin/site", { signup_mode: "open" })).status, 403);
+    assert.equal((await setMode("everyone")).status, 400);
+  });
+
+  test("ask to join: the request waits for an admin, who sees the note", async () => {
+    assert.equal((await setMode("request")).status, 200);
+    assert.equal((await anon.get("/api/public/site")).data.signup_mode, "request");
+    const c = client();
+    const res = await c.post("/api/auth/join", { ...person("asker@example.com", "Asa"), note: "I'm Lin's cousin" }, from());
+    assert.equal(res.status, 202);
+    assert.equal(res.data.pending, true);
+    assert.equal((await c.get("/api/auth/session")).data.user, null);
+    assert.equal((await c.post("/api/auth/login", { email: "asker@example.com", password: "joinpass1" })).status, 403);
+
+    const row = (await admin.get("/api/admin/members")).data.find((p: any) => p.email === "asker@example.com");
+    assert.equal(row.pending, true);
+    assert.equal(row.join_note, "I'm Lin's cousin");
+    const note = (await admin.get("/api/notifications")).data.items.find((x: any) => x.kind === "join_request" && x.actor.id === row.id);
+    assert.equal(note.text, "I'm Lin's cousin");
+    assert.ok(!(await friend.get("/api/people")).data.some((p: any) => p.email === "asker@example.com"));
+
+    // The same address can't ask twice.
+    assert.equal((await client().post("/api/auth/join", person("asker@example.com"), from())).status, 409);
+
+    await admin.patch(`/api/admin/members/${row.id}`, { is_active: true });
+    assert.equal((await c.post("/api/auth/login", { email: "asker@example.com", password: "joinpass1" })).status, 200);
+    assert.equal((await admin.get("/api/admin/members")).data.find((p: any) => p.id === row.id).join_note, null);
+    await admin.del(`/api/admin/members/${row.id}`);
+    await db.deleteFrom("notifications").execute();
+  });
+
+  test("anyone can join: the account is in at once, and admins hear about it", async () => {
+    await setMode("open");
+    const c = client();
+    const res = await c.post("/api/auth/join", { ...person("open@example.com", "Ola"), note: "ignored" }, from());
+    assert.equal(res.status, 200);
+    const me = (await c.get("/api/auth/session")).data.user;
+    assert.equal(me.email, "open@example.com");
+    assert.equal(me.is_admin, false);
+    assert.equal((await c.get("/api/posts")).status, 200);
+    assert.ok((await admin.get("/api/notifications")).data.items.some((x: any) => x.kind === "signed_up" && x.actor.id === me.id));
+    await admin.del(`/api/admin/members/${me.id}`);
+    await db.deleteFrom("notifications").execute();
+  });
+
+  test("bots and floods are turned away", async () => {
+    await setMode("open");
+    // A filled-in hidden field is answered like a request, and nothing is made.
+    const bot = await client().post("/api/auth/join", { ...person("bot@example.com"), website: "http://spam.example" }, from());
+    assert.equal(bot.status, 202);
+    assert.equal(await db.selectFrom("users").select("id").where("email", "=", "bot@example.com").executeTakeFirst(), undefined);
+    // One address gets a few tries an hour.
+    const one = { "x-forwarded-for": "198.51.100.7" };
+    for (let i = 0; i < 3; i++) assert.equal((await client().post("/api/auth/join", { ...person(`flood${i}@example.com`), website: "x" }, one)).status, 202);
+    assert.equal((await client().post("/api/auth/join", person("flood9@example.com"), one)).status, 429);
+    await setMode("invite");
+  });
+});
+
 describe("group chats and photos in messages", () => {
   let adminId = "";
   before(async () => {

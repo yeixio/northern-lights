@@ -56,7 +56,7 @@ made up, and the photos are painted in code. Run it yourself with
   dark mode for the private area.
 - Two-step sign-in for any member (an authenticator app, with recovery codes),
   and an email when an account is signed in to from a new browser or phone
-- Invite-only accounts: members create invite links; there is no public sign-up.
+- Invite-only by default: members create invite links. An admin can turn on "Ask to join" (requests an admin approves) or open sign-up in Site settings.
   Admins can also make one link or QR code for a whole group, with an end
   date, a limit on how many people it lets in, and approval of each person
 - One-file backups: download the whole site from the Admin page, and restore it

@@ -13,6 +13,7 @@ const { openDatabase } = await import("./db/index.js");
 const { createStorage } = await import("./storage.js");
 const { createApp, withSiteMeta } = await import("./app.js");
 const { config } = await import("./config.js");
+const auth = await import("./auth.js");
 // The Facebook importer runs in the browser; these tests drive it against the API.
 const { buildPlan } = await import("../src/lib/facebook.js");
 const { runImport } = await import("../src/lib/importer.js");
@@ -100,7 +101,7 @@ let friendId = "";
 
 before(async () => {
   // Start from an empty database when reusing a Postgres test db.
-  for (const t of ["circles", "reminders_sent", "events", "invite_links", "chat_groups", "notifications", "reports", "hidden_posts", "blocks", "imports", "media", "albums", "messages", "reactions", "comments", "posts", "files",
+  for (const t of ["secret_envelopes", "secret_chats", "e2e_prekeys", "e2e_devices", "circles", "reminders_sent", "events", "invite_links", "chat_groups", "notifications", "reports", "hidden_posts", "blocks", "imports", "media", "albums", "messages", "reactions", "comments", "posts", "files",
     "password_resets", "invitations", "pairing_codes", "sessions", "users"] as const) {
     await db.deleteFrom(t).execute();
   }
@@ -2092,6 +2093,174 @@ describe("memories", () => {
       await db.deleteFrom("posts").where("id", "like", "mem-%").execute();
       await db.deleteFrom("albums").where("id", "=", "mem-album").execute();
     }
+  });
+});
+
+const e2e = await import("../src/lib/e2e/index.js");
+const { utf8, fromUtf8 } = await import("../src/lib/e2e/bytes.js");
+
+describe("secret chats", () => {
+  const { SESSION_COOKIE, newToken } = auth;
+
+  /** A signed-in browser for a member, with its own sign-in, so its own secret chat device. */
+  async function browser(userId: string) {
+    const { token, hash } = newToken();
+    await db.insertInto("sessions").values({ id: hash, user_id: userId, expires_at: "2999-01-01T00:00:00.000Z", created_at: new Date().toISOString(), kind: "browser" }).execute();
+    const call = async (method: string, url: string, body?: unknown) => {
+      const headers: Record<string, string> = { cookie: `${SESSION_COOKIE}=${token}` };
+      if (body !== undefined) headers["content-type"] = "application/json";
+      const res = await app.request(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+      return { status: res.status, data: (await res.json()) as any };
+    };
+    return { hash, get: (u: string) => call("GET", u), put: (u: string, b: unknown) => call("PUT", u, b), post: (u: string, b?: unknown) => call("POST", u, b), del: (u: string) => call("DELETE", u) };
+  }
+
+  /** Keys as a device makes them, and the lookups PQXDH needs. */
+  function keys(opks = 3) {
+    const identity = e2e.newIdentity();
+    const spk = e2e.newSignedPrekey(identity, 1);
+    const pqLast = e2e.newPqPrekey(identity, 1, false);
+    const opk = Array.from({ length: opks }, (_, i) => e2e.newOneTimePrekey(10 + i));
+    const pq = Array.from({ length: opks }, (_, i) => e2e.newPqPrekey(identity, 10 + i, true));
+    const lookup = {
+      identity,
+      signedPrekey: (id: number) => (id === 1 ? spk : undefined),
+      pqPrekey: (id: number) => (id === 1 ? pqLast : pq.find((k) => k.public.id === id)),
+      oneTimePrekey: (id: number) => opk.find((k) => k.public.id === id),
+    };
+    const upload = {
+      name: "Test browser",
+      identity: e2e.identityToWire(identity.public),
+      signed_prekey: e2e.signedPrekeyToWire(spk.public),
+      pq_prekey: e2e.signedPrekeyToWire(pqLast.public),
+      one_time: opk.map((k) => e2e.oneTimeToWire(k.public)),
+      pq_one_time: pq.map((k) => e2e.signedPrekeyToWire(k.public)),
+    };
+    return { lookup, upload };
+  }
+
+  let adminId = "";
+  before(async () => {
+    adminId = (await admin.get("/api/auth/session")).data.user.id;
+    await db.deleteFrom("blocks").execute();
+  });
+
+  test("two devices start a chat through the site, and the site only ever holds ciphertext", async () => {
+    const anna = await browser(friendId);
+    const benPhone = await browser(adminId);
+    const benLaptop = await browser(adminId);
+    const annaKeys = keys();
+    const benKeys = keys();
+    const laptopKeys = keys();
+
+    assert.equal((await anna.get("/api/e2e/device")).data.device, null);
+    assert.equal((await anna.get("/api/e2e/chats")).status, 409);
+    const reg = await anna.put("/api/e2e/device", annaKeys.upload);
+    assert.equal(reg.status, 200);
+    assert.equal(reg.data.device.one_time, 3);
+    assert.equal(reg.data.device.pq_one_time, 3);
+    assert.equal((await benPhone.put("/api/e2e/device", benKeys.upload)).status, 200);
+    assert.equal((await benLaptop.put("/api/e2e/device", laptopKeys.upload)).status, 200);
+    // A retried upload adds nothing twice; another identity on the same sign-in is refused.
+    assert.equal((await anna.put("/api/e2e/device", annaKeys.upload)).data.device.one_time, 3);
+    assert.equal((await anna.put("/api/e2e/device", keys().upload)).status, 409);
+    // Junk that isn't a key is refused.
+    assert.equal((await anna.put("/api/e2e/device", { ...annaKeys.upload, signed_prekey: { id: 1, pub: "hello", sig: "x" } })).status, 400);
+
+    // Anna offers a chat to each of Ben's devices.
+    const devices = (await anna.get(`/api/e2e/users/${adminId}/devices`)).data;
+    assert.equal(devices.length, 2);
+    const chatId = crypto.randomUUID();
+    const offers = [];
+    const pending = new Map<string, import("../src/lib/e2e/session.js").Session>();
+    const annaDevice = reg.data.device.id;
+    for (const d of devices) {
+      const claimed = await anna.post(`/api/e2e/devices/${d.id}/bundle`);
+      assert.equal(claimed.status, 200);
+      assert.ok(claimed.data.bundle.one_time_prekey);
+      assert.equal(claimed.data.bundle.pq_prekey.one_time, true);
+      const session = e2e.startSession(annaKeys.lookup.identity, e2e.bundleFromWire(claimed.data.bundle));
+      const sealed = await e2e.encryptMessage(session, utf8("Shall we talk privately?"), `${chatId}/${annaDevice}/${d.id}`);
+      pending.set(d.id, sealed.session);
+      offers.push({ device_id: d.id, envelope: sealed.envelope });
+    }
+    // Each claim used up one one-time key of each kind.
+    assert.equal((await benPhone.get("/api/e2e/device")).data.device.one_time, 2);
+    assert.equal((await anna.post("/api/e2e/chats", { id: chatId, peer_id: adminId, offers: [offers[0], offers[0]] })).status, 400);
+    assert.equal((await anna.post("/api/e2e/chats", { id: chatId, peer_id: adminId, offers })).status, 201);
+    assert.equal((await anna.post("/api/e2e/chats", { id: chatId, peer_id: adminId, offers })).status, 409);
+    // Nobody can send in it before a device accepts.
+    assert.equal((await anna.post("/api/e2e/envelopes", { chat_id: chatId, envelope: offers[0].envelope })).status, 409);
+
+    // Ben's phone gets the offer, opens it and accepts; the laptop's offer is withdrawn.
+    const phoneId = (await benPhone.get("/api/e2e/device")).data.device.id;
+    const [offer] = (await benPhone.get("/api/e2e/envelopes")).data;
+    assert.equal(offer.chat_id, chatId);
+    const accepted = await e2e.acceptSession(benKeys.lookup, offer.envelope, `${chatId}/${annaDevice}/${phoneId}`);
+    assert.equal(fromUtf8(accepted.plaintext), "Shall we talk privately?");
+    assert.equal((await benPhone.post(`/api/e2e/chats/${chatId}/accept`)).status, 200);
+    assert.equal((await benLaptop.post(`/api/e2e/chats/${chatId}/accept`)).status, 404);
+    assert.deepEqual((await benLaptop.get("/api/e2e/envelopes")).data, []);
+    assert.equal((await benPhone.post("/api/e2e/envelopes/ack", { ids: [offer.id] })).status, 200);
+    assert.deepEqual((await benPhone.get("/api/e2e/envelopes")).data, []);
+
+    const annaChats = (await anna.get("/api/e2e/chats")).data;
+    assert.equal(annaChats[0].state, "active");
+    assert.equal(annaChats[0].device.id, phoneId);
+    assert.equal((await benPhone.get("/api/e2e/chats")).data[0].with, friendId);
+    assert.deepEqual((await benLaptop.get("/api/e2e/chats")).data, []);
+
+    // Ben replies; Anna reads it with the session for the device that accepted.
+    let ben = accepted.session;
+    const reply = await e2e.encryptMessage(ben, utf8("Yes, this is just between us"), `${chatId}/${phoneId}/${annaDevice}`);
+    ben = reply.session;
+    assert.equal((await benPhone.post("/api/e2e/envelopes", { chat_id: chatId, envelope: reply.envelope })).status, 201);
+    assert.equal((await benLaptop.post("/api/e2e/envelopes", { chat_id: chatId, envelope: reply.envelope })).status, 404);
+    const [got] = (await anna.get("/api/e2e/envelopes")).data;
+    const opened = await e2e.decryptMessage(pending.get(phoneId)!, got.envelope, `${chatId}/${phoneId}/${annaDevice}`);
+    assert.equal(fromUtf8(opened.plaintext), "Yes, this is just between us");
+
+    // The site never saw the words.
+    const stored = JSON.stringify(await db.selectFrom("secret_envelopes").selectAll().execute()) + JSON.stringify(await db.selectFrom("messages").selectAll().execute());
+    assert.ok(!stored.includes("between us") && !stored.includes("privately"));
+
+    // A block stops secret messages too.
+    assert.equal((await anna.post(`/api/people/${adminId}/block`)).status, 201);
+    assert.equal((await benPhone.post("/api/e2e/envelopes", { chat_id: chatId, envelope: reply.envelope })).status, 403);
+    assert.deepEqual((await benPhone.get(`/api/e2e/users/${friendId}/devices`)).data, []);
+    assert.equal((await benPhone.post(`/api/e2e/devices/${annaDevice}/bundle`)).status, 403);
+    assert.equal((await anna.del(`/api/people/${adminId}/block`)).status, 200);
+
+    // Either person can end the chat; signing out removes the device and its chats.
+    assert.equal((await benLaptop.del(`/api/e2e/chats/${chatId}`)).status, 404);
+    assert.equal((await anna.del(`/api/e2e/chats/${chatId}`)).status, 200);
+    assert.deepEqual((await benPhone.get("/api/e2e/chats")).data, []);
+    await db.deleteFrom("sessions").where("id", "=", benPhone.hash).execute();
+    assert.equal((await anna.get(`/api/e2e/users/${adminId}/devices`)).data.length, 1);
+    assert.equal((await benLaptop.del("/api/e2e/device")).status, 200);
+    assert.equal((await anna.get(`/api/e2e/users/${adminId}/devices`)).data.length, 0);
+  });
+
+  test("when one-time keys run out, the last-resort key is handed out", async () => {
+    const anna = await browser(friendId);
+    const ben = await browser(adminId);
+    await anna.put("/api/e2e/device", keys().upload);
+    const benUpload = keys(1).upload;
+    const id = (await ben.put("/api/e2e/device", benUpload)).data.device.id;
+    const first = (await anna.post(`/api/e2e/devices/${id}/bundle`)).data.bundle;
+    const second = (await anna.post(`/api/e2e/devices/${id}/bundle`)).data.bundle;
+    assert.equal(first.pq_prekey.one_time, true);
+    assert.equal(second.pq_prekey.one_time, false);
+    assert.equal(second.pq_prekey.pub, benUpload.pq_prekey.pub);
+    assert.equal(second.one_time_prekey, null);
+    // You can't fetch your own device's keys.
+    assert.equal((await ben.post(`/api/e2e/devices/${id}/bundle`)).status, 404);
+    await anna.del("/api/e2e/device");
+    await ben.del("/api/e2e/device");
+  });
+
+  test("the site says it has secret chats", async () => {
+    assert.ok((await anon.get("/.well-known/northern-lights")).data.features.includes("secret-chats"));
   });
 });
 

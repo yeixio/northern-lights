@@ -4,3 +4,4 @@ export * from "./session.js";
 export { safetyNumber, fingerprintDigits } from "./safety.js";
 export { CryptoError } from "./primitives.js";
 export type { PrekeyLookup } from "./pqxdh.js";
+export * from "./wire.js";

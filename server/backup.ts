@@ -43,7 +43,7 @@ export const BACKUP_TABLES = [
  * one-time prekeys that were already handed out would let them be used twice.
  */
 export const BACKUP_SKIPPED = [
-  "pairing_codes", "password_resets", "secret_envelopes", "secret_chats", "e2e_prekeys", "e2e_devices",
+  "pairing_codes", "password_resets", "secret_files", "secret_envelopes", "secret_chats", "e2e_prekeys", "e2e_devices",
 ] as const satisfies readonly (keyof Database)[];
 
 interface Manifest {

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { IndexedDbBackend, SealedStore, SecretChats, type SecretChat } from "../lib/e2e";
+import { httpFiles, IndexedDbBackend, SealedStore, SecretChats, type SecretChat } from "../lib/e2e";
 import type { Profile } from "../lib/types";
 import { useSiteEvents } from "./live";
 import { secretChatStorageKey } from "./native";
@@ -17,7 +17,8 @@ export function secretChatsOn(site: Site): Promise<SecretChats> {
   if (!engine) {
     engine = secretChatStorageKey().then((storageKey) => {
       const store = new SealedStore(new IndexedDbBackend(), storageKey, `${site.url}|${site.user.id}|`);
-      return new SecretChats((method, path, body) => call(site, method, path, body), store, site.url, site.user.id, deviceName());
+      const files = httpFiles(site.url, { headers: { Authorization: `Bearer ${site.token}` }, credentials: "omit" });
+      return new SecretChats((method, path, body) => call(site, method, path, body), store, site.url, site.user.id, deviceName(), files);
     });
     engine.catch(() => engines.delete(key));
     engines.set(key, engine);

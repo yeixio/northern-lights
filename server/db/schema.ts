@@ -326,6 +326,15 @@ export interface SecretChatsTable {
   accepted_at: string | null;
 }
 
+export interface SecretFilesTable {
+  id: string;
+  chat_id: string;
+  from_device: string;
+  to_device: string;
+  size: number;
+  created_at: string;
+}
+
 export interface SecretEnvelopesTable {
   id: string;
   chat_id: string;
@@ -368,6 +377,7 @@ export interface Database {
   e2e_prekeys: E2ePrekeysTable;
   secret_chats: SecretChatsTable;
   secret_envelopes: SecretEnvelopesTable;
+  secret_files: SecretFilesTable;
 }
 
 export type User = Selectable<UsersTable>;

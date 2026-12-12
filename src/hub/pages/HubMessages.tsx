@@ -18,6 +18,7 @@ import SiteBadge from "../SiteBadge";
 import ContentMenu, { type Request } from "../../components/ContentMenu";
 import { abs, call, useSites, withSiteAuthor, type Site } from "../sites";
 import { t } from "../../lib/i18n";
+import { guardScreen } from "../native";
 
 const GroupIcon = ({ small = false }: { small?: boolean }) => (
   <span className={`flex shrink-0 items-center justify-center rounded-full bg-primary-100 text-primary-700 ${small ? "h-8 w-8" : "h-10 w-10"}`}>
@@ -149,6 +150,7 @@ export default function HubMessages() {
       {list}
       {open && site && secretId && secretChat && secret.engines[site.url] ? (
         <SecretThread
+          guardScreen={guardScreen}
           engine={secret.engines[site.url]}
           chat={secretChat}
           person={secret.people[site.url]?.[secretChat.with] ?? null}

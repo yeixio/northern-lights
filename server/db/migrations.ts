@@ -512,6 +512,25 @@ export const migrations: Record<string, Migration> = {
       await db.schema.createIndex("secret_envelopes_to_idx").on("secret_envelopes").columns(["to_device", "created_at"]).execute();
     },
   },
+  "2026_12_13_019_secret_files": {
+    async up(db: Kysely<any>) {
+      // Photos and videos sent in secret chats, encrypted on the sending
+      // device. The site keeps the sealed bytes until the other device has
+      // them. No foreign keys: a file whose chat or device is gone is found
+      // and removed from storage too (server/routes/secret.ts).
+      await db.schema
+        .createTable("secret_files")
+        .addColumn("id", "text", (c) => c.primaryKey())
+        .addColumn("chat_id", "text", (c) => c.notNull())
+        .addColumn("from_device", "text", (c) => c.notNull())
+        .addColumn("to_device", "text", (c) => c.notNull())
+        .addColumn("size", "integer", (c) => c.notNull())
+        .addColumn("created_at", "text", (c) => c.notNull())
+        .execute();
+      await db.schema.createIndex("secret_files_chat_idx").on("secret_files").column("chat_id").execute();
+      await db.schema.createIndex("secret_files_from_idx").on("secret_files").column("from_device").execute();
+    },
+  },
 };
 
 export const migrationProvider: MigrationProvider = {

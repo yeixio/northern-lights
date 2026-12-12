@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { browserStorageKey, IndexedDbBackend, SealedStore, SecretChats, type SecretChat } from "./e2e";
+import { browserStorageKey, httpFiles, IndexedDbBackend, SealedStore, SecretChats, type SecretChat } from "./e2e";
 import { api } from "./api";
 import { useLive } from "./live";
 
@@ -19,7 +19,7 @@ export function webSecretChats(userId: string): Promise<SecretChats> {
       const store = new SealedStore(new IndexedDbBackend(), key, `${location.origin}|${userId}|`);
       const call = <T,>(method: string, path: string, body?: unknown) =>
         method === "GET" ? api.get<T>(path) : method === "PUT" ? api.put<T>(path, body) : method === "DELETE" ? api.del<T>(path) : api.post<T>(path, body);
-      return new SecretChats(call, store, location.origin, userId, browserName());
+      return new SecretChats(call, store, location.origin, userId, browserName(), httpFiles(""));
     });
     current = { userId, engine };
     engine.catch(() => {

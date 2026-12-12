@@ -64,6 +64,24 @@ export class SealedStore {
     await this.backend.put(this.name(n), `${b64(iv)}.${b64(new Uint8Array(ct))}`);
   }
 
+  /** Raw bytes, such as a photo, sealed without going through JSON. */
+  async putBytes(n: string, bytes: Uint8Array) {
+    const iv = randomBytes(12);
+    const ct = await subtle().encrypt({ name: "AES-GCM", iv, additionalData: utf8(this.name(n)) }, this.key, bytes as Uint8Array<ArrayBuffer>);
+    await this.backend.put(this.name(n), `${b64(iv)}.${b64(new Uint8Array(ct))}`);
+  }
+
+  async getBytes(n: string): Promise<Uint8Array | undefined> {
+    const raw = await this.backend.get(this.name(n));
+    if (raw === undefined) return undefined;
+    const [iv, ct] = raw.split(".");
+    try {
+      return new Uint8Array(await subtle().decrypt({ name: "AES-GCM", iv: unb64(iv), additionalData: utf8(this.name(n)) }, this.key, unb64(ct)));
+    } catch {
+      throw new CryptoError("Secret chats on this device can't be opened");
+    }
+  }
+
   delete(n: string) {
     return this.backend.delete(this.name(n));
   }

@@ -120,6 +120,41 @@ The app sets up secret chats on each site that has them the first time it
 opens the inbox, so people can start one with anyone using this version.
 Signing out of a site in the app deletes its secret chats on the phone.
 
+## Photos and videos
+
+A photo or video is sealed on the sending device with AES-256-GCM under a
+fresh key of its own, after padding to the same sizes as messages (64 KB
+steps once past 64 KB). The site keeps the sealed bytes (`secret_files`,
+`POST/GET/DELETE /api/e2e/files`), and the key, the type and the caption go
+to the other device inside an envelope. The receiving device fetches the file
+the first time it is shown, keeps it in its sealed store, and has the site
+delete its copy. The site also deletes files once their chat ends, or after
+30 days unfetched. A device can have at most 200 MB waiting, and files count
+toward the site's storage limit while they wait.
+
+Photos are drawn again on the device before they are sealed, at most 2560
+pixels across, which leaves out location and the rest of what the camera
+wrote into the file (`src/lib/secretMedia.ts`). GIFs and videos are sent as
+they are, so a video can still hold its location.
+
+Disappearing, deleting for both and ending a chat delete the files too.
+
+## Screenshots
+
+While a secret chat is open in the app, Android keeps it out of screenshots,
+screen recordings and the recent apps view (`FLAG_SECURE`). iOS can't block
+screenshots, so the app tells the other person when one is taken. Nothing
+stops a camera pointed at the screen, or a modified app, so this is a
+courtesy, not a protection. Browsers can't do either.
+
+## Verifying with a QR code
+
+The safety number screen also shows the number as a QR code
+(`nl-safety:1:<60 digits>`). Scanning the other person's code with the
+camera compares it on the device and marks the chat verified when it
+matches. Scanning uses jsQR in the web view, so it works the same in the
+apps and in browsers that allow the camera.
+
 ## On the website
 
 The website uses the same engine and screens (`src/lib/secretWeb.ts`,

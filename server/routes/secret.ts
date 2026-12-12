@@ -5,7 +5,10 @@ import { rateLimit, requireUser, type AppEnv } from "../auth.js";
 import { newId, now, type DB } from "../db/index.js";
 import { publish } from "../events.js";
 import { emailActivity } from "../notify.js";
+import { config } from "../config.js";
+import type { Storage } from "../storage.js";
 import { siteUrl } from "../url.js";
+import { storageUsed } from "./files.js";
 import { isBlocked } from "./moderation.js";
 
 /**
@@ -31,6 +34,11 @@ const pqPrekey = z.object({ id: keyId, pub: MLKEM_PUB, sig: SIG });
 const MAX_ONE_TIME = 200;
 /** Undelivered envelopes are dropped after this long. */
 const ENVELOPE_DAYS = 30;
+/** Sealed photos and videos a device has sent that the other device hasn't fetched yet, at most. */
+const MAX_PENDING_FILES = 200 * 1024 * 1024;
+/** A sealed file is padded to 64 KB steps and has a 16-byte tag; this much over the upload limit is allowed for that. */
+const FILE_OVERHEAD = 64 * 1024 + 16;
+
 /** The largest envelope: a padded 64 KB message, base64, with the start of a chat. */
 const MAX_ENVELOPE = 100_000;
 
@@ -107,7 +115,36 @@ async function chatsOf(db: DB, deviceId: string, userId: string) {
 
 const notify = (userIds: string[]) => publish({ type: "messages", userIds });
 
-export const secretRoutes = new Hono<AppEnv>()
+const fileKey = (id: string) => `secret-${id}.bin`;
+
+/**
+ * Removes sealed files nobody can fetch any more: their chat ended (which
+ * includes either device going away), or they waited longer than envelopes do.
+ */
+async function pruneFiles(db: DB, storage: Storage) {
+  const old = new Date(Date.now() - ENVELOPE_DAYS * 86_400_000).toISOString();
+  const gone = await db.selectFrom("secret_files").select("id")
+    .where((eb) => eb.or([
+      eb("created_at", "<", old),
+      eb.not(eb.exists(eb.selectFrom("secret_chats").select("secret_chats.id").whereRef("secret_chats.id", "=", "secret_files.chat_id"))),
+    ]))
+    .limit(500).execute();
+  for (const { id } of gone) {
+    await storage.remove(fileKey(id)).catch(() => undefined);
+    await db.deleteFrom("secret_files").where("id", "=", id).execute();
+  }
+}
+
+/** The accepted chat this device is in, and the other device, or a 404. */
+async function activeChat(db: DB, chatId: string, deviceId: string) {
+  const chat = await db.selectFrom("secret_chats").selectAll().where("id", "=", chatId).executeTakeFirst();
+  if (!chat || (chat.initiator_device !== deviceId && chat.peer_device !== deviceId)) throw new HTTPException(404, { message: "Chat not found" });
+  if (!chat.peer_device) throw new HTTPException(409, { message: "Waiting for them to accept" });
+  const mine = chat.initiator_device === deviceId;
+  return { chat, otherDevice: mine ? chat.peer_device : chat.initiator_device, otherUser: mine ? chat.peer_id : chat.initiator_id };
+}
+
+export const secretRoutes = (storage: Storage) => new Hono<AppEnv>()
   // ---- this device's keys ------------------------------------------------
 
   /** This device's secret chat setup, and how many one-time keys the site still has for it. */
@@ -304,6 +341,7 @@ export const secretRoutes = new Hono<AppEnv>()
     const mineToEnd = chat && (chat.initiator_device === mine.id || chat.peer_device === mine.id || (chat.peer_id === user.id && !chat.peer_device));
     if (!chat || !mineToEnd) throw new HTTPException(404, { message: "Chat not found" });
     await db.deleteFrom("secret_chats").where("id", "=", chat.id).execute();
+    await pruneFiles(db, storage);
     notify([chat.initiator_id, chat.peer_id]);
     return c.json({ ok: true });
   })
@@ -353,5 +391,68 @@ export const secretRoutes = new Hono<AppEnv>()
     const mine = await myDevice(c);
     const body = z.object({ ids: z.array(z.string()).min(1).max(500) }).parse(await c.req.json());
     await c.get("db").deleteFrom("secret_envelopes").where("to_device", "=", mine.id).where("id", "in", body.ids).execute();
+    return c.json({ ok: true });
+  })
+
+  // ---- photos and videos ---------------------------------------------------
+
+  /**
+   * Keeps a photo or video for the other device in a chat. It was encrypted
+   * on this device; the key to open it travels in an envelope, so the site
+   * only ever has bytes it can't read.
+   */
+  .post("/e2e/files", async (c) => {
+    const user = requireUser(c);
+    const db = c.get("db");
+    const mine = await myDevice(c);
+    const { chat, otherDevice, otherUser } = await activeChat(db, c.req.query("chat_id") ?? "", mine.id);
+    if (await eitherBlocked(db, user.id, otherUser)) throw new HTTPException(403, { message: "This person isn't accepting messages from you." });
+    const declared = Number(c.req.header("content-length") ?? NaN);
+    const max = config.maxUploadBytes + FILE_OVERHEAD;
+    if (!(declared > 0) || declared > max) throw new HTTPException(413, { message: "This file is too large" });
+    const data = Buffer.from(await c.req.arrayBuffer());
+    if (!data.length || data.length > max) throw new HTTPException(413, { message: "This file is too large" });
+    await pruneFiles(db, storage);
+    const pending = await db.selectFrom("secret_files").select((eb) => eb.fn.sum<number | string | null>("size").as("n"))
+      .where("from_device", "=", mine.id).executeTakeFirst();
+    if (Number(pending?.n ?? 0) + data.length > MAX_PENDING_FILES) {
+      throw new HTTPException(429, { message: "Wait until they've received the photos and videos you already sent" });
+    }
+    if (config.storageQuotaBytes > 0) {
+      const waiting = await db.selectFrom("secret_files").select((eb) => eb.fn.sum<number | string | null>("size").as("n")).executeTakeFirst();
+      if ((await storageUsed(db)) + Number(waiting?.n ?? 0) + data.length > config.storageQuotaBytes) {
+        throw new HTTPException(507, { message: "This site's storage is full. Remove some photos or videos, or ask the site's admin about more space." });
+      }
+    }
+    const id = newId();
+    await storage.put(fileKey(id), data, "application/octet-stream");
+    await db.insertInto("secret_files").values({
+      id, chat_id: chat.id, from_device: mine.id, to_device: otherDevice, size: data.length, created_at: now(),
+    }).execute();
+    return c.json({ id }, 201);
+  })
+
+  /** A sealed file, for the device it was sent to (or the one that sent it). */
+  .get("/e2e/files/:id", async (c) => {
+    requireUser(c);
+    const mine = await myDevice(c);
+    const row = await c.get("db").selectFrom("secret_files").selectAll().where("id", "=", c.req.param("id")).executeTakeFirst();
+    if (!row || (row.to_device !== mine.id && row.from_device !== mine.id)) throw new HTTPException(404, { message: "File not found" });
+    const stream = await storage.get(fileKey(row.id));
+    if (!stream) throw new HTTPException(404, { message: "File not found" });
+    return new Response(stream, {
+      headers: { "Content-Type": "application/octet-stream", "Content-Length": String(row.size), "Cache-Control": "no-store" },
+    });
+  })
+
+  /** The device has the file now (or the sender takes it back): the site deletes it. */
+  .delete("/e2e/files/:id", async (c) => {
+    requireUser(c);
+    const db = c.get("db");
+    const mine = await myDevice(c);
+    const row = await db.selectFrom("secret_files").selectAll().where("id", "=", c.req.param("id")).executeTakeFirst();
+    if (!row || (row.to_device !== mine.id && row.from_device !== mine.id)) return c.json({ ok: true });
+    await storage.remove(fileKey(row.id)).catch(() => undefined);
+    await db.deleteFrom("secret_files").where("id", "=", row.id).execute();
     return c.json({ ok: true });
   });

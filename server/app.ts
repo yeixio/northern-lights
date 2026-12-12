@@ -76,7 +76,7 @@ export function createApp(db: DB, storage: Storage, opts: { serveClient?: boolea
     .route("/", accountRoutes(storage))
     .route("/", inviteRoutes)
     .route("/", messageRoutes)
-    .route("/", secretRoutes)
+    .route("/", secretRoutes(storage))
     .route("/", groupRoutes)
     .route("/", eventRoutes)
     .route("/", circleRoutes)

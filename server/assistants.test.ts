@@ -4,7 +4,7 @@ import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { describe, test } from "node:test";
+import { after, describe, test } from "node:test";
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "nl-ai-test-"));
 process.env.UPLOADS_DIR = path.join(tmp, "uploads");
@@ -14,8 +14,28 @@ const { createStorage } = await import("./storage.js");
 const { createApp } = await import("./app.js");
 const { validRedirect, knownApp } = await import("./routes/assistants.js");
 
-const db = await openDatabase(process.env.TEST_DATABASE_URL ?? "sqlite::memory:");
+/**
+ * On Postgres these tests get a database of their own: node runs test files at
+ * the same time, and server/app.test.ts uses TEST_DATABASE_URL's.
+ */
+async function ownDatabase(url: string | undefined) {
+  if (!url) return "sqlite::memory:";
+  const { default: pg } = await import("pg");
+  const admin = new pg.Client({ connectionString: url });
+  await admin.connect();
+  await admin.query("DROP DATABASE IF EXISTS nl_assistants_test");
+  await admin.query("CREATE DATABASE nl_assistants_test");
+  await admin.end();
+  const own = new URL(url);
+  own.pathname = "/nl_assistants_test";
+  return own.toString();
+}
+
+const db = await openDatabase(await ownDatabase(process.env.TEST_DATABASE_URL));
 const app = createApp(db, createStorage());
+after(async () => {
+  await db.destroy();
+});
 const SITE = "http://localhost";
 
 function browser() {

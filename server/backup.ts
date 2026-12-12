@@ -44,6 +44,8 @@ export const BACKUP_TABLES = [
  */
 export const BACKUP_SKIPPED = [
   "pairing_codes", "password_resets", "secret_files", "secret_envelopes", "secret_chats", "e2e_prekeys", "e2e_devices",
+  // AI assistants sign in again after a restore, rather than old tokens coming back to life.
+  "ai_clients", "ai_connections", "ai_tokens", "ai_codes", "ai_actions",
 ] as const satisfies readonly (keyof Database)[];
 
 interface Manifest {

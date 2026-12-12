@@ -8,7 +8,7 @@ export function RequireMember() {
   const location = useLocation();
   if (loading) return <Spinner full />;
   if (needsSetup) return <Navigate to="/setup" replace />;
-  if (!user) return <Navigate to="/login" state={{ from: location.pathname }} replace />;
+  if (!user) return <Navigate to="/login" state={{ from: location.pathname + location.search }} replace />;
   return <Outlet />;
 }
 

@@ -531,6 +531,75 @@ export const migrations: Record<string, Migration> = {
       await db.schema.createIndex("secret_files_from_idx").on("secret_files").column("from_device").execute();
     },
   },
+  "2026_12_13_020_ai_assistants": {
+    async up(db: Kysely<any>) {
+      // AI assistants (Claude, ChatGPT, Toskar, any MCP client) that admins
+      // let manage the site, see server/assistants.ts. Off until an admin turns it on.
+      await db.schema.alterTable("site_settings").addColumn("ai_assistants", "integer", (c) => c.notNull().defaultTo(0)).execute();
+      // Apps that registered themselves for sign-in (OAuth dynamic client registration).
+      await db.schema
+        .createTable("ai_clients")
+        .addColumn("id", "text", (c) => c.primaryKey())
+        .addColumn("name", "text", (c) => c.notNull())
+        .addColumn("redirect_uris", "text", (c) => c.notNull()) // JSON array
+        .addColumn("created_at", "text", (c) => c.notNull())
+        .execute();
+      // One assistant an admin connected, with what it may do.
+      await db.schema
+        .createTable("ai_connections")
+        .addColumn("id", "text", (c) => c.primaryKey())
+        .addColumn("name", "text", (c) => c.notNull())
+        .addColumn("user_id", "text", (c) => c.notNull().references("users.id").onDelete("cascade"))
+        .addColumn("client_id", "text") // null for a connection key
+        .addColumn("redirect_host", "text")
+        .addColumn("access", "text", (c) => c.notNull().defaultTo("read")) // off | read | approve | full
+        .addColumn("groups", "text", (c) => c.notNull()) // JSON array, see TOOL_GROUPS
+        .addColumn("created_at", "text", (c) => c.notNull())
+        .addColumn("last_used_at", "text")
+        .execute();
+      // Access, refresh and connection-key tokens, by hash.
+      await db.schema
+        .createTable("ai_tokens")
+        .addColumn("id", "text", (c) => c.primaryKey())
+        .addColumn("connection_id", "text", (c) => c.notNull().references("ai_connections.id").onDelete("cascade"))
+        .addColumn("kind", "text", (c) => c.notNull()) // access | refresh | key
+        .addColumn("expires_at", "text")
+        .addColumn("created_at", "text", (c) => c.notNull())
+        .execute();
+      await db.schema.createIndex("ai_tokens_connection_idx").on("ai_tokens").column("connection_id").execute();
+      // Sign-in codes, good once for two minutes.
+      await db.schema
+        .createTable("ai_codes")
+        .addColumn("id", "text", (c) => c.primaryKey())
+        .addColumn("client_id", "text", (c) => c.notNull())
+        .addColumn("user_id", "text", (c) => c.notNull().references("users.id").onDelete("cascade"))
+        .addColumn("redirect_uri", "text", (c) => c.notNull())
+        .addColumn("challenge", "text", (c) => c.notNull())
+        .addColumn("name", "text", (c) => c.notNull())
+        .addColumn("access", "text", (c) => c.notNull())
+        .addColumn("groups", "text", (c) => c.notNull())
+        .addColumn("expires_at", "text", (c) => c.notNull())
+        .execute();
+      // Everything assistants did or asked to do: the activity log and the approval queue.
+      await db.schema
+        .createTable("ai_actions")
+        .addColumn("id", "text", (c) => c.primaryKey())
+        .addColumn("connection_id", "text", (c) => c.references("ai_connections.id").onDelete("set null"))
+        .addColumn("connection_name", "text", (c) => c.notNull())
+        .addColumn("tool", "text", (c) => c.notNull())
+        .addColumn("args", "text", (c) => c.notNull()) // JSON
+        .addColumn("summary", "text", (c) => c.notNull())
+        .addColumn("write", "integer", (c) => c.notNull().defaultTo(0))
+        .addColumn("status", "text", (c) => c.notNull()) // done | failed | pending | declined | expired | refused
+        .addColumn("result", "text")
+        .addColumn("decided_by", "text", (c) => c.references("users.id").onDelete("set null"))
+        .addColumn("decided_at", "text")
+        .addColumn("created_at", "text", (c) => c.notNull())
+        .execute();
+      await db.schema.createIndex("ai_actions_created_idx").on("ai_actions").column("created_at").execute();
+      await db.schema.createIndex("ai_actions_status_idx").on("ai_actions").columns(["status", "created_at"]).execute();
+    },
+  },
 };
 
 export const migrationProvider: MigrationProvider = {

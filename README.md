@@ -393,6 +393,14 @@ walks through the same steps.
   photos against AI training with a GPU service you run or pay for. Whoever
   posted a photo, and admins, still get it clean. See
   [AI protection](docs/ai-protection.md) for what each one does and doesn't do.
+- **AI assistants**: let Claude, ChatGPT, Toskar or any other MCP client help
+  run the site. Off until you turn it on. Each assistant gets one of four
+  access levels (off, read only, full with approval, full without approval)
+  and only the parts of the admin you pick: members, invitations, posts and
+  reports, settings, storage, backups. With approval, every change waits for
+  an admin, who is notified. Everything an assistant does is in an activity
+  log, and it never sees passwords, keys, backups' contents or secret chats.
+  See [AI assistants](docs/ai-assistants.md).
 - **Edit home page**: click any text on the home page to change it, use the
   toolbar on each section to move, hide, duplicate or delete it, and the
   **+ Add section** buttons to add new ones.
@@ -455,6 +463,7 @@ scripts/demo/       demo data (npm run demo) and the README screenshots (npm run
 docs/
   app.md                the Northern Lights app: adding sites, running and publishing it
   app-api.md            how the Northern Lights app signs in and talks to a site
+  ai-assistants.md      letting Claude, ChatGPT or Toskar manage a site over MCP
   releasing.md          how releases are cut and the one-time setup they need
   recovered-schema.md   notes on the original project this was rebuilt from
 ```

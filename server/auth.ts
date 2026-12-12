@@ -116,6 +116,18 @@ export type AppEnv = {
 
 export const loadUser = (db: DB): MiddlewareHandler<AppEnv> => async (c, next) => {
   c.set("db", db);
+  // A tool call from an AI assistant, made inside the server (server/routes/assistants.ts).
+  // Only server code can pass this: requests from outside carry Node's own env.
+  const acting = (c.env as { nlAssistant?: { userId: string } } | undefined)?.nlAssistant;
+  if (acting) {
+    const user = await db.selectFrom("users").selectAll().where("id", "=", acting.userId)
+      .where("is_active", "=", 1).where("is_admin", "=", 1).executeTakeFirst();
+    c.set("user", user ?? null);
+    c.set("sessionId", null);
+    c.set("viaDevice", false);
+    await next();
+    return;
+  }
   const auth = await authFromRequest(c, db);
   c.set("user", auth?.user ?? null);
   c.set("sessionId", auth?.sessionId ?? null);

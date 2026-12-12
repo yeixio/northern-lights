@@ -26,6 +26,7 @@ const SUMMARY: Record<NotificationsTable["kind"], string> = {
   event: "added an event",
   event_reminder: "has an event coming up that you said you'd join",
   birthday: "has a birthday today",
+  ai_request: "connected an AI assistant that asks for your approval",
   report: "reported something for admins to review",
 };
 

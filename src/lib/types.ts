@@ -20,6 +20,8 @@ export interface Profile extends Author {
   created_at: string;
 }
 
+export type SignupMode = "invite" | "request" | "open";
+
 export interface SiteSettings {
   site_name: string;
   tagline: string | null;
@@ -34,6 +36,8 @@ export interface SiteSettings {
   language?: string | null;
   /** Show "Powered by Northern Lights" in the public footer. */
   show_credit: boolean;
+  /** Who can join from the public page: only with an invite, by asking an admin, or anyone. */
+  signup_mode?: SignupMode;
   theme: SiteTheme | null;
   home: HomePage | null;
 }
@@ -223,7 +227,7 @@ export interface InviteInfo {
 /** Something that happened that the member may want to know about. */
 export interface Notification {
   id: string;
-  kind: "comment" | "also_commented" | "reply" | "mention" | "like" | "joined" | "join_request" | "report" | "event" | "event_reminder" | "birthday";
+  kind: "comment" | "also_commented" | "reply" | "mention" | "like" | "joined" | "join_request" | "signed_up" | "report" | "event" | "event_reminder" | "birthday";
   post_id: string | null;
   text: string;
   read: boolean;

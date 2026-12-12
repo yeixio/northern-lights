@@ -428,6 +428,16 @@ export const migrations: Record<string, Migration> = {
       await db.schema.alterTable("site_settings").addColumn("language", "text").execute();
     },
   },
+
+  "2026_12_12_015_signup_mode": {
+    async up(db: Kysely<any>) {
+      // Who can join from the public page: "invite" (nobody, the default), "request" (asks, an admin approves) or "open".
+      await db.schema.alterTable("site_settings")
+        .addColumn("signup_mode", "text", (c) => c.notNull().defaultTo("invite")).execute();
+      // What someone who asked to join wrote to the admins.
+      await db.schema.alterTable("users").addColumn("join_note", "text").execute();
+    },
+  },
 };
 
 export const migrationProvider: MigrationProvider = {

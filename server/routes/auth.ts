@@ -28,6 +28,92 @@ export const loginSchema = z.object({ email, password: z.string(), code: z.strin
 /** `email` is only for a shared invite link; an invitation already knows who it is for. */
 export const acceptSchema = z.object({ token: z.string(), password, first_name: name, last_name: name, email: email.optional() });
 
+/**
+ * Who can join from the public page, chosen in Site settings:
+ *  - invite:  only people with an invitation or a shared link (the default)
+ *  - request: anyone can ask; an admin approves or declines each request
+ *  - open:    anyone can make an account and is in right away
+ */
+export const SIGNUP_MODES = ["invite", "request", "open"] as const;
+export type SignupMode = (typeof SIGNUP_MODES)[number];
+
+export const joinSchema = z.object({
+  email, password, first_name: name, last_name: name,
+  /** A few words to the admins: who they are, how they know the site. */
+  note: z.string().trim().max(500).optional(),
+  // Hidden from people; a program that fills in every field gives itself away.
+  website: z.string().max(200).optional(),
+});
+
+// Spam limits for joining from the public page. Per address, and for the whole
+// site, so a flood from many addresses still stops at a number an admin can clean up.
+const JOINS_PER_ADDRESS_PER_HOUR = 3;
+const JOINS_PER_DAY = 30;
+const MAX_WAITING = 100;
+// Admins get at most one email about new requests in this time; the notification list has all of them.
+const REQUEST_EMAIL_GAP_MS = 30 * 60_000;
+let requestEmailedAt = 0;
+
+export async function signupMode(db: DB): Promise<SignupMode> {
+  const s = await db.selectFrom("site_settings").select("signup_mode").executeTakeFirst();
+  return SIGNUP_MODES.includes(s?.signup_mode as SignupMode) ? s!.signup_mode as SignupMode : "invite";
+}
+
+/**
+ * Joining from the public page, without an invitation. Asking to join makes a
+ * waiting account (like a shared link that needs approval); an open site lets
+ * the person straight in. `id` is null when the form was filled in by a bot:
+ * it is answered like a request so the bot learns nothing.
+ */
+export async function joinFromSite(db: DB, body: z.infer<typeof joinSchema>, opts: { siteUrl: string; address: string }):
+  Promise<{ id: string | null; pending: boolean }> {
+  const mode = await signupMode(db);
+  if (mode === "invite") throw new HTTPException(403, { message: "This site is invite-only. Ask a member to invite you." });
+  rateLimit(`signup:${opts.address}`, JOINS_PER_ADDRESS_PER_HOUR, 3_600_000);
+  if (body.website) return { id: null, pending: true };
+  if (mode === "request") {
+    const waiting = await db.selectFrom("users").select((eb) => eb.fn.countAll<number>().as("n")).where("pending", "=", 1).executeTakeFirstOrThrow();
+    if (Number(waiting.n) >= MAX_WAITING) {
+      throw new HTTPException(429, { message: "Lots of people are waiting to join already. Try again in a few days." });
+    }
+  }
+  try {
+    rateLimit("signup:site", JOINS_PER_DAY, 86_400_000);
+  } catch {
+    throw new HTTPException(429, { message: "Joining is paused for today. Try again tomorrow." });
+  }
+  const pending = mode === "request";
+  const id = newId();
+  const t = now();
+  await db.transaction().execute(async (trx) => {
+    const taken = await trx.selectFrom("users").select("id").where("email", "=", body.email).executeTakeFirst();
+    if (taken) throw new HTTPException(409, { message: "An account with this email already exists. Try signing in." });
+    await trx.insertInto("users").values({
+      id, email: body.email, password_hash: await hashPassword(body.password),
+      first_name: body.first_name, last_name: body.last_name, join_note: body.note || null,
+      is_admin: 0, is_active: pending ? 0 : 1, pending: pending ? 1 : 0, created_at: t, updated_at: t,
+    }).execute();
+    // An invitation to the same address is used up too.
+    await trx.updateTable("invitations").set({ accepted_at: t }).where("email", "=", body.email).where("accepted_at", "is", null).execute();
+  });
+  const admins = await db.selectFrom("users").select(["id", "email"]).where("is_admin", "=", 1).where("is_active", "=", 1).execute();
+  for (const a of admins) {
+    await notify(db, opts.siteUrl, { userId: a.id, actorId: id, kind: pending ? "join_request" : "signed_up", text: body.note ?? "" });
+  }
+  // A request waits on an admin, so they hear about it by email too, whatever their notification choice.
+  if (pending && Date.now() - requestEmailedAt > REQUEST_EMAIL_GAP_MS && (await mailEnabled(db))) {
+    requestEmailedAt = Date.now();
+    const site = await db.selectFrom("site_settings").select("site_name").executeTakeFirst();
+    const who = `${body.first_name} ${body.last_name}`.trim();
+    for (const a of admins) {
+      void sendMail(db, a.email, `${who} asked to join ${site?.site_name ?? "Northern Lights"}`,
+        `${who} <${body.email}> asked to join from the public page.${body.note ? `\n\n"${body.note}"` : ""}\n\n`
+        + `Approve or decline here: ${opts.siteUrl}/app/admin\n`);
+    }
+  }
+  return { id, pending };
+}
+
 /** Checks an email and password, shared by the website's and the app's sign-in. */
 export async function checkLogin(db: DB, body: z.infer<typeof loginSchema>) {
   rateLimit(`login:${body.email}`);
@@ -254,6 +340,17 @@ export const authRoutes = (storage: Storage) => new Hono<AppEnv>()
     const link = await openInviteLink(c.get("db"), c.req.param("token"));
     if (!link) throw new HTTPException(404, { message: "This invite has expired or was already used" });
     return c.json({ email: null, message: link.message, shared: true, needs_approval: Boolean(link.needs_approval) });
+  })
+
+  // Joining from the public page, when Site settings allow it.
+  .post("/join", async (c) => {
+    const db = c.get("db");
+    const body = joinSchema.parse(await c.req.json());
+    const { id, pending } = await joinFromSite(db, body, { siteUrl: siteUrl(c), address: c.req.header("x-forwarded-for") ?? "local" });
+    if (pending || !id) return c.json({ ok: true, pending: true }, 202);
+    await startSession(c, db, id);
+    await rememberBrowser(c, db, id);
+    return c.json({ ok: true });
   })
 
   .post("/invitations/accept", async (c) => {

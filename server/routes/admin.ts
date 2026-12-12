@@ -6,6 +6,7 @@ import { createBackup } from "../backup.js";
 import { checkEncryption } from "../encryption.js";
 import type { Storage } from "../storage.js";
 import { clearTwoStep } from "./twostep.js";
+import { SIGNUP_MODES } from "./auth.js";
 import { homeSchema, themeSchema } from "../appearance.js";
 import { newToken, requireAdmin, resetExpiry, type AppEnv } from "../auth.js";
 import { now, type DB } from "../db/index.js";
@@ -55,6 +56,7 @@ export const adminRoutes = (storage: Storage) => new Hono<AppEnv>()
       footer_text: text(500),
       language: z.string().regex(/^[a-z]{2}$/).or(z.literal("")).nullable().optional(),
       show_credit: z.boolean().optional(),
+      signup_mode: z.enum(SIGNUP_MODES).optional(),
     }).parse(await c.req.json());
     const { show_credit, ...fields } = body;
     const set: Record<string, string | number | null> = { updated_at: now() };
@@ -142,7 +144,7 @@ export const adminRoutes = (storage: Storage) => new Hono<AppEnv>()
   .get("/members", async (c) => {
     const rows = await c.get("db").selectFrom("users").selectAll().orderBy("created_at").execute();
     // `pending`: asked to join with a shared link and waits for a yes (restore) or no (remove).
-    return c.json(rows.map((u) => ({ ...profile(u), pending: Boolean(u.pending), two_step: Boolean(u.totp_enabled) })));
+    return c.json(rows.map((u) => ({ ...profile(u), pending: Boolean(u.pending), join_note: u.pending ? u.join_note : null, two_step: Boolean(u.totp_enabled) })));
   })
 
   .patch("/members/:id", async (c) => {

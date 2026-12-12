@@ -5,13 +5,13 @@ import { api, errorText } from "../../lib/api";
 import { uploadFiles } from "../../lib/storage";
 import { useSite } from "../../lib/site";
 import { useAuth } from "../../auth/AuthProvider";
-import type { SiteSettings as Settings } from "../../lib/types";
+import type { SignupMode, SiteSettings as Settings } from "../../lib/types";
 import SiteLogo from "../../components/SiteLogo";
 import { Field, Segmented, Toggle } from "../../components/ui";
 import { LANGUAGES, msg, t } from "../../lib/i18n";
 import { rich } from "../../lib/rich";
 
-type Details = Pick<Settings, "site_name" | "tagline" | "logo_url" | "contact_email" | "footer_text" | "show_credit" | "language">;
+type Details = Pick<Settings, "site_name" | "tagline" | "logo_url" | "contact_email" | "footer_text" | "show_credit" | "language"> & { signup_mode: SignupMode };
 
 const pick = (s: Settings): Details => ({
   site_name: s.site_name,
@@ -21,6 +21,7 @@ const pick = (s: Settings): Details => ({
   footer_text: s.footer_text,
   show_credit: s.show_credit,
   language: s.language ?? null,
+  signup_mode: s.signup_mode ?? "invite",
 });
 
 /** Name, logo, link previews, footer and email: everything that used to need a config file. */
@@ -137,6 +138,8 @@ export default function SiteSettings() {
               </label>
             </section>
 
+            <SignupSection value={form.signup_mode} onChange={(signup_mode) => set({ signup_mode })} />
+
             <section className="card space-y-5 p-6">
               <h2 className="text-lg font-semibold">{t("Footer")}</h2>
               <label className="block space-y-1 text-sm">
@@ -174,6 +177,45 @@ export default function SiteSettings() {
         <Preview form={form} />
       </div>
     </div>
+  );
+}
+
+/** Who can join from the public page. Invitations and shared links work in every mode. */
+function SignupSection({ value, onChange }: { value: SignupMode; onChange: (v: SignupMode) => void }) {
+  const { mailEnabled } = useAuth();
+  const modes: { value: SignupMode; title: string; body: string }[] = [
+    { value: "invite", title: t("Invite only"), body: t("Only people a member invites, or who have a shared invite link, can join.") },
+    { value: "request", title: t("Ask to join"), body: t("An \"Ask to join\" button on the public page. Admins approve or decline each request on the Admin page.") },
+    { value: "open", title: t("Anyone can join"), body: t("A \"Join\" button on the public page. New accounts are in right away, and admins are told about each one.") },
+  ];
+  return (
+    <section className="card space-y-4 p-6">
+      <div>
+        <h2 className="text-lg font-semibold">{t("Joining")}</h2>
+        <p className="mt-1 text-sm text-ink-500">{t("Who can make an account from the public page. Invitations and shared links keep working whatever you choose.")}</p>
+      </div>
+      <div role="radiogroup" aria-label={t("Joining")} className="space-y-2">
+        {modes.map((m) => (
+          <label key={m.value} className={`flex cursor-pointer gap-3 rounded-xl border p-3 transition ${value === m.value ? "border-primary-400 bg-primary-50" : "border-ink-200 hover:bg-ink-50"}`}>
+            <input type="radio" name="signup_mode" className="mt-1 accent-primary-600" checked={value === m.value} onChange={() => onChange(m.value)} />
+            <span>
+              <span className="block text-sm font-medium">{m.title}</span>
+              <span className="block text-xs text-ink-500">{m.body}</span>
+            </span>
+          </label>
+        ))}
+      </div>
+      {value !== "invite" && (
+        <p className="flex gap-2 text-xs text-ink-500">
+          <Info size={14} className="mt-0.5 shrink-0" />
+          {value === "request"
+            ? mailEnabled
+              ? t("Requests show in admins' notifications, and admins get an email when new ones come in. Each address can try a few times an hour, and at most 30 people a day.")
+              : t("Requests show in admins' notifications. Set up email below to also get an email about new ones. Each address can try a few times an hour, and at most 30 people a day.")
+            : t("Anyone who finds the site can read the members' posts once they join. Each address can sign up a few times an hour, and at most 30 people a day. Suspend or remove accounts on the Admin page.")}
+        </p>
+      )}
+    </section>
   );
 }
 

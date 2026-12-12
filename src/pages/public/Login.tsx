@@ -4,9 +4,11 @@ import { api, ApiError, errorText } from "../../lib/api";
 import { useAuth } from "../../auth/AuthProvider";
 import SiteLogo from "../../components/SiteLogo";
 import { t } from "../../lib/i18n";
+import { useSite } from "../../lib/site";
 
 export default function Login() {
   const { user, needsSetup, mailEnabled, refresh } = useAuth();
+  const signupMode = useSite().settings?.signup_mode ?? "invite";
   const navigate = useNavigate();
   const from = (useLocation().state as { from?: string } | null)?.from ?? "/app";
   const [email, setEmail] = useState("");
@@ -54,7 +56,9 @@ export default function Login() {
           <h1 className="text-xl font-semibold">{mode === "password" ? t("Member login") : t("Reset password")}</h1>
           <p className="mt-1 text-sm text-ink-500">
             {mode === "password"
-              ? t("This network is invite-only. Ask a member to invite you.")
+              ? signupMode === "invite"
+                ? t("This network is invite-only. Ask a member to invite you.")
+                : <>{t("Not a member yet?")} <Link to="/join" className="font-medium text-primary-700 hover:underline">{signupMode === "request" ? t("Ask to join") : t("Join")}</Link></>
               : mailEnabled
                 ? t("We'll email you a link to choose a new password.")
                 : t("Email isn't set up on this site. Ask an admin to send you a reset link.")}

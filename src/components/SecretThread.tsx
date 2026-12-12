@@ -232,3 +232,41 @@ function SafetyNumber({ engine, chat, name, onClose }: { engine: SecretChats; ch
     </Modal>
   );
 }
+
+/** Explains secret chats and starts one. `start` sets this device up first if needed, and answers with the chat's id. */
+export function StartSecretChat({ person, start, onClose, onStarted }: {
+  person: Profile;
+  start: () => Promise<string>;
+  onClose: () => void;
+  onStarted: (chatId: string) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function go() {
+    setBusy(true);
+    setError(null);
+    try {
+      onStarted(await start());
+    } catch (err) {
+      const msg = (err as Error).message;
+      setError(msg === "They haven't set up secret chats yet"
+        ? t("{0} hasn't set up secret chats yet. Once they have, you can start one.", [displayName(person)])
+        : msg);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal title={t("Start secret chat")} onClose={onClose}>
+      <div className="space-y-3 text-sm">
+        <p>{t("A secret chat with {0} is end-to-end encrypted. Only this device and the one {1} accepts it on can read it, not the site or anyone who runs it.", [displayName(person), person.first_name])}</p>
+        <p className="text-ink-500">{t("It stays on these two devices: it won't show on your other devices, and it is gone if you sign out here. You can make messages disappear after they're read.")}</p>
+        {error && <p className="text-rose-600">{error}</p>}
+        <div className="flex justify-end gap-2">
+          <button className="btn-secondary" onClick={onClose}>{t("Cancel")}</button>
+          <button className="btn-primary" disabled={busy} onClick={() => void go()}>{busy ? t("Starting…") : t("Start secret chat")}</button>
+        </div>
+      </div>
+    </Modal>
+  );
+}

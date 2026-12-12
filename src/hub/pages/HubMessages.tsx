@@ -7,7 +7,7 @@ import { Modal } from "../../components/ui";
 import { timeAgo } from "../../lib/format";
 import { displayName, type Profile, type ThreadMessage } from "../../lib/types";
 import { groupOf, groupTarget, secretOf, secretTarget, useThread } from "../../lib/thread";
-import SecretThread, { secretPreview } from "../../components/SecretThread";
+import SecretThread, { secretPreview, StartSecretChat } from "../../components/SecretThread";
 import { hasSecretChats, secretChatsOn, useSecretChats } from "../secret";
 import GroupModal from "../../components/GroupModal";
 import { MessageComposer, preview, ThreadMessages } from "../../components/Thread";
@@ -202,9 +202,12 @@ export default function HubMessages() {
       )}
       {secretSetup && (
         <StartSecretChat
-          site={secretSetup.site}
           person={secretSetup.person}
-          ready={secret.ready[secretSetup.site.url] ?? false}
+          start={async () => {
+            const engine = await secretChatsOn(secretSetup.site);
+            if (!(await engine.ready())) await engine.setUp();
+            return engine.start(secretSetup.person.id);
+          }}
           onClose={() => setSecretSetup(null)}
           onStarted={(id) => {
             const s = secretSetup.site;
@@ -318,46 +321,5 @@ function NewGroup({ sites, onClose, onDone }: { sites: Site[]; onClose: () => vo
         </label>
       )}
     />
-  );
-}
-
-/** Starts a secret chat, setting secret chats up on this phone first if needed. */
-function StartSecretChat({ site, person, ready, onClose, onStarted }: {
-  site: Site;
-  person: Profile;
-  ready: boolean;
-  onClose: () => void;
-  onStarted: (chatId: string) => void;
-}) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  async function start() {
-    setBusy(true);
-    setError(null);
-    try {
-      const engine = await secretChatsOn(site);
-      if (!ready && !(await engine.ready())) await engine.setUp();
-      onStarted(await engine.start(person.id));
-    } catch (err) {
-      const msg = (err as Error).message;
-      setError(msg === "They haven't set up secret chats yet"
-        ? t("{0} hasn't set up secret chats yet. Once they have, you can start one.", [displayName(person)])
-        : msg);
-    } finally {
-      setBusy(false);
-    }
-  }
-  return (
-    <Modal title={t("Start secret chat")} onClose={onClose}>
-      <div className="space-y-3 text-sm">
-        <p>{t("A secret chat with {0} is end-to-end encrypted. Only this phone and the device {1} accepts it on can read it, not the site or anyone who runs it.", [displayName(person), person.first_name])}</p>
-        <p className="text-ink-500">{t("It stays on these two devices: it won't show on your other devices, and it is gone if you sign out or delete the app. You can make messages disappear after they're read.")}</p>
-        {error && <p className="text-rose-600">{error}</p>}
-        <div className="flex justify-end gap-2">
-          <button className="btn-secondary" onClick={onClose}>{t("Cancel")}</button>
-          <button className="btn-primary" disabled={busy} onClick={() => void start()}>{busy ? t("Starting…") : t("Start secret chat")}</button>
-        </div>
-      </div>
-    </Modal>
   );
 }

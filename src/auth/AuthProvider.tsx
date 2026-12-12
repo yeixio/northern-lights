@@ -41,6 +41,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = async () => {
     await api.post("/api/auth/logout");
+    // This browser's secret chats end with the sign-in.
+    await import("../lib/secretWeb").then((m) => m.forgetWebSecretChats(info.user?.id)).catch(() => undefined);
     closeLive();
     await refresh();
   };

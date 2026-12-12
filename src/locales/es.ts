@@ -977,8 +977,10 @@ const es: Dictionary = {
   "They match: mark as verified": "Coinciden: marcar como verificado",
   "Start secret chat": "Iniciar chat secreto",
   "{0} hasn't set up secret chats yet. Once they have, you can start one.": "{0} aún no ha configurado los chats secretos. Cuando lo haga, podrás iniciar uno.",
-  "A secret chat with {0} is end-to-end encrypted. Only this phone and the device {1} accepts it on can read it, not the site or anyone who runs it.": "Un chat secreto con {0} está cifrado de extremo a extremo. Solo este teléfono y el dispositivo en el que {1} lo acepte pueden leerlo, no el sitio ni quien lo gestiona.",
-  "It stays on these two devices: it won't show on your other devices, and it is gone if you sign out or delete the app. You can make messages disappear after they're read.": "Se queda en estos dos dispositivos: no aparece en tus otros dispositivos y desaparece si cierras sesión o eliminas la app. Puedes hacer que los mensajes desaparezcan después de leerse.",
+  "A secret chat with {0} is end-to-end encrypted. Only this device and the one {1} accepts it on can read it, not the site or anyone who runs it.": "Un chat secreto con {0} está cifrado de extremo a extremo. Solo este dispositivo y aquel en el que {1} lo acepte pueden leerlo, no el sitio ni quien lo gestiona.",
+  "It stays on these two devices: it won't show on your other devices, and it is gone if you sign out here. You can make messages disappear after they're read.": "Se queda en estos dos dispositivos: no aparece en tus otros dispositivos y desaparece si cierras sesión aquí. Puedes hacer que los mensajes desaparezcan después de leerse.",
+  "This secret chat isn't on this device.": "Este chat secreto no está en este dispositivo.",
+  "Secret chats aren't ready in this browser yet.": "Los chats secretos aún no están listos en este navegador.",
   "Remove {0} from the app? You can add it again any time, but secret chats on it will be gone for good.": "¿Quitar {0} de la app? Puedes volver a añadirlo cuando quieras, pero sus chats secretos se perderán para siempre.",
 };
 

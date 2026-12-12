@@ -46,6 +46,12 @@ export const config = {
     optimize: env.OPTIMIZE_PHOTOS !== "false",
     maxPx: Number(env.PHOTO_MAX_PX ?? 2560),
   },
+  /**
+   * Lets the photo poisoning service (Site settings) be on a private network
+   * address, such as a GPU at home. Off, so admins of hosted sites can't make
+   * the server reach inside its own network.
+   */
+  poisonPrivateUrls: env.POISON_PRIVATE_URLS === "true",
   /** For hosted sites: lets the hosting service read /api/storage with "Authorization: Bearer <token>". */
   usageToken: env.USAGE_TOKEN || undefined,
   /** Read-only: people can sign in and look, but nothing can be posted, uploaded or changed. */

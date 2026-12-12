@@ -1,6 +1,7 @@
 /// <reference path="./heic-convert.d.ts" />
 import { config } from "./config.js";
 import type { Storage } from "./storage.js";
+import { NO_AI_XMP, overlayFor, poisonKey, type PhotoProtection } from "./protection.js";
 
 // Smaller copies of photos, made the first time someone asks for one and kept
 // next to the original. A feed full of phone photos would otherwise send
@@ -17,6 +18,16 @@ export const canResize = (mime: string) => RESIZABLE.test(mime);
 
 /** "abc.jpg" at 480 wide is stored as "abc.jpg.w480.webp". */
 export const variantKey = (key: string, width: Width) => `${key}.w${width}.webp`;
+
+/**
+ * A copy with the site's photo protection (server/protection.ts):
+ * "abc.jpg.w480.p.webp", or "abc.jpg.full.p.webp" at full size. Which
+ * settings made them is kept in files.protected_tag.
+ */
+export const protectedKey = (key: string, width: Width | "full") => `${key}.${width === "full" ? "full" : `w${width}`}.p.webp`;
+
+/** Below this width a watermark would be unreadable, so thumbnails only get the metadata. */
+const MIN_MARKED_WIDTH = 480;
 
 /** The nearest allowed width at or above what was asked, or null for the original. */
 export function pickWidth(asked: string | undefined): Width | null {
@@ -50,10 +61,27 @@ const making = new Map<string, Promise<{ key: string; size: number } | null>>();
 export function ensureVariant(
   storage: Storage, key: string, width: Width, onMade?: (size: number) => unknown,
 ): Promise<{ key: string; size: number } | null> {
-  const vKey = variantKey(key, width);
+  return ensure(storage, key, width, variantKey(key, width), onMade, null);
+}
+
+/**
+ * The same for a copy with the site's photo protection, at a width or at
+ * full size. The caller makes sure files.protected_tag matches `protection`
+ * first (claimProtectedTag), so a copy already stored is a current one.
+ */
+export function ensureProtected(
+  storage: Storage, key: string, width: Width | "full", protection: PhotoProtection, onMade?: (size: number) => unknown,
+) {
+  return ensure(storage, key, width, protectedKey(key, width), onMade, protection);
+}
+
+function ensure(
+  storage: Storage, key: string, width: Width | "full", vKey: string, onMade: ((size: number) => unknown) | undefined,
+  protection: PhotoProtection | null,
+): Promise<{ key: string; size: number } | null> {
   let job = making.get(vKey);
   if (!job) {
-    job = make(storage, key, width, vKey, onMade).catch((err) => {
+    job = make(storage, key, width, vKey, onMade, protection).catch((err) => {
       console.warn(`[images] couldn't resize ${key}:`, err?.message ?? err);
       return null;
     }).finally(() => making.delete(vKey));
@@ -64,7 +92,10 @@ export function ensureVariant(
 
 const sizes = new Map<string, number>(); // sizes of copies made or seen since the server started
 
-async function make(storage: Storage, key: string, width: Width, vKey: string, onMade?: (size: number) => unknown) {
+async function make(
+  storage: Storage, key: string, width: Width | "full", vKey: string, onMade: ((size: number) => unknown) | undefined,
+  protection: PhotoProtection | null,
+) {
   const known = sizes.get(vKey);
   if (known !== undefined) return { key: vKey, size: known };
   const existing = await storage.get(vKey);
@@ -75,15 +106,44 @@ async function make(storage: Storage, key: string, width: Width, vKey: string, o
   }
   const sharp = await loadSharp();
   if (!sharp) return null;
-  const original = await storage.get(key);
+  // With poisoning on, every copy is made from what the poisoning service sent back.
+  const original = await storage.get(protection?.poisoned ? poisonKey(key) : key);
   if (!original) return null;
-  // rotate() applies the camera's orientation; the copy carries no location or other metadata.
-  const out = await sharp(await toBuffer(original), { failOn: "none" }).rotate()
-    .resize({ width, withoutEnlargement: true }).webp({ quality: 78 }).toBuffer();
+  const out = await renderCopy(sharp, await toBuffer(original), width, protection);
   await storage.put(vKey, out, "image/webp");
   sizes.set(vKey, out.length);
   await onMade?.(out.length);
   return { key: vKey, size: out.length };
+}
+
+/** One copy of a photo as WebP: smaller unless "full", and protected when asked. */
+async function renderCopy(sharp: Sharp, data: Buffer, width: Width | "full", protection: PhotoProtection | null) {
+  // rotate() applies the camera's orientation; the copy carries no location or other metadata.
+  let img = sharp(data, { failOn: "none" }).rotate();
+  if (width !== "full") img = img.resize({ width, withoutEnlargement: true });
+  const mark = protection?.watermark;
+  if (mark && (width === "full" || width >= MIN_MARKED_WIDTH)) {
+    const { data: pixels, info } = await img.raw().toBuffer({ resolveWithObject: true });
+    const raw = { width: info.width, height: info.height, channels: info.channels };
+    img = sharp(pixels, { raw }).composite(await overlayFor(sharp, info.width, info.height, mark));
+  }
+  if (protection?.noAi) img = img.withXmp(NO_AI_XMP);
+  return img.webp({ quality: width === "full" ? 82 : 78 }).toBuffer();
+}
+
+/**
+ * How a photo looks with these protection settings, for the preview in Site
+ * settings. Without a photo, a plain gradient stands in. Null without sharp.
+ */
+export async function previewProtection(data: Buffer | null, protection: PhotoProtection | null) {
+  const sharp = await loadSharp();
+  if (!sharp) return null;
+  const sample = data ?? await sharp(Buffer.from(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="960" height="640"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">`
+    + `<stop offset="0" stop-color="#0f2a3d"/><stop offset="0.55" stop-color="#1f7a6b"/><stop offset="1" stop-color="#9be5b4"/></linearGradient></defs>`
+    + `<rect width="960" height="640" fill="url(#g)"/></svg>`,
+  )).png().toBuffer();
+  return renderCopy(sharp, sample, 960, protection);
 }
 
 /**
@@ -136,9 +196,19 @@ export async function hasMetadata(data: Buffer) {
 
 /** Removes every resized copy of a photo, when the photo itself is deleted. */
 export async function removeVariants(storage: Storage, key: string) {
-  await Promise.all(WIDTHS.map((w) => {
-    sizes.delete(variantKey(key, w));
-    return storage.remove(variantKey(key, w)).catch(() => undefined);
+  await Promise.all([...WIDTHS.map((w) => variantKey(key, w)), ...protectedKeys(key), poisonKey(key)].map((k) => {
+    sizes.delete(k);
+    return storage.remove(k).catch(() => undefined);
+  }));
+}
+
+const protectedKeys = (key: string) => [...WIDTHS, "full" as const].map((w) => protectedKey(key, w));
+
+/** Removes the protected copies only, when the protection settings change. */
+export async function removeProtected(storage: Storage, key: string) {
+  await Promise.all(protectedKeys(key).map((k) => {
+    sizes.delete(k);
+    return storage.remove(k).catch(() => undefined);
   }));
 }
 

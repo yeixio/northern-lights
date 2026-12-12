@@ -15,6 +15,10 @@ import { fromAddress, mailSettingsSchema, mailSource, sendMail, siteMailSettings
 import { profile } from "../serialize.js";
 import { appUrl, siteUrl } from "../url.js";
 import { fileUrlSchema as fileUrl } from "../signing.js";
+import { previewProtection, canResize } from "../images.js";
+import { forBrowser, forgetProtection, parseProtection, protectionFor, protectionSchema, siteProtection } from "../protection.js";
+import { callService, queueAllPoison } from "../poison.js";
+import { dropAllProtected } from "./files.js";
 
 const text = (max: number) => z.string().trim().max(max).nullable().optional();
 
@@ -24,6 +28,9 @@ async function withSavedPassword(db: DB, input: unknown) {
   if (!settings.pass) settings.pass = (await siteMailSettings(db)).settings?.pass ?? "";
   return settings;
 }
+
+/** The last test of a poisoning service, see POST /protection/poison-test. */
+let poisonTest: { running: boolean; ok: boolean; error: string | null; seconds: number } = { running: false, ok: false, error: null, seconds: 0 };
 
 export const adminRoutes = (storage: Storage) => new Hono<AppEnv>()
   .use(async (c, next) => {
@@ -64,6 +71,72 @@ export const adminRoutes = (storage: Storage) => new Hono<AppEnv>()
     if (show_credit !== undefined) set.show_credit = show_credit ? 1 : 0;
     await c.get("db").updateTable("site_settings").set(set).where("id", "=", 1).execute();
     return c.json({ ok: true });
+  })
+
+  // Watermark and "no AI training" settings for photos (server/protection.ts).
+  .get("/protection", async (c) => {
+    const s = await c.get("db").selectFrom("site_settings").select("image_protection").executeTakeFirst();
+    const counts = await c.get("db").selectFrom("files")
+      .select((eb) => [eb.fn.countAll<number | string>().as("photos"), eb.fn.sum<number | string | null>(eb.case().when("poisoned_size", ">", 0).then(1).else(0).end()).as("poisoned")])
+      .where("mime", "in", ["image/jpeg", "image/png", "image/webp", "image/avif"]).executeTakeFirst();
+    return c.json({ ...forBrowser(parseProtection(s?.image_protection)), photos: Number(counts?.photos ?? 0), poisoned: Number(counts?.poisoned ?? 0) });
+  })
+
+  // An empty token keeps the saved one, like the email password.
+  .put("/protection", async (c) => {
+    const db = c.get("db");
+    const settings = protectionSchema.parse(await c.req.json());
+    const before = await db.selectFrom("site_settings").select("image_protection").executeTakeFirst();
+    const old = parseProtection(before?.image_protection);
+    if (!settings.poison.token && settings.poison.url === old.poison.url) settings.poison.token = old.poison.token;
+    const value = JSON.stringify(settings);
+    await db.updateTable("site_settings").set({ image_protection: value, updated_at: now() }).where("id", "=", 1).execute();
+    forgetProtection(db);
+    // Copies made with the old settings go; each photo gets new ones the next time it is viewed.
+    if (JSON.stringify(old) !== value) {
+      void dropAllProtected(db, storage).catch((err) => console.warn("[protection] couldn't remove old copies:", err?.message ?? err));
+    }
+    if (settings.poison.enabled) void queueAllPoison(db, storage).catch(() => undefined);
+    return c.json({ ok: true });
+  })
+
+  // Sends a small made-up picture to the poisoning service in the form, to
+  // check the address and token before saving. A GPU can take minutes, so
+  // this answers at once and the page asks GET for the result.
+  .post("/protection/poison-test", async (c) => {
+    const db = c.get("db");
+    const body = z.object({ url: z.string().trim().url().max(500), token: z.string().max(500) }).parse(await c.req.json());
+    const saved = parseProtection((await db.selectFrom("site_settings").select("image_protection").executeTakeFirst())?.image_protection);
+    const token = body.token || (body.url === saved.poison.url ? saved.poison.token : "");
+    const started = Date.now();
+    poisonTest = { running: true, ok: false, error: null, seconds: 0 };
+    void (async () => {
+      const { default: sharp } = await import("sharp");
+      const sample = await sharp({ create: { width: 512, height: 512, channels: 3, background: { r: 40, g: 120, b: 110 } } }).png().toBuffer();
+      await callService(body.url, token, sample, "image/png");
+    })().then(
+      () => (poisonTest = { running: false, ok: true, error: null, seconds: Math.round((Date.now() - started) / 1000) }),
+      (err) => (poisonTest = { running: false, ok: false, error: (err as Error)?.message ?? String(err), seconds: Math.round((Date.now() - started) / 1000) }),
+    );
+    return c.json(poisonTest, 202);
+  })
+
+  .get("/protection/poison-test", (c) => c.json(poisonTest))
+
+  // How a photo looks with the settings in the form, saved or not: the newest
+  // photo on the site, or a plain picture when there is none yet.
+  .post("/protection/preview", async (c) => {
+    const db = c.get("db");
+    const settings = protectionSchema.parse(await c.req.json());
+    const site = { ...(await siteProtection(db)), ...settings };
+    const latest = await db.selectFrom("files").select(["key", "mime"]).where("mime", "like", "image/%")
+      .orderBy("created_at", "desc").limit(20).execute();
+    const photo = latest.find((f) => canResize(f.mime));
+    const stream = photo ? await storage.get(photo.key) : null;
+    const data = stream ? Buffer.from(await new Response(stream).arrayBuffer()) : null;
+    const out = await previewProtection(data, await protectionFor(site, storage));
+    if (!out) throw new HTTPException(501, { message: "This server can't process photos" });
+    return new Response(new Uint8Array(out), { headers: { "content-type": "image/webp", "cache-control": "no-store" } });
   })
 
   // Whether visitors get post-quantum encryption: the server connects to its

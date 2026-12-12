@@ -1,0 +1,17 @@
+# A poisoning service for Northern Lights, see docs/ai-protection.md.
+# Needs an NVIDIA GPU (Ampere or newer, 6 GB or more) and the NVIDIA
+# container toolkit: docker run --gpus all ...
+FROM pytorch/pytorch:2.0.1-cuda11.7-cudnn8-runtime
+RUN apt-get update && apt-get install -y --no-install-recommends git libgl1 libglib2.0-0 && rm -rf /var/lib/apt/lists/*
+ARG MIST_COMMIT=ef8001ae064642011c18743bc26245bd587e83e4
+RUN git clone https://github.com/psyker-team/mist-v2 /opt/mist-v2 \
+ && git -C /opt/mist-v2 checkout "$MIST_COMMIT" \
+ && grep -vE '^(torch|torchvision|gradio|wandb|mediapipe|xformers)([=<> ]|$)' /opt/mist-v2/requirements.txt > /tmp/req.txt \
+ && pip install --no-cache-dir -r /tmp/req.txt huggingface_hub \
+ && pip install --no-cache-dir xformers==0.0.22
+COPY server.py fetch_model.py /app/
+ENV MIST_DIR=/opt/mist-v2 MODEL_DIR=/models/stable-diffusion-1-5 CLASS_DIR=/models/class-images PORT=8080
+VOLUME ["/models"]
+EXPOSE 8080
+# The Stable Diffusion 1.5 weights (about 5 GB) are fetched into /models on the first start.
+CMD ["sh", "-c", "python /app/fetch_model.py && python /app/server.py"]

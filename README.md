@@ -298,6 +298,7 @@ All settings are environment variables (or lines in `.env`). Everything is optio
 | `SETUP_TOKEN` | off | For hosted sites: only the link `/setup?token=<SETUP_TOKEN>` can create the first admin, so nobody else can claim a new site |
 | `STORAGE_QUOTA_MB` | no limit | Total size of all uploads and the smaller copies of photos; new uploads are refused once it's reached. Admins see a warning at 80% and 95%. |
 | `USAGE_TOKEN` | off | For hosted sites: lets the hosting service read `GET /api/storage` with an `X-Usage-Token` header. Admins can always read it. |
+| `POISON_PRIVATE_URLS` | `false` | `true` lets the photo poisoning service in Site settings be on a private network address, like a GPU on your home network. Leave it off on hosted sites, so admins can't make the server reach inside its own network. |
 | `BACKUP_DIR` | off | A folder the site saves a [backup](#backups) into once a day |
 | `BACKUP_KEEP` | `7` | How many daily backups to keep in `BACKUP_DIR` |
 | `READ_ONLY` | `false` | `true` lets people sign in and look, but not post, upload or change anything |
@@ -380,6 +381,13 @@ walks through the same steps.
   provider, enter the address and an app password, and press **Send a test
   email** to check it. From then on invitations and password resets are
   emailed. Without it, those links are shown on screen for you to pass along.
+- **Photo protection**: on the same page, and all off until you turn them on.
+  Put your site's name or logo on every photo others see (in a corner, the
+  middle, or all over), ask AI companies not to train on your photos
+  (robots.txt, `noai` tags and "not for AI training" metadata), and poison
+  photos against AI training with a GPU service you run or pay for. Whoever
+  posted a photo, and admins, still get it clean. See
+  [AI protection](docs/ai-protection.md) for what each one does and doesn't do.
 - **Edit home page**: click any text on the home page to change it, use the
   toolbar on each section to move, hide, duplicate or delete it, and the
   **+ Add section** buttons to add new ones.

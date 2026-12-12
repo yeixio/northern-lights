@@ -11,6 +11,7 @@ import type { DB } from "./db/index.js";
 import type { Storage } from "./storage.js";
 import { appUrl, siteUrl } from "./url.js";
 import { signFileUrls } from "./signing.js";
+import { NO_AI, robotsTxt, siteProtection } from "./protection.js";
 import { accountRoutes } from "./routes/account.js";
 import { adminRoutes } from "./routes/admin.js";
 import { appRoutes, instanceInfo } from "./routes/app.js";
@@ -98,24 +99,35 @@ export function createApp(db: DB, storage: Storage, opts: { serveClient?: boolea
     return c.body(rssFeed(site, await publicPosts(db, 30), siteUrl(c)), 200, { "content-type": "application/rss+xml; charset=utf-8" });
   });
 
+  // With "Ask AI not to train on photos" on, AI training crawlers are turned away (server/protection.ts).
+  app.get("/robots.txt", async (c) =>
+    c.body(robotsTxt((await siteProtection(db)).no_ai), 200, { "content-type": "text/plain; charset=utf-8" }));
+
   if (opts.serveClient && fs.existsSync(config.clientDir)) {
     const index = fs.readFileSync(path.join(config.clientDir, "index.html"), "utf8");
     // Every page is the same app, with the site's name, description and logo
     // filled in so browser tabs and link previews in chat apps show them.
     const page = async (c: Context<AppEnv>) => {
       const site = await db.selectFrom("site_settings").select(["site_name", "tagline", "logo_url"]).executeTakeFirst();
-      return c.html(withSiteMeta(index, site, appUrl(c)));
+      const noAi = await aiSignal(c);
+      return c.html(withSiteMeta(index, site, appUrl(c), undefined, noAi));
+    };
+    const aiSignal = async (c: Context<AppEnv>) => {
+      const noAi = (await siteProtection(db)).no_ai;
+      if (noAi) c.header("X-Robots-Tag", NO_AI);
+      return noAi;
     };
     // A public post's own page previews as that post when its link is shared.
     app.get("/updates/:id", async (c) => {
       const site = await db.selectFrom("site_settings").select(["site_name", "tagline", "logo_url"]).executeTakeFirst();
       const post = await publicPostById(db, c.req.param("id"));
       const origin = appUrl(c);
+      const noAi = await aiSignal(c);
       return c.html(withSiteMeta(index, site, origin, post ? {
         description: snippet(post.content) || site?.tagline || null,
         image: post.media_urls.find((u) => !/\.(mp4|mov|webm)$/i.test(u)) ?? null,
         url: `${origin}/updates/${post.id}`,
-      } : undefined), post ? 200 : 404);
+      } : undefined, noAi), post ? 200 : 404);
     });
     app.get("/", page);
     app.get("/index.html", page);
@@ -180,6 +192,8 @@ export function withSiteMeta(
   origin: string,
   /** For a page about one thing (a public post): its own preview text, picture and address. */
   page?: { description: string | null; image: string | null; url: string },
+  /** Ask AI companies not to train on the page or its pictures (server/protection.ts). */
+  noAi = false,
 ) {
   if (!site) return html;
   const name = escape(site.site_name);
@@ -195,6 +209,7 @@ export function withSiteMeta(
     tags.push(`<meta name="description" content="${escape(description)}" />`, `<meta property="og:description" content="${escape(description)}" />`);
   }
   if (page) tags.push(`<meta property="og:url" content="${escape(page.url)}" />`);
+  if (noAi) tags.push(`<meta name="robots" content="${NO_AI}" />`);
   if (page?.image) {
     tags.push(`<meta property="og:image" content="${escape(origin + page.image)}" />`, `<meta name="twitter:card" content="summary_large_image" />`);
   }

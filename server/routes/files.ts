@@ -1,10 +1,10 @@
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { sql } from "kysely";
-import { requireUser, type AppEnv } from "../auth.js";
+import { requireAdmin, requireUser, sameSecret, type AppEnv } from "../auth.js";
 import { config } from "../config.js";
 import { now, type DB } from "../db/index.js";
-import { canResize, ensureVariant, heicToJpeg, pickWidth } from "../images.js";
+import { canResize, ensureVariant, heicToJpeg, makeVariants, optimizePhoto, pickWidth } from "../images.js";
 import { validFileSignature } from "../signing.js";
 import type { Storage } from "../storage.js";
 
@@ -36,16 +36,35 @@ async function isPublicFile(db: DB, key: string) {
   return Boolean(row);
 }
 
+/** Bytes used by every upload and its smaller copies. */
+export async function storageUsed(db: DB) {
+  const row = await db.selectFrom("files")
+    .select((eb) => eb.fn.sum<number | string | null>(eb("size", "+", eb.ref("copies_size"))).as("total")).executeTakeFirst();
+  return Number(row?.total ?? 0);
+}
+
+/** How full the site is; quota_bytes is 0 when there is no limit. */
+export async function storageUsage(db: DB) {
+  const used = await storageUsed(db);
+  const quota = config.storageQuotaBytes;
+  return { used_bytes: used, quota_bytes: quota, percent: quota > 0 ? Math.round((used / quota) * 1000) / 10 : 0 };
+}
+
+/** Counts a smaller copy of a photo toward the site's storage. */
+export const countCopy = (db: DB, key: string) => (size: number) =>
+  db.updateTable("files").set((eb) => ({ copies_size: eb("copies_size", "+", size) })).where("key", "=", key).execute();
+
+/**
+ * Room a photo's smaller copies take next to the photo itself: they are WebP
+ * at 1920 px and below, so together they come to about a third of an
+ * optimized photo. Only used to check the limit before the copies exist.
+ */
+const COPIES_SHARE = 0.35;
+
 /** Check and store one uploaded photo or video, returning its URL. */
 export async function saveUpload(db: DB, storage: Storage, ownerId: string, file: File) {
   if (!ALLOWED.test(file.type)) throw new HTTPException(415, { message: `${file.name}: only photos and videos are allowed` });
   if (file.size > config.maxUploadBytes) throw new HTTPException(413, { message: `${file.name} is too large` });
-  if (config.storageQuotaBytes > 0) {
-    const used = await db.selectFrom("files").select((eb) => eb.fn.sum<number | string | null>("size").as("total")).executeTakeFirst();
-    if (Number(used?.total ?? 0) + file.size > config.storageQuotaBytes) {
-      throw new HTTPException(507, { message: "This site's storage is full. Remove some photos or videos, or ask the site's admin about more space." });
-    }
-  }
   let data: Buffer = Buffer.from(await file.arrayBuffer());
   let mime = file.type;
   if (/^image\/hei[cf]$/.test(mime)) {
@@ -53,10 +72,20 @@ export async function saveUpload(db: DB, storage: Storage, ownerId: string, file
     const jpeg = await heicToJpeg(data);
     if (jpeg) [data, mime] = [jpeg, "image/jpeg"];
   }
+  // Smaller, turned the right way up and without location data (server/images.ts).
+  ({ data, mime } = await optimizePhoto(data, mime));
+  if (config.storageQuotaBytes > 0) {
+    const needed = data.length * (canResize(mime) ? 1 + COPIES_SHARE : 1);
+    if ((await storageUsed(db)) + needed > config.storageQuotaBytes) {
+      throw new HTTPException(507, { message: "This site's storage is full. Remove some photos or videos, or ask the site's admin about more space." });
+    }
+  }
   const key = `${crypto.randomUUID()}.${EXT[mime]}`;
   await storage.put(key, data, mime);
   await db.insertInto("files")
     .values({ key, owner_id: ownerId, mime, size: data.length, created_at: now() }).execute();
+  // The copies are made after the upload is answered, so posting stays quick.
+  void makeVariants(storage, key, mime, countCopy(db, key)).catch(() => undefined);
   return { key, url: `/files/${key}`, type: mime.startsWith("video/") ? "video" as const : "image" as const };
 }
 
@@ -78,6 +107,13 @@ export function parseRange(header: string | undefined, size: number): { start: n
 }
 
 export const uploadRoutes = (storage: Storage) => new Hono<AppEnv>()
+  // How much of the site's storage is used. For admins, and for the hosting
+  // service with the site's USAGE_TOKEN in an X-Usage-Token header.
+  .get("/storage", async (c) => {
+    const token = c.req.header("x-usage-token");
+    if (!(config.usageToken && token && sameSecret(token, config.usageToken))) requireAdmin(c);
+    return c.json(await storageUsage(c.get("db")));
+  })
   .post("/uploads", async (c) => {
     const user = requireUser(c);
     const body = await c.req.parseBody({ all: true });
@@ -108,7 +144,7 @@ export const fileRoutes = (storage: Storage) => new Hono<AppEnv>()
 
     // ?w=480 asks for a smaller copy of a photo; anything that can't be resized comes back as it is.
     const width = canResize(meta.mime) ? pickWidth(c.req.query("w")) : null;
-    const variant = width ? await ensureVariant(storage, key, width) : null;
+    const variant = width ? await ensureVariant(storage, key, width, countCopy(db, key)) : null;
     if (variant) {
       const small = await storage.get(variant.key);
       if (small) {

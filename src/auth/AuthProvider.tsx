@@ -11,6 +11,8 @@ interface SessionInfo {
   setupNeedsLink?: boolean;
   /** Nothing can be posted or changed (a hosted site out of credit). */
   readOnly?: boolean;
+  /** For admins of a site with a storage limit: how full it is. */
+  storage?: { used_bytes: number; quota_bytes: number; percent: number };
   mailEnabled: boolean;
 }
 

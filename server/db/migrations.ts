@@ -428,6 +428,13 @@ export const migrations: Record<string, Migration> = {
       await db.schema.alterTable("site_settings").addColumn("language", "text").execute();
     },
   },
+
+  "2026_12_12_015_copies_size": {
+    async up(db: Kysely<any>) {
+      // The smaller copies of each photo count toward the site's storage limit too.
+      await db.schema.alterTable("files").addColumn("copies_size", "integer", (c) => c.notNull().defaultTo(0)).execute();
+    },
+  },
 };
 
 export const migrationProvider: MigrationProvider = {

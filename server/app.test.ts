@@ -20,7 +20,8 @@ const { readZip } = await import("../src/lib/zip.js");
 const { facebookExport } = await import("../src/lib/fixtures/facebookExport.js");
 
 const db = await openDatabase(process.env.TEST_DATABASE_URL ?? "sqlite::memory:");
-const app = createApp(db, createStorage());
+const storage = createStorage();
+const app = createApp(db, storage);
 
 /** A browser-like client that keeps its session cookie. */
 function client() {
@@ -1093,6 +1094,35 @@ describe("albums and files", () => {
     assert.equal((await anon.get(url)).status, 200);
   });
 
+  test("photos are kept smaller and without their location, like Facebook does", async () => {
+    const { default: sharp } = await import("sharp");
+    const big = await sharp({ create: { width: 4000, height: 3000, channels: 3, noise: { type: "gaussian", mean: 128, sigma: 40 } } })
+      .withExif({ IFD0: { Copyright: "secret-owner" }, IFD3: { GPSLatitudeRef: "N", GPSLatitude: "60/1 10/1 0/1" } })
+      .jpeg({ quality: 95 }).toBuffer();
+    const form = new FormData();
+    form.append("file", new File([new Uint8Array(big)], "big.jpg", { type: "image/jpeg" }));
+    const [up] = (await admin.post("/api/uploads", form)).data;
+    const original = await app.request(up.url, { headers: { cookie: admin.cookie() } });
+    assert.equal(original.headers.get("content-type"), "image/jpeg");
+    const kept = Buffer.from(await original.arrayBuffer());
+    const meta = await sharp(kept).metadata();
+    assert.deepEqual([meta.width, meta.height], [2560, 1920]);
+    assert.equal(meta.exif, undefined);
+    assert.ok(!kept.includes("secret-owner"));
+    assert.ok(kept.length < big.length / 2);
+
+    // Its smaller copies are made straight away and count toward the site's storage.
+    const key = up.url.slice("/files/".length);
+    for (let i = 0; i < 100; i++) {
+      const row = await db.selectFrom("files").select("copies_size").where("key", "=", key).executeTakeFirstOrThrow();
+      if (row.copies_size > 0 && fs.readdirSync(config.storage.localDir).filter((f) => f.startsWith(`${key}.w`)).length === 4) break;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    const row = await db.selectFrom("files").select(["size", "copies_size"]).where("key", "=", key).executeTakeFirstOrThrow();
+    assert.equal(row.size, kept.length);
+    assert.ok(row.copies_size > 0 && row.copies_size < row.size);
+  });
+
   test("photos come in smaller sizes on request, without their metadata", async () => {
     const { default: sharp } = await import("sharp");
     const big = await sharp({ create: { width: 2400, height: 1200, channels: 3, background: "#3366aa" } })
@@ -1116,9 +1146,37 @@ describe("albums and files", () => {
     assert.equal((await sharp(Buffer.from(await (await get(`${up.url}?w=9999`)).arrayBuffer())).metadata()).width, 2400);
     const original = await get(up.url);
     assert.equal(original.headers.get("content-type"), "image/jpeg");
-    assert.equal(Number(original.headers.get("content-length")), big.length);
+    const kept = Buffer.from(await original.arrayBuffer());
+    assert.equal(Number(original.headers.get("content-length")), kept.length);
+    assert.equal((await sharp(kept).metadata()).exif, undefined);
     // Strangers can't get a copy of a private photo either.
     assert.equal((await anon.get(`${up.url}?w=480`)).status, 404);
+  });
+
+  test("optimize-photos shrinks photos uploaded before photos were optimized", async () => {
+    const { default: sharp } = await import("sharp");
+    const { runCommand } = await import("./cli.js");
+    const big = await sharp({ create: { width: 3200, height: 1600, channels: 3, noise: { type: "gaussian", mean: 128, sigma: 40 } } })
+      .withExif({ IFD0: { Copyright: "secret-owner" } }).jpeg({ quality: 95 }).toBuffer();
+    const key = `${crypto.randomUUID()}.jpg`;
+    await storage.put(key, big, "image/jpeg");
+    await db.insertInto("files").values({ key, owner_id: null, mime: "image/jpeg", size: big.length, created_at: new Date().toISOString() }).execute();
+    const log = console.log;
+    console.log = () => undefined;
+    try {
+      assert.equal(await runCommand(db, storage, "optimize-photos", []), 0);
+      assert.equal((await db.selectFrom("files").select("size").where("key", "=", key).executeTakeFirstOrThrow()).size, big.length);
+      assert.equal(await runCommand(db, storage, "optimize-photos", ["--apply"]), 0);
+    } finally {
+      console.log = log;
+    }
+    const row = await db.selectFrom("files").select(["size", "copies_size"]).where("key", "=", key).executeTakeFirstOrThrow();
+    const kept = Buffer.from(await new Response((await storage.get(key))!).arrayBuffer());
+    assert.equal(row.size, kept.length);
+    assert.ok(row.size < big.length / 2);
+    assert.ok(row.copies_size > 0);
+    const meta = await sharp(kept).metadata();
+    assert.deepEqual([meta.width, meta.exif], [2560, undefined]);
   });
 
   test("iPhone HEIC photos are stored as JPEG", async () => {
@@ -1491,9 +1549,12 @@ describe("hosted sites", () => {
     return form;
   };
 
+  const used = async () => Number((await db.selectFrom("files")
+    .select((eb) => eb.fn.sum<number>(eb("size", "+", eb.ref("copies_size"))).as("t")).executeTakeFirst())?.t ?? 0);
+
   test("uploads stop when the site's storage is full", async () => {
-    const used = Number((await db.selectFrom("files").select((eb) => eb.fn.sum<number>("size").as("t")).executeTakeFirst())?.t ?? 0);
-    config.storageQuotaBytes = used + 6;
+    const before = await used();
+    config.storageQuotaBytes = before + 6;
     try {
       assert.equal((await admin.post("/api/uploads", jpeg())).status, 201);
       const full = await admin.post("/api/uploads", jpeg());
@@ -1501,6 +1562,28 @@ describe("hosted sites", () => {
       assert.match(full.data.error, /storage is full/);
     } finally {
       config.storageQuotaBytes = 0;
+    }
+  });
+
+  test("admins and the hosting service can see how full the site is", async () => {
+    const quota = Math.ceil((await used()) / 0.85);
+    config.storageQuotaBytes = quota;
+    config.usageToken = "usage-secret";
+    try {
+      const mine = await admin.get("/api/storage");
+      assert.equal(mine.status, 200);
+      assert.equal(mine.data.quota_bytes, quota);
+      assert.ok(mine.data.percent >= 80 && mine.data.percent < 95);
+      // The banner's numbers come with the session, for admins only.
+      assert.equal((await admin.get("/api/auth/session")).data.storage.quota_bytes, quota);
+      assert.equal((await anon.get("/api/auth/session")).data.storage, undefined);
+      assert.equal((await anon.get("/api/storage")).status, 401);
+      const service = await app.request("/api/storage", { headers: { "x-usage-token": "usage-secret" } });
+      assert.equal((await service.json()).quota_bytes, quota);
+      assert.equal((await app.request("/api/storage", { headers: { "x-usage-token": "wrong" } })).status, 401);
+    } finally {
+      config.storageQuotaBytes = 0;
+      config.usageToken = undefined;
     }
   });
 

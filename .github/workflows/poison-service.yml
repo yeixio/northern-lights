@@ -3,7 +3,8 @@ name: Poison service (GPU)
 # Builds deploy/poison-service and poisons one picture on a self-hosted runner
 # with an NVIDIA GPU, then reports how it went on the pull request. Runs only
 # by hand, or on pull requests that change the service. The runner label comes
-# from the GPU_RUNS_ON repository variable (JSON, e.g. ["self-hosted","gpu"]).
+# from the GPU_RUNS_ON repository variable (JSON), and is otherwise the
+# home GPU machine, labelled toskar-models.
 
 on:
   workflow_dispatch:
@@ -24,7 +25,7 @@ jobs:
   gpu:
     # Never for pull requests from forks: this runs on a home machine.
     if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ${{ fromJSON(vars.GPU_RUNS_ON || '["self-hosted","gpu"]') }}
+    runs-on: ${{ fromJSON(vars.GPU_RUNS_ON || '["self-hosted","toskar-models"]') }}
     timeout-minutes: 150
     env:
       IMAGE: nl-poison-service:ci

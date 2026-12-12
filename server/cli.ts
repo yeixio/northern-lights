@@ -4,13 +4,19 @@ import type { DB } from "./db/index.js";
 import { canResize, hasMetadata, makeVariants, optimizePhoto, removeVariants } from "./images.js";
 import { countCopy } from "./routes/files.js";
 import type { Storage } from "./storage.js";
+import { DATA_KEY, newMasterKey, parseMasterKey, vaultOf, wrapDataKey } from "./atrest.js";
+import { encryptExistingFiles } from "./encrypt-existing.js";
 
 const USAGE = `Usage:
   backup <file.tar.gz>              save the whole site (database and uploads) to one file
   restore <file.tar.gz>             fill a new, empty site from a backup
   restore <file.tar.gz> --replace   replace everything on this site with the backup
   optimize-photos                   show how much room shrinking photos uploaded earlier would save
-  optimize-photos --apply           shrink them and remove their location data (make a backup first)`;
+  optimize-photos --apply           shrink them and remove their location data (make a backup first)
+  new-key                           print a new random ENCRYPTION_KEY
+  encrypt-existing                  show how many uploads aren't encrypted yet (needs ENCRYPTION_KEY)
+  encrypt-existing --apply          encrypt them (make a backup first)
+  change-key                        re-encrypt the data key with NEW_ENCRYPTION_KEY; then use that as ENCRYPTION_KEY`;
 
 /** Runs a command-line task with the site's own settings. Returns the exit code. */
 export async function runCommand(db: DB, storage: Storage, command: string, args: string[]) {
@@ -18,6 +24,7 @@ export async function runCommand(db: DB, storage: Storage, command: string, args
   if (command === "backup" && file) {
     await saveBackup(db, storage, file);
     console.log(`Saved ${file} (${Math.ceil(fs.statSync(file).size / 1024)} KB). It holds private posts and password hashes, so keep it somewhere safe.`);
+    if (vaultOf(db).master) console.log("It is encrypted with ENCRYPTION_KEY: restoring it needs that key, so keep a copy of the key apart from it.");
     return 0;
   }
   if (command === "restore" && file) {
@@ -40,6 +47,25 @@ export async function runCommand(db: DB, storage: Storage, command: string, args
       console.error(err.message);
       return 1;
     }
+  }
+  if (command === "new-key") {
+    console.log(newMasterKey());
+    return 0;
+  }
+  if (command === "encrypt-existing") {
+    return encryptExistingFiles(db, storage, args.includes("--apply"));
+  }
+  if (command === "change-key") {
+    const next = parseMasterKey({ ENCRYPTION_KEY: process.env.NEW_ENCRYPTION_KEY, ENCRYPTION_KEY_FILE: process.env.NEW_ENCRYPTION_KEY_FILE });
+    const vault = vaultOf(db);
+    if (!vault.key || !next) {
+      console.error("Set ENCRYPTION_KEY to the current key and NEW_ENCRYPTION_KEY to the new one.");
+      return 1;
+    }
+    await db.updateTable("secrets").set({ value: wrapDataKey(next, vault.key) }).where("name", "=", DATA_KEY).execute();
+    console.log("Done. Set ENCRYPTION_KEY to the new key and restart the site.");
+    console.log("Backups made before now still need the old key, so keep it with them.");
+    return 0;
   }
   if (command === "optimize-photos") {
     await optimizeExisting(db, storage, args.includes("--apply"));

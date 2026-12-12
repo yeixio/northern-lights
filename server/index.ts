@@ -7,9 +7,11 @@ import { createStorage } from "./storage.js";
 import { startReminders } from "./reminders.js";
 import { runCommand } from "./cli.js";
 import { startBackups } from "./backup.js";
+import { EncryptedStorage, vaultOf } from "./atrest.js";
 
 const db = await openDatabase(config.databaseUrl);
-const storage = createStorage();
+// Encrypts uploads when ENCRYPTION_KEY is set, and reads encrypted ones either way (server/atrest.ts).
+const storage = new EncryptedStorage(createStorage(), vaultOf(db));
 
 // "backup <file>", "restore <file>" and "optimize-photos" do their work and stop; anything else starts the site.
 const [command, ...args] = process.argv.slice(2);
@@ -25,7 +27,7 @@ const kind = config.databaseUrl.startsWith("postgres") ? "Postgres" : "SQLite";
 const mail = { env: "on (SMTP_URL)", site: "on (Site settings)", off: "off (invite links are shown instead)" }[await mailSource(db)];
 serve({ fetch: app.fetch, port: config.port, hostname: config.host }, (info) => {
   console.log(`Northern Lights listening on http://localhost:${info.port}`);
-  console.log(`  database: ${kind}   storage: ${config.storage.driver}   email: ${mail}`);
+  console.log(`  database: ${kind}   storage: ${config.storage.driver}   email: ${mail}   encryption at rest: ${vaultOf(db).on ? "on" : "off"}`);
 });
 
 startReminders(db);

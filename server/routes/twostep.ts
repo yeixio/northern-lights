@@ -1,3 +1,4 @@
+import { vaultOf } from "../atrest.js";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
@@ -65,7 +66,7 @@ export const twoStepRoutes = new Hono<AppEnv>()
     if (user.totp_enabled) throw new HTTPException(400, { message: "Two-step sign-in is already on" });
     const db = c.get("db");
     const secret = newSecret();
-    await db.updateTable("users").set({ totp_secret: secret }).where("id", "=", user.id).execute();
+    await db.updateTable("users").set({ totp_secret: vaultOf(db).sealText(secret) }).where("id", "=", user.id).execute();
     const { siteName } = await siteMailSettings(db);
     return c.json({ secret, uri: otpauthUri(secret, user.email, siteName) });
   })

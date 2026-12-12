@@ -301,6 +301,8 @@ All settings are environment variables (or lines in `.env`). Everything is optio
 | `BACKUP_DIR` | off | A folder the site saves a [backup](#backups) into once a day |
 | `BACKUP_KEEP` | `7` | How many daily backups to keep in `BACKUP_DIR` |
 | `READ_ONLY` | `false` | `true` lets people sign in and look, but not post, upload or change anything |
+| `ENCRYPTION_KEY` | off | Turns on [encryption at rest](docs/encryption.md) for messages, secrets, uploads and backups: 32 bytes as base64 (`openssl rand -base64 32`). Keep a copy apart from the server: without it the data can't be read. |
+| `ENCRYPTION_KEY_FILE` | none | A file holding `ENCRYPTION_KEY`, instead of the variable |
 
 The database schema is created and upgraded automatically when the server starts.
 
@@ -342,7 +344,9 @@ folder or a bucket, so it also moves a site from one setup to another.
   | From source | `npm run backup -- backup.tar.gz` |
 
 The file holds private posts and messages, so keep it as safe as the site.
-Passwords in it are hashed, as they are in the database.
+Passwords in it are hashed, as they are in the database. With
+[encryption at rest](docs/encryption.md) on, the whole file is encrypted with
+`ENCRYPTION_KEY` (it ends in `.tar.gz.enc`), and restoring it needs that key.
 
 **Restore or move**
 

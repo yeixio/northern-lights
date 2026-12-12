@@ -34,6 +34,11 @@ The app gets a **device token** and sends it on every request as
 signs the app out, or resets their password. A device token can do what a
 member can on the website, except the admin pages.
 
+The iPhone and Android apps keep device tokens in the phone's secure storage:
+the iOS Keychain (this phone only, readable after the first unlock, not in
+backups) or, on Android, encrypted with a key held in the Android Keystore.
+They are never written to the web view's localStorage (`src/hub/native.ts`).
+
 There are three ways to get one. Each answers `201` with
 `{ "token", "user", "instance" }`, where `instance` is the info above.
 

@@ -1,12 +1,12 @@
-# Secret chats (in progress)
+# Secret chats
 
-Secret chats will be opt-in, end-to-end encrypted direct messages between two
+Secret chats are opt-in, end-to-end encrypted direct messages between two
 devices, like Telegram's secret chats. The site only stores and forwards
 envelopes it can't open. Regular messages, group chats, posts and photos keep
 the server-side protection described in [encryption.md](encryption.md).
 
-This page describes the protocol and the site's part. The screens come in
-later changes.
+In the phone app, the lock button in a conversation starts one. The website
+gets the same screens next.
 
 ## Protocol
 
@@ -103,3 +103,19 @@ device once a chat started with them has opened.
 Forgetting the storage key (signing out with "Remove secret chats", clearing
 the site's data, deleting the app) makes the device's secret chats
 unreadable for good.
+
+## In the app
+
+`src/lib/e2e/client.ts` is what the screens use: setting up, offering,
+accepting, sending and reading, the disappearing timer, deleting for both,
+safety numbers and ending a chat. Everything that touches a chat's ratchet
+runs one at a time, and a chat's new state is saved before its envelope is
+sent, so a key is never used twice.
+
+Inside each envelope is a small JSON message that only the two devices see:
+the start of a chat, a text, "seen" (which starts the timer of
+disappearing messages on both sides), a new timer, or "delete these".
+
+The app sets up secret chats on each site that has them the first time it
+opens the inbox, so people can start one with anyone using this version.
+Signing out of a site in the app deletes its secret chats on the phone.

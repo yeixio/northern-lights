@@ -7,6 +7,10 @@ const PAGE = 50;
 export const groupTarget = (groupId: string) => `g:${groupId}`;
 export const groupOf = (target: string | null | undefined) => (target?.startsWith("g:") ? target.slice(2) : null);
 
+/** A secret chat's id as a conversation target. */
+export const secretTarget = (chatId: string) => `s:${chatId}`;
+export const secretOf = (target: string | null | undefined) => (target?.startsWith("s:") ? target.slice(2) : null);
+
 /**
  * The messages of one conversation, loaded a page at a time: the newest 50
  * first, earlier ones on request. `target` is a person's id, or `g:<id>` for a
@@ -14,6 +18,8 @@ export const groupOf = (target: string | null | undefined) => (target?.startsWit
  * website and the app share this.
  */
 export function useThread(get: ((path: string) => Promise<ThreadMessage[]>) | null, target: string | null | undefined, key = "") {
+  // Secret chats live on the device, not on the site.
+  if (secretOf(target)) target = null;
   const [messages, setMessages] = useState<ThreadMessage[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(false);

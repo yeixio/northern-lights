@@ -65,7 +65,7 @@ export default function HubSites() {
               <a className="btn-ghost hidden sm:inline-flex" href={site.url} target="_blank" rel="noreferrer">{t("Website")}</a>
               <button
                 className="btn-ghost text-rose-600"
-                onClick={() => confirm(t("Remove {0} from the app? You can add it again any time.", [site.info.name])) && void removeSite(site)}
+                onClick={() => confirm(t("Remove {0} from the app? You can add it again any time, but secret chats on it will be gone for good.", [site.info.name])) && void removeSite(site)}
               >
                 {t("Remove")}
               </button>

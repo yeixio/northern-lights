@@ -7,3 +7,4 @@ export type { PrekeyLookup } from "./pqxdh.js";
 export * from "./wire.js";
 export * from "./store.js";
 export * from "./keyring.js";
+export * from "./client.js";

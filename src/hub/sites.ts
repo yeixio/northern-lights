@@ -78,6 +78,8 @@ export function forgetSite(site: Site) {
 export async function removeSite(site: Site) {
   // Sign this device out on the site too; if it can't be reached, forget it anyway.
   await call(site, "POST", "/api/auth/logout").catch(() => undefined);
+  // Secret chats on this site end with the sign-in.
+  await import("./secret").then((m) => m.forgetSecretChats(site)).catch(() => undefined);
   write(sites.filter((s) => s.url !== site.url));
 }
 

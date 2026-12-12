@@ -1,0 +1,109 @@
+#!/usr/bin/env python3
+"""File the app's export compliance answers and attach them to a build.
+
+The app says in its Info.plist that it uses encryption
+(ITSAppUsesNonExemptEncryption, for secret chats), so Apple holds every
+build, TestFlight included, until it is linked to an app encryption
+declaration. This waits for Apple to process the build, reuses the app's
+declaration when its answers still match packaging/appstore/encryption.json
+(or files a new one), and links the build to it.
+
+Uses the App Store Connect API key:
+  ASC_API_KEY_ID, ASC_API_ISSUER_ID, ASC_API_KEY (path to the .p8)
+
+  APPSTORE_VERSION    the build's version, such as 1.2.0 (required)
+  IOS_BUILD_NUMBER    the build; the newest build of the version when empty
+  APPSTORE_BUNDLE_ID  defaults to com.yeix.northernlights
+  BUILD_WAIT_MINUTES  how long to wait for processing (default 60)
+
+Running it twice is harmless.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import os
+import sys
+import urllib.parse
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ANSWERS = HERE.parent.parent / "packaging" / "appstore" / "encryption.json"
+FIELDS = ("appDescription", "containsProprietaryCryptography", "containsThirdPartyCryptography", "availableOnFrenchStore")
+# Declarations a build can still be linked to.
+USABLE_STATES = {"CREATED", "IN_REVIEW", "APPROVED"}
+
+
+def load(name: str, file: str):
+    spec = importlib.util.spec_from_file_location(name, HERE / file)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+asc = load("asc", "asc.py")
+meta_push = load("push_appstore_metadata", "push-appstore-metadata.py")
+submit = load("submit_appstore", "submit-appstore.py")
+api, AppleError, jwt = asc.api, asc.AppleError, asc.jwt
+
+
+def answers() -> dict:
+    data = json.loads(ANSWERS.read_text())
+    return {k: data[k] for k in FIELDS}
+
+
+def declaration_for(token: str, app_id: str, wanted: dict) -> str:
+    """The id of the app's declaration with these answers, filed now if there is none."""
+    query = urllib.parse.urlencode({"filter[platform]": "IOS", "limit": "200"})
+    for d in api(token, "GET", f"/v1/apps/{app_id}/appEncryptionDeclarations?{query}").get("data") or []:
+        a = d.get("attributes") or {}
+        if a.get("appEncryptionDeclarationState") in USABLE_STATES and all(a.get(k) == wanted[k] for k in FIELDS):
+            print(f"Using encryption declaration {d['id']} ({a.get('appEncryptionDeclarationState')})")
+            return d["id"]
+    created = api(token, "POST", "/v1/appEncryptionDeclarations", {
+        "data": {
+            "type": "appEncryptionDeclarations",
+            "attributes": wanted,
+            "relationships": {"app": {"data": {"type": "apps", "id": app_id}}},
+        }
+    })["data"]
+    print(f"Filed encryption declaration {created['id']} ({(created.get('attributes') or {}).get('appEncryptionDeclarationState')})")
+    return created["id"]
+
+
+def main() -> None:
+    for name in ("ASC_API_KEY_ID", "ASC_API_ISSUER_ID", "ASC_API_KEY", "APPSTORE_VERSION"):
+        if not os.environ.get(name):
+            raise SystemExit(f"Set {name} to declare the app's encryption")
+    version = os.environ["APPSTORE_VERSION"].removeprefix("app-").removeprefix("v").split("-")[0]
+    number = os.environ.get("IOS_BUILD_NUMBER") or None
+    minutes = int(os.environ.get("BUILD_WAIT_MINUTES") or "60")
+    bundle_id = os.environ.get("APPSTORE_BUNDLE_ID") or "com.yeix.northernlights"
+
+    token = jwt()
+    app = meta_push.app_with_bundle_id(
+        api(token, "GET", "/v1/apps?" + urllib.parse.urlencode({"filter[bundleId]": bundle_id})), bundle_id
+    )
+    build = submit.wait_for_build(app["id"], version, number, minutes)
+    token = jwt()
+    if not (build.get("attributes") or {}).get("usesNonExemptEncryption"):
+        print("This build doesn't say it uses encryption; nothing to declare.")
+        return
+    declaration = declaration_for(token, app["id"], answers())
+    linked = (api(token, "GET", f"/v1/builds/{build['id']}/relationships/appEncryptionDeclaration") or {}).get("data")
+    if linked and linked.get("id") == declaration:
+        print("The build is already linked to it.")
+        return
+    api(token, "PATCH", f"/v1/builds/{build['id']}/relationships/appEncryptionDeclaration", {
+        "data": {"type": "appEncryptionDeclarations", "id": declaration}
+    })
+    print(f"Linked build {version} ({build['attributes'].get('version')}) to the declaration")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except AppleError as error:
+        print(f"::error title=Encryption not declared::Apple refused: {error.body[:1500]}", file=sys.stderr)
+        raise SystemExit(str(error))

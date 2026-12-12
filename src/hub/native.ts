@@ -113,3 +113,28 @@ export async function forgetSecretChatStorageKey() {
   }
   await SecureStore.remove({ key: SECRET_CHAT_KEY }).catch(() => undefined);
 }
+
+/**
+ * Guards the screen while a secret chat is open: Android keeps it out of
+ * screenshots and recordings, and iOS (which can't) reports screenshots so
+ * the other person can be told. Answers with a function that stops it.
+ */
+interface ScreenGuardPlugin {
+  protect(): Promise<void>;
+  unprotect(): Promise<void>;
+  addListener(event: "screenshot", fn: () => void): Promise<{ remove: () => Promise<void> }>;
+}
+const ScreenGuard = registerPlugin<ScreenGuardPlugin>("ScreenGuard");
+
+export function guardScreen(onScreenshot: () => void): () => void {
+  if (!isNative) return () => undefined;
+  let stopped = false;
+  const listener = ScreenGuard.addListener("screenshot", onScreenshot).catch(() => null);
+  void ScreenGuard.protect().catch(() => undefined);
+  return () => {
+    if (stopped) return;
+    stopped = true;
+    void listener.then((l) => l?.remove());
+    void ScreenGuard.unprotect().catch(() => undefined);
+  };
+}

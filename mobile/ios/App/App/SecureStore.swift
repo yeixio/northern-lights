@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import Security
 import Capacitor
 
@@ -75,9 +76,45 @@ public class SecureStorePlugin: CAPPlugin, CAPBridgedPlugin {
     }
 }
 
+/// While a secret chat is on screen, tells the web view when someone takes a
+/// screenshot, so the other person can be told. iOS can't block screenshots.
+@objc(ScreenGuardPlugin)
+public class ScreenGuardPlugin: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "ScreenGuardPlugin"
+    public let jsName = "ScreenGuard"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "protect", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "unprotect", returnType: CAPPluginReturnPromise),
+    ]
+
+    private var observer: NSObjectProtocol?
+
+    @objc func protect(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            if self.observer == nil {
+                self.observer = NotificationCenter.default.addObserver(
+                    forName: UIApplication.userDidTakeScreenshotNotification, object: nil, queue: .main
+                ) { [weak self] _ in
+                    self?.notifyListeners("screenshot", data: [:])
+                }
+            }
+            call.resolve()
+        }
+    }
+
+    @objc func unprotect(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            if let observer = self.observer { NotificationCenter.default.removeObserver(observer) }
+            self.observer = nil
+            call.resolve()
+        }
+    }
+}
+
 /// The app's web view, with the plugins that live in this project registered.
 class AppViewController: CAPBridgeViewController {
     override open func capacitorDidLoad() {
         bridge?.registerPluginInstance(SecureStorePlugin())
+        bridge?.registerPluginInstance(ScreenGuardPlugin())
     }
 }

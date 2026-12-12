@@ -9,6 +9,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         // Plugins that live in this project, not in an npm package.
         registerPlugin(SecureStorePlugin.class);
+        registerPlugin(ScreenGuardPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }

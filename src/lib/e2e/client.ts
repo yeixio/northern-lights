@@ -6,9 +6,10 @@
  * Everything that touches a chat's ratchet runs one at a time, so two
  * messages can never be sealed with the same state.
  */
-import { b64, fromUtf8, utf8 } from "./bytes.js";
+import { b64, fromUtf8, randomBytes, unb64, utf8, type Bytes } from "./bytes.js";
 import { Keyring } from "./keyring.js";
-import { CryptoError } from "./primitives.js";
+import { pad, unpad } from "./padding.js";
+import { CryptoError, open, seal } from "./primitives.js";
 import { safetyNumber } from "./safety.js";
 import { acceptSession, decryptMessage, encryptMessage, loadSession, startSession, storeSession, type Envelope, type StoredSession } from "./session.js";
 import type { SealedStore } from "./store.js";
@@ -16,6 +17,36 @@ import { bundleFromWire, identityFromWire, type WireBundle, type WireIdentity } 
 
 /** Calls the site's API as the signed-in person; throws on an error answer. */
 export type Api = <T>(method: string, path: string, body?: unknown) => Promise<T>;
+
+/** Moves sealed photos and videos to and from the site (they are too big for envelopes). */
+export interface FileTransport {
+  /** Keeps sealed bytes for the other device in a chat; returns the site's id for them. */
+  upload(chatId: string, sealed: Uint8Array): Promise<string>;
+  download(ref: string): Promise<Uint8Array>;
+}
+
+/** A transport over fetch, for the website (cookies) or the app (a bearer token). */
+export function httpFiles(base: string, init: { headers?: Record<string, string>; credentials?: RequestCredentials } = {}): FileTransport {
+  const go = async (path: string, extra: RequestInit) => {
+    const res = await fetch(`${base}${path}`, { ...extra, credentials: init.credentials ?? "same-origin", headers: { ...init.headers, ...(extra.headers as Record<string, string>) } });
+    if (!res.ok) {
+      const data = res.headers.get("content-type")?.includes("json") ? await res.json().catch(() => null) : null;
+      throw new Error(data?.error ?? `Request failed (${res.status})`);
+    }
+    return res;
+  };
+  return {
+    async upload(chatId, sealed) {
+      const res = await go(`/api/e2e/files?chat_id=${encodeURIComponent(chatId)}`, {
+        method: "POST", body: sealed as Uint8Array<ArrayBuffer>, headers: { "Content-Type": "application/octet-stream" },
+      });
+      return ((await res.json()) as { id: string }).id;
+    },
+    async download(ref) {
+      return new Uint8Array(await (await go(`/api/e2e/files/${encodeURIComponent(ref)}`, { method: "GET" })).arrayBuffer());
+    },
+  };
+}
 
 export interface PublicDevice { id: string; user_id: string; name: string; identity: WireIdentity; created_at: string }
 
@@ -30,10 +61,30 @@ interface ServerChat {
 
 interface ServerEnvelope { id: string; chat_id: string; from_device: string; envelope: Envelope; created_at: string }
 
+/** A photo or video: where the site keeps it sealed, the key that opens it, and what it is. */
+export interface SecretFile {
+  ref: string;
+  key: string;
+  iv: string;
+  mime: string;
+  /** Size before sealing, in bytes. */
+  size: number;
+  name?: string;
+  w?: number;
+  h?: number;
+}
+
+/** The photos and videos secret chats take. */
+export const SECRET_FILE_TYPES = /^(image\/(jpeg|png|webp|gif)|video\/(mp4|quicktime|webm))$/;
+
+const FILE_AD = utf8("NorthernLights_secret_file_v1");
+
 /** What goes inside an envelope. Only the two devices ever see it. */
 type Payload =
   | { t: "start" }
   | { t: "text"; id: string; body: string; at: string; ttl: number }
+  | { t: "file"; id: string; file: SecretFile; body?: string; at: string; ttl: number }
+  | { t: "screenshot"; id: string; at: string }
   | { t: "seen"; ids: string[] }
   | { t: "ttl"; seconds: number }
   | { t: "delete"; ids: string[] };
@@ -41,9 +92,11 @@ type Payload =
 export interface SecretMessage {
   id: string;
   mine: boolean;
-  /** Empty for a notice, such as a timer change. */
+  /** Empty for a notice, such as a timer change. With a photo or video, its caption. */
   text: string;
-  notice?: "ttl" | "undecryptable";
+  notice?: "ttl" | "undecryptable" | "screenshot";
+  /** A photo or video. Its bytes are fetched with `fileData`. */
+  file?: SecretFile & { state: "ready" | "waiting" | "failed" };
   at: string;
   /** Seconds the message lasts once read; 0 keeps it. */
   ttl: number;
@@ -81,6 +134,7 @@ export type Verification = "verified" | "unverified" | "changed";
 
 const CHAT = "chat/";
 const VERIFIED = "verified/";
+const FILE = "file/";
 
 const newId = () => globalThis.crypto.randomUUID();
 const context = (chat: string, from: string, to: string) => `${chat}/${from}/${to}`;
@@ -94,7 +148,27 @@ export class SecretChats {
    * `siteUrl` and `meId` name this person on this site, for safety numbers.
    * `store` is this site's part of the device's sealed store.
    */
-  constructor(private api: Api, private store: SealedStore, private siteUrl: string, private meId: string, private deviceName: string) {}
+  constructor(
+    private api: Api, private store: SealedStore, private siteUrl: string, private meId: string, private deviceName: string,
+    private files?: FileTransport,
+  ) {}
+
+  private fetching = new Map<string, Promise<Blob | null>>();
+
+  /** Deletes the photos and videos of messages that are gone, here and (if still waiting) on the site. */
+  private async dropFiles(messages: SecretMessage[]) {
+    for (const m of messages) {
+      if (!m.file) continue;
+      await this.store.delete(`${FILE}${m.id}`);
+      if (m.mine || m.file.state !== "ready") void this.api("DELETE", `/api/e2e/files/${encodeURIComponent(m.file.ref)}`).catch(() => undefined);
+    }
+  }
+
+  /** Deletes a whole chat from this device, with its photos and videos. */
+  private async drop(chat: StoredChat) {
+    await this.dropFiles(chat.messages);
+    await this.store.delete(`${CHAT}${chat.id}`);
+  }
 
   private serial<T>(fn: () => Promise<T>): Promise<T> {
     const run = this.lock.then(fn, fn);
@@ -247,7 +321,8 @@ export class SecretChats {
   end(id: string): Promise<void> {
     return this.serial(async () => {
       await this.api("DELETE", `/api/e2e/chats/${encodeURIComponent(id)}`).catch(() => undefined);
-      await this.store.delete(`${CHAT}${id}`);
+      const chat = await this.load(id);
+      if (chat) await this.drop(chat);
     });
   }
 
@@ -273,6 +348,100 @@ export class SecretChats {
     });
   }
 
+  /**
+   * Sends a photo or video. It is sealed here with a key of its own (and
+   * padded, so its size only shows roughly); the site keeps the sealed bytes
+   * until the other device has them, and the key goes in the envelope.
+   * Callers strip location and other metadata from photos first.
+   */
+  async sendFile(id: string, bytes: Uint8Array, meta: { mime: string; name?: string; w?: number; h?: number }, caption = ""): Promise<SecretMessage> {
+    if (!this.files) throw new Error("Photos can't be sent from here");
+    if (!SECRET_FILE_TYPES.test(meta.mime)) throw new Error("Only photos and videos can be sent");
+    const key = randomBytes(32);
+    const iv = randomBytes(12);
+    const sealed = await seal(key, iv, pad(bytes), FILE_AD);
+    const chat = await this.load(id);
+    if (!chat || chat.state !== "active") throw new Error("Waiting for them to accept");
+    const ref = await this.files.upload(id, sealed);
+    return this.serial(async () => {
+      const chat = await this.load(id);
+      if (!chat) throw new Error("Chat not found");
+      const file: SecretFile = { ref, key: b64(key), iv: b64(iv), mime: meta.mime, size: bytes.length, name: meta.name, w: meta.w, h: meta.h };
+      const message: SecretMessage = { id: newId(), mine: true, text: caption, at: new Date().toISOString(), ttl: chat.ttl, file: { ...file, state: "ready" } };
+      await this.store.putBytes(`${FILE}${message.id}`, bytes);
+      await this.seal(chat, { t: "file", id: message.id, file, body: caption || undefined, at: message.at, ttl: message.ttl });
+      chat.messages.push(message);
+      await this.save(chat);
+      return message;
+    });
+  }
+
+  /**
+   * A photo or video's bytes, fetched from the site and opened the first
+   * time. Once this device has it, the site's sealed copy is deleted.
+   */
+  fileData(id: string, messageId: string): Promise<Blob | null> {
+    const k = `${id}/${messageId}`;
+    let p = this.fetching.get(k);
+    if (!p) {
+      p = this.openFile(id, messageId).finally(() => this.fetching.delete(k));
+      this.fetching.set(k, p);
+    }
+    return p;
+  }
+
+  private async openFile(id: string, messageId: string): Promise<Blob | null> {
+    const chat = await this.load(id);
+    const m = chat?.messages.find((x) => x.id === messageId);
+    if (!m?.file) return null;
+    const have = await this.store.getBytes(`${FILE}${m.id}`);
+    if (have) return new Blob([have as Uint8Array<ArrayBuffer>], { type: m.file.mime });
+    if (m.mine || m.file.state === "failed" || !this.files) return null;
+    let bytes: Uint8Array;
+    try {
+      const sealed = await this.files.download(m.file.ref);
+      bytes = unpad(await open(unb64(m.file.key), unb64(m.file.iv), sealed as Bytes, FILE_AD));
+    } catch (err) {
+      if (!(err instanceof CryptoError)) throw err;
+      await this.setFileState(id, messageId, "failed");
+      return null;
+    }
+    // Still wanted? It may have been deleted or have disappeared meanwhile.
+    const kept = await this.serial(async () => {
+      const now = await this.load(id);
+      const msg = now?.messages.find((x) => x.id === messageId);
+      if (!now || !msg?.file) return false;
+      await this.store.putBytes(`${FILE}${messageId}`, bytes);
+      msg.file.state = "ready";
+      await this.save(now);
+      return true;
+    });
+    await this.api("DELETE", `/api/e2e/files/${encodeURIComponent(m.file.ref)}`).catch(() => undefined);
+    return kept ? new Blob([bytes as Uint8Array<ArrayBuffer>], { type: m.file.mime }) : null;
+  }
+
+  private setFileState(id: string, messageId: string, state: "ready" | "waiting" | "failed") {
+    return this.serial(async () => {
+      const chat = await this.load(id);
+      const msg = chat?.messages.find((x) => x.id === messageId);
+      if (!chat || !msg?.file) return;
+      msg.file.state = state;
+      await this.save(chat);
+    });
+  }
+
+  /** Tells the other person that a screenshot of the chat was taken on this device. */
+  screenshotTaken(id: string): Promise<void> {
+    return this.serial(async () => {
+      const chat = await this.load(id);
+      if (!chat || chat.state !== "active") return;
+      const message: SecretMessage = { id: newId(), mine: true, text: "", notice: "screenshot", at: new Date().toISOString(), ttl: 0 };
+      await this.seal(chat, { t: "screenshot", id: message.id, at: message.at });
+      chat.messages.push(message);
+      await this.save(chat);
+    });
+  }
+
   /** Sets the disappearing timer for new messages, for both people. */
   setTimer(id: string, seconds: number): Promise<void> {
     if (!TIMERS.includes(seconds)) throw new Error("Pick one of the timers");
@@ -292,6 +461,7 @@ export class SecretChats {
       const chat = await this.load(id);
       if (!chat) return;
       if (chat.state === "active") await this.seal(chat, { t: "delete", ids });
+      await this.dropFiles(chat.messages.filter((m) => ids.includes(m.id)));
       chat.messages = chat.messages.filter((m) => !ids.includes(m.id));
       await this.save(chat);
     });
@@ -327,14 +497,14 @@ export class SecretChats {
         const s = byId.get(chat.id);
         // Ended by the other person, or by one of their devices going away.
         if (!s) {
-          await this.store.delete(`${CHAT}${chat.id}`);
+          await this.drop(chat);
           continue;
         }
         if (chat.state === "waiting" && s.state === "active" && s.device) {
           const picked = chat.pending?.[s.device.id];
           if (!picked) {
             await this.api("DELETE", `/api/e2e/chats/${encodeURIComponent(chat.id)}`).catch(() => undefined);
-            await this.store.delete(`${CHAT}${chat.id}`);
+            await this.drop(chat);
             continue;
           }
           await this.save({
@@ -367,7 +537,7 @@ export class SecretChats {
         try {
           const opened = await decryptMessage(loadSession(chat.session), e.envelope, context(chat.id, e.from_device, device));
           chat.session = storeSession(opened.session);
-          this.apply(chat, JSON.parse(fromUtf8(opened.plaintext)) as Payload, e.created_at);
+          await this.apply(chat, JSON.parse(fromUtf8(opened.plaintext)) as Payload, e.created_at);
         } catch (err) {
           if (!(err instanceof CryptoError) && !(err instanceof SyntaxError)) throw err;
           chat.messages.push({ id: e.id, mine: false, text: "", notice: "undecryptable", at: e.created_at, ttl: 0 });
@@ -380,17 +550,40 @@ export class SecretChats {
       const t = Date.now();
       for (const chat of await this.all()) {
         const left = chat.messages.filter((m) => !m.expiresAt || m.expiresAt > t);
-        if (left.length !== chat.messages.length) await this.save({ ...chat, messages: left });
+        if (left.length !== chat.messages.length) {
+          await this.dropFiles(chat.messages.filter((m) => !left.includes(m)));
+          await this.save({ ...chat, messages: left });
+        }
       }
     });
   }
 
-  private apply(chat: StoredChat, p: Payload, at: string) {
+  private async apply(chat: StoredChat, p: Payload, at: string) {
     switch (p.t) {
       case "text":
         if (typeof p.body !== "string" || chat.messages.some((m) => m.id === p.id)) return;
         chat.messages.push({ id: String(p.id), mine: false, text: p.body, at: String(p.at ?? at), ttl: TIMERS.includes(p.ttl) ? p.ttl : 0 });
         chat.unread++;
+        return;
+      case "file": {
+        const f = p.file as Partial<SecretFile> | undefined;
+        if (!f || chat.messages.some((m) => m.id === p.id)) return;
+        if (typeof f.ref !== "string" || typeof f.key !== "string" || typeof f.iv !== "string" || typeof f.mime !== "string" || !SECRET_FILE_TYPES.test(f.mime)) return;
+        const file: SecretFile = {
+          ref: f.ref, key: f.key, iv: f.iv, mime: f.mime, size: Number(f.size) || 0,
+          name: typeof f.name === "string" ? f.name.slice(0, 200) : undefined,
+          w: Number(f.w) || undefined, h: Number(f.h) || undefined,
+        };
+        chat.messages.push({
+          id: String(p.id), mine: false, text: typeof p.body === "string" ? p.body : "", at: String(p.at ?? at),
+          ttl: TIMERS.includes(p.ttl) ? p.ttl : 0, file: { ...file, state: "waiting" },
+        });
+        chat.unread++;
+        return;
+      }
+      case "screenshot":
+        if (chat.messages.some((m) => m.id === p.id)) return;
+        chat.messages.push({ id: String(p.id), mine: false, text: "", notice: "screenshot", at: String(p.at ?? at), ttl: 0 });
         return;
       case "seen": {
         const t = Date.now();
@@ -408,6 +601,7 @@ export class SecretChats {
         chat.messages.push({ id: newId(), mine: false, text: "", notice: "ttl", at, ttl: p.seconds });
         return;
       case "delete":
+        await this.dropFiles(chat.messages.filter((m) => p.ids.includes(m.id)));
         chat.messages = chat.messages.filter((m) => !p.ids.includes(m.id));
         return;
       default:

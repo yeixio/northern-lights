@@ -20,6 +20,7 @@ exchange, see Admin → Site settings). This page is about data that is stored.
 | Backups (daily ones and **Admin → Backup** downloads) | The whole file is encrypted |
 | Passwords and sign-in tokens | Already stored only as hashes, so nothing to decrypt |
 | Posts, comments, captions, events, names | Stored as before, so site search can find them. Use disk encryption (below) for these. |
+| Secret chats, with their photos and videos | End-to-end encrypted on the members' devices; the site never has a key ([secret-chats.md](secret-chats.md)) |
 
 The phone apps keep their sign-in to each site in the iOS Keychain or the
 Android Keystore.
@@ -98,4 +99,5 @@ Managed Postgres services are encrypted at rest as well.
 - Backups are encrypted in 64 KB pieces with a key derived from the master
   key. The last piece is marked, so a backup that was cut short is detected.
 - Someone who controls the running server can still read the data, as with
-  Telegram's cloud chats. End-to-end encrypted chats are a separate feature.
+  Telegram's cloud chats. For messages even the server can't read, members
+  can use end-to-end encrypted secret chats ([secret-chats.md](secret-chats.md)).

@@ -49,10 +49,12 @@ export function ThreadMessages({ messages, meId, request, people }: {
 }
 
 /** The box a message is written in, with a button to add photos or videos. */
-export function MessageComposer({ placeholder, upload, onSend }: {
+export function MessageComposer({ placeholder, upload, sendFiles, onSend }: {
   placeholder: string;
   /** Sends the files to the site and answers with their links. Without it, only words can be sent. */
   upload?: (files: File[]) => Promise<string[]>;
+  /** Instead of `upload`: sends the words and files itself (secret chats seal files on the device). */
+  sendFiles?: (content: string, files: File[]) => Promise<void>;
   onSend: (content: string, mediaUrls: string[]) => Promise<void>;
 }) {
   const [draft, setDraft] = useState("");
@@ -67,7 +69,8 @@ export function MessageComposer({ placeholder, upload, onSend }: {
     setBusy(true);
     setError(null);
     try {
-      await onSend(draft, files.length && upload ? await upload(files) : []);
+      if (files.length && sendFiles) await sendFiles(draft, files);
+      else await onSend(draft, files.length && upload ? await upload(files) : []);
       setDraft("");
       setFiles([]);
     } catch (err) {
@@ -94,7 +97,7 @@ export function MessageComposer({ placeholder, upload, onSend }: {
         </div>
       )}
       <div className="flex gap-2">
-        {upload && (
+        {(upload || sendFiles) && (
           <button type="button" className="btn-ghost px-2" onClick={() => picker.current?.click()} aria-label={t("Add photos or videos")} title={t("Add photos or videos")}>
             <ImagePlus size={18} />
           </button>

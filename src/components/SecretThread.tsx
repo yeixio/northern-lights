@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowLeft, Lock, ShieldAlert, ShieldCheck, Timer, Trash2 } from "lucide-react";
+import { ArrowLeft, Camera, ImageOff, Loader2, Lock, ShieldAlert, ShieldCheck, Timer, Trash2 } from "lucide-react";
+import { renderSVG } from "uqr";
 import Avatar from "./Avatar";
 import { Modal } from "./ui";
 import { MessageComposer } from "./Thread";
 import { TIMERS, type SecretChat, type SecretChats, type SecretMessage, type Verification } from "../lib/e2e";
+import { prepareSecretFile } from "../lib/secretMedia";
 import { displayName, type Profile } from "../lib/types";
 import { t } from "../lib/i18n";
 
@@ -32,6 +34,7 @@ export function secretPreview(chat: SecretChat, name: string) {
   if (chat.state === "offered") return t("{0} wants to start a secret chat", [name]);
   if (chat.state === "waiting") return t("Waiting for {0} to accept", [name]);
   const last = [...chat.messages].reverse().find((m) => !m.notice);
+  if (last?.file && !last.text) return last.file.mime.startsWith("video/") ? t("Video") : t("Photo");
   return last ? last.text : t("Secret chat");
 }
 
@@ -41,7 +44,7 @@ export function secretPreview(chat: SecretChat, name: string) {
  * number and ending the chat. Everything here happens on this device;
  * `engine` only gives the site sealed envelopes.
  */
-export default function SecretThread({ engine, chat, person, badge, webNote = false, onBack, onChange, onEnded }: {
+export default function SecretThread({ engine, chat, person, badge, webNote = false, guardScreen, onBack, onChange, onEnded }: {
   engine: SecretChats;
   chat: SecretChat;
   person: Profile | null;
@@ -49,6 +52,8 @@ export default function SecretThread({ engine, chat, person, badge, webNote = fa
   badge?: ReactNode;
   /** On the website: says the app protects secret chats better. */
   webNote?: boolean;
+  /** In the app: keeps the chat out of screenshots where the phone can, and reports them where it can't. Answers with a stop function. */
+  guardScreen?: (onScreenshot: () => void) => () => void;
   onBack?: () => void;
   onChange: () => void;
   onEnded: () => void;
@@ -94,8 +99,15 @@ export default function SecretThread({ engine, chat, person, badge, webNote = fa
     bottom.current?.scrollIntoView();
   }, [messages.length]);
 
+  // Screenshots: blocked on Android, and on iPhones the other person is told.
+  useEffect(() => {
+    if (!guardScreen || chat.state !== "active") return;
+    return guardScreen(() => void engine.screenshotTaken(chat.id).then(onChange).catch(() => undefined));
+  }, [guardScreen, engine, chat.id, chat.state]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const notice = (m: SecretMessage) => {
     if (m.notice === "undecryptable") return t("A message couldn't be decrypted.");
+    if (m.notice === "screenshot") return m.mine ? t("You took a screenshot.") : t("{0} took a screenshot.", [name]);
     if (m.ttl === 0) return m.mine ? t("You turned off disappearing messages.") : t("{0} turned off disappearing messages.", [name]);
     return m.mine
       ? t("You set messages to disappear {0} after they're read.", [timerLabel(m.ttl)])
@@ -160,6 +172,7 @@ export default function SecretThread({ engine, chat, person, badge, webNote = fa
               </button>
             )}
             <div className={`max-w-[75%] rounded-2xl px-3 py-2 text-sm break-words whitespace-pre-wrap ${m.mine ? "bg-emerald-600 text-white" : "bg-ink-100"}`}>
+              {m.file && <SecretMedia engine={engine} chatId={chat.id} message={m} />}
               {m.text}
               {m.ttl > 0 && (
                 <span className="ml-2 inline-flex items-center gap-0.5 align-middle text-[10px] opacity-75">
@@ -173,10 +186,19 @@ export default function SecretThread({ engine, chat, person, badge, webNote = fa
       </div>
       {error && <p className="px-4 pb-2 text-sm text-rose-600">{error}</p>}
       {chat.state === "active" && (
-        <MessageComposer key={chat.id} placeholder={t("Secret message to {0}…", [person?.first_name ?? name])} onSend={async (content) => {
-          await engine.send(chat.id, content);
-          onChange();
-        }} />
+        <MessageComposer key={chat.id} placeholder={t("Secret message to {0}…", [person?.first_name ?? name])}
+          sendFiles={async (content, files) => {
+            for (const [i, f] of files.entries()) {
+              const ready = await prepareSecretFile(f);
+              // The words go with the last photo, so they show under it.
+              await engine.sendFile(chat.id, ready.bytes, ready, i === files.length - 1 ? content.trim() : "");
+              onChange();
+            }
+          }}
+          onSend={async (content) => {
+            await engine.send(chat.id, content);
+            onChange();
+          }} />
       )}
 
       {dialog === "safety" && <SafetyNumber engine={engine} chat={chat} name={name} onClose={() => setDialog(null)} />}
@@ -206,10 +228,97 @@ export default function SecretThread({ engine, chat, person, badge, webNote = fa
   );
 }
 
+/** A photo or video in a secret chat, opened on this device. */
+function SecretMedia({ engine, chatId, message }: { engine: SecretChats; chatId: string; message: SecretMessage }) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [failed, setFailed] = useState(message.file?.state === "failed");
+  useEffect(() => {
+    let made: string | null = null;
+    let live = true;
+    engine.fileData(chatId, message.id).then((blob) => {
+      if (!live) return;
+      if (!blob) return setFailed(true);
+      made = URL.createObjectURL(blob);
+      setUrl(made);
+    }).catch(() => live && setFailed(true));
+    return () => {
+      live = false;
+      if (made) URL.revokeObjectURL(made);
+    };
+  }, [engine, chatId, message.id]);
+  const file = message.file!;
+  const video = file.mime.startsWith("video/");
+  const box = file.w && file.h ? { aspectRatio: `${file.w} / ${file.h}` } : undefined;
+  if (failed) {
+    return <div className="mb-1 flex items-center gap-2 text-xs opacity-75"><ImageOff size={14} /> {video ? t("This video couldn't be opened.") : t("This photo couldn't be opened.")}</div>;
+  }
+  if (!url) {
+    return <div className="mb-1 flex h-40 w-56 max-w-full items-center justify-center rounded-xl bg-black/10" style={box}><Loader2 size={18} className="animate-spin" aria-label={t("Loading")} /></div>;
+  }
+  return video
+    ? <video src={url} controls playsInline className="mb-1 max-h-80 max-w-full rounded-xl" />
+    : <img src={url} alt={file.name ?? ""} className="mb-1 max-h-80 max-w-full rounded-xl" style={box} />;
+}
+
+/** What a safety number's QR code holds. */
+const qrText = (groups: string[]) => `nl-safety:1:${groups.join("")}`;
+
+/** Reads QR codes with the camera until `onCode` gets one. */
+function QrScanner({ onCode }: { onCode: (text: string) => void }) {
+  const video = useRef<HTMLVideoElement>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let stream: MediaStream | null = null;
+    let timer: ReturnType<typeof setInterval> | undefined;
+    let live = true;
+    (async () => {
+      try {
+        const { default: jsQR } = await import("jsqr");
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
+        if (!live) return stream.getTracks().forEach((tr) => tr.stop());
+        const v = video.current!;
+        v.srcObject = stream;
+        await v.play();
+        const canvas = document.createElement("canvas");
+        const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+        timer = setInterval(() => {
+          if (!v.videoWidth) return;
+          canvas.width = v.videoWidth;
+          canvas.height = v.videoHeight;
+          ctx.drawImage(v, 0, 0);
+          const code = jsQR(ctx.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height);
+          if (code?.data) onCode(code.data);
+        }, 250);
+      } catch {
+        if (live) setError(t("The camera isn't available. Compare the numbers instead."));
+      }
+    })();
+    return () => {
+      live = false;
+      clearInterval(timer);
+      stream?.getTracks().forEach((tr) => tr.stop());
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return error
+    ? <p className="text-sm text-rose-600">{error}</p>
+    : <video ref={video} muted playsInline className="mx-auto aspect-square w-56 rounded-xl bg-black object-cover" />;
+}
+
 /** The 60 digits both people compare, in person or on a call they trust. */
 function SafetyNumber({ engine, chat, name, onClose }: { engine: SecretChats; chat: SecretChat; name: string; onClose: () => void }) {
   const [groups, setGroups] = useState<string[] | null>(null);
   const [state, setState] = useState<Verification>("unverified");
+  const [scanning, setScanning] = useState(false);
+  const [scan, setScan] = useState<"match" | "different" | null>(null);
+  const canScan = typeof navigator !== "undefined" && !!navigator.mediaDevices?.getUserMedia;
+  const scanned = (text: string) => {
+    if (!groups || !text.startsWith("nl-safety:")) return;
+    setScanning(false);
+    if (text === qrText(groups)) {
+      setScan("match");
+      void engine.markVerified(chat.id).then(() => setState("verified"));
+    } else setScan("different");
+  };
   useEffect(() => {
     void engine.safetyNumber(chat.id).then(setGroups);
     void engine.verification(chat.id).then(setState);
@@ -217,12 +326,25 @@ function SafetyNumber({ engine, chat, name, onClose }: { engine: SecretChats; ch
   return (
     <Modal title={t("Safety number")} onClose={onClose}>
       <p className="mb-4 text-sm text-ink-500">
-        {t("Compare these numbers with {0}, in person or on a call. If they match on both devices, nobody is in the middle of this chat.", [name])}
+        {t("Scan {0}'s code, or compare these numbers in person or on a call. If they match on both devices, nobody is in the middle of this chat.", [name])}
       </p>
-      {groups && (
-        <div className="mb-4 grid grid-cols-4 gap-2 text-center font-mono text-lg tracking-wider">
-          {groups.map((g, i) => <span key={i}>{g}</span>)}
-        </div>
+      {groups && !scanning && (
+        <>
+          <div className="mx-auto mb-4 w-44 rounded-xl bg-white p-2" role="img" aria-label={t("Safety number QR code")} dangerouslySetInnerHTML={{ __html: renderSVG(qrText(groups)) }} />
+          <div className="mb-4 grid grid-cols-4 gap-2 text-center font-mono text-lg tracking-wider">
+            {groups.map((g, i) => <span key={i}>{g}</span>)}
+          </div>
+        </>
+      )}
+      {scanning && <div className="mb-4"><QrScanner onCode={scanned} /></div>}
+      {scan === "match" && <p className="mb-3 text-sm text-emerald-700">{t("The codes match.")}</p>}
+      {scan === "different" && (
+        <p className="mb-3 text-sm text-rose-600">{t("These codes don't match. Someone may be in the middle of this chat, or one of you set up secret chats again. Don't share anything private until they match.")}</p>
+      )}
+      {canScan && state !== "verified" && (
+        <button className="btn-secondary mb-2 w-full justify-center" onClick={() => { setScan(null); setScanning(!scanning); }}>
+          <Camera size={16} /> {scanning ? t("Stop scanning") : t("Scan {0}'s code", [name])}
+        </button>
       )}
       {state === "verified" ? (
         <p className="flex items-center gap-2 text-sm text-emerald-700"><ShieldCheck size={16} /> {t("You verified {0}.", [name])}</p>

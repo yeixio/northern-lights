@@ -2156,7 +2156,24 @@ describe("secret chats", () => {
       const res = await app.request(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
       return { status: res.status, data: (await res.json()) as any };
     };
-    return { hash, get: (u: string) => call("GET", u), put: (u: string, b: unknown) => call("PUT", u, b), post: (u: string, b?: unknown) => call("POST", u, b), del: (u: string) => call("DELETE", u) };
+    /** Sealed photos and videos, as the apps send them. */
+    const files: import("../src/lib/e2e/client.js").FileTransport = {
+      async upload(chatId, sealed) {
+        const res = await app.request(`/api/e2e/files?chat_id=${chatId}`, {
+          method: "POST", body: sealed as Uint8Array<ArrayBuffer>,
+          headers: { cookie: `${SESSION_COOKIE}=${token}`, "content-type": "application/octet-stream", "content-length": String(sealed.length) },
+        });
+        const data = (await res.json()) as any;
+        if (res.status >= 400) throw new Error(data.error);
+        return data.id;
+      },
+      async download(ref) {
+        const res = await app.request(`/api/e2e/files/${ref}`, { headers: { cookie: `${SESSION_COOKIE}=${token}` } });
+        if (res.status >= 400) throw new Error(`download ${res.status}`);
+        return new Uint8Array(await res.arrayBuffer());
+      },
+    };
+    return { hash, files, get: (u: string) => call("GET", u), put: (u: string, b: unknown) => call("PUT", u, b), post: (u: string, b?: unknown) => call("POST", u, b), del: (u: string) => call("DELETE", u) };
   }
 
   /** Keys as a device makes them, and the lookups PQXDH needs. */
@@ -2392,6 +2409,68 @@ describe("secret chats", () => {
     assert.equal(await anna.ready(), false);
     await benPhone.remove();
     await benLaptop.remove();
+  });
+
+  test("photos in secret chats reach the other device sealed, and the site lets go of them", async () => {
+    const engine = async (userId: string, name: string) => {
+      const b = await browser(userId);
+      const api = async <T,>(method: string, url: string, body?: unknown): Promise<T> => {
+        const r = await (method === "GET" ? b.get(url) : method === "PUT" ? b.put(url, body) : method === "DELETE" ? b.del(url) : b.post(url, body));
+        if (r.status >= 400) throw new Error(r.data.error);
+        return r.data as T;
+      };
+      const store = new e2e.SealedStore(new e2e.MemoryBackend(), await e2e.importStorageKey(e2e.newRawStorageKey()), "https://site/");
+      return new e2e.SecretChats(api, store, "https://site", userId, name, b.files);
+    };
+    const anna = await engine(friendId, "Anna's phone");
+    const ben = await engine(adminId, "Ben's phone");
+    const eve = await engine(friendId, "Anna's laptop"); // not in the chat
+    await anna.setUp();
+    await ben.setUp();
+    await eve.setUp();
+    const id = await anna.start(adminId);
+    await ben.sync();
+    await ben.accept(id);
+    await anna.sync();
+
+    const photo = new Uint8Array(70_000).map((_, i) => (i * 7) % 251);
+    const sent = await anna.sendFile(id, photo, { mime: "image/jpeg", name: "cabin.jpg", w: 400, h: 300 }, "The cabin");
+    await assert.rejects(anna.sendFile(id, photo, { mime: "application/pdf" }), /Only photos and videos/);
+    const row = await db.selectFrom("secret_files").selectAll().executeTakeFirstOrThrow();
+    // Padded to 64 KB steps, so the site only knows roughly how big it is, and it can't read it.
+    assert.equal(row.size, 128 * 1024 + 16);
+    const kept = Buffer.from(await new Response((await storage.get(`secret-${row.id}.bin`))!).arrayBuffer());
+    assert.equal(kept.includes(Buffer.from(photo.subarray(0, 64))), false);
+    // Only the two devices in the chat can fetch it.
+    await assert.rejects(eve.fileData(id, sent.id).then((b) => { if (!b) throw new Error("none"); }), /none/);
+
+    await ben.sync();
+    const got = (await ben.chat(id))!.messages.find((m) => m.id === sent.id)!;
+    assert.equal(got.text, "The cabin");
+    assert.equal(got.file?.state, "waiting");
+    const blob = await ben.fileData(id, sent.id);
+    assert.deepEqual(new Uint8Array(await blob!.arrayBuffer()), photo);
+    assert.equal(blob!.type, "image/jpeg");
+    // Ben's device has it now, so the site deleted its copy; Ben can still open it.
+    assert.equal(await db.selectFrom("secret_files").select("id").executeTakeFirst(), undefined);
+    assert.equal(await storage.get(`secret-${row.id}.bin`), null);
+    assert.equal((await ben.chat(id))!.messages.find((m) => m.id === sent.id)!.file?.state, "ready");
+    assert.ok(await ben.fileData(id, sent.id));
+    assert.ok(await anna.fileData(id, sent.id));
+
+    // A screenshot notice reaches the other side.
+    await ben.screenshotTaken(id);
+    await anna.sync();
+    assert.equal((await anna.chat(id))!.messages.at(-1)!.notice, "screenshot");
+
+    // Ending the chat takes an unfetched photo off the site too.
+    await anna.sendFile(id, photo.subarray(0, 1000), { mime: "image/png" });
+    assert.ok(await db.selectFrom("secret_files").select("id").executeTakeFirst());
+    await anna.end(id);
+    assert.equal(await db.selectFrom("secret_files").select("id").executeTakeFirst(), undefined);
+    await anna.remove();
+    await ben.remove();
+    await eve.remove();
   });
 
   test("the site says it has secret chats", async () => {

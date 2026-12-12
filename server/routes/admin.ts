@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import { Readable } from "node:stream";
+import { randomInt } from "node:crypto";
 import { backupsEncrypted, createBackup } from "../backup.js";
 import { checkEncryption } from "../encryption.js";
 import type { Storage } from "../storage.js";
@@ -18,6 +19,7 @@ import { fileUrlSchema as fileUrl } from "../signing.js";
 import { previewProtection, canResize } from "../images.js";
 import { forBrowser, forgetProtection, parseProtection, protectionFor, protectionSchema, siteProtection } from "../protection.js";
 import { callService, queueAllPoison } from "../poison.js";
+import { findMark, photoMark } from "../hiddenmark.js";
 import { dropAllProtected } from "./files.js";
 
 const text = (max: number) => z.string().trim().max(max).nullable().optional();
@@ -91,11 +93,13 @@ export const adminRoutes = (storage: Storage) => new Hono<AppEnv>()
     const before = await db.selectFrom("site_settings").select("image_protection").executeTakeFirst();
     const old = parseProtection(before?.image_protection);
     if (!settings.poison.token && settings.poison.url === old.poison.url) settings.poison.token = old.poison.token;
-    const value = JSON.stringify(settings);
+    // The site's number in hidden watermarks never changes once picked, so older photos still read as this site's.
+    const markSite = old.mark_site ?? (settings.hidden ? randomInt(4096) : undefined);
+    const value = JSON.stringify({ ...settings, ...(markSite === undefined ? {} : { mark_site: markSite }) });
     await db.updateTable("site_settings").set({ image_protection: value, updated_at: now() }).where("id", "=", 1).execute();
     forgetProtection(db);
     // Copies made with the old settings go; each photo gets new ones the next time it is viewed.
-    if (JSON.stringify(old) !== value) {
+    if (JSON.stringify(old) !== JSON.stringify(parseProtection(value))) {
       void dropAllProtected(db, storage).catch((err) => console.warn("[protection] couldn't remove old copies:", err?.message ?? err));
     }
     if (settings.poison.enabled) void queueAllPoison(db, storage).catch(() => undefined);
@@ -124,6 +128,41 @@ export const adminRoutes = (storage: Storage) => new Hono<AppEnv>()
   })
 
   .get("/protection/poison-test", (c) => c.json(poisonTest))
+
+  // Reads the hidden watermark of a photo an admin found somewhere, and says
+  // whether it came from this site and from which post or album.
+  .post("/protection/check", async (c) => {
+    const db = c.get("db");
+    const body = await c.req.parseBody();
+    const file = body.file;
+    if (!(file instanceof File)) throw new HTTPException(400, { message: "No file uploaded" });
+    if (file.size > 60 * 1024 * 1024) throw new HTTPException(413, { message: `${file.name} is too large` });
+    const { default: sharp } = await import("sharp");
+    const data = Buffer.from(await file.arrayBuffer());
+    if (!(await sharp(data, { failOn: "none" }).metadata().catch(() => null))?.width) {
+      throw new HTTPException(415, { message: `${file.name}: only photos and videos are allowed` });
+    }
+    const { mark, confidence } = await findMark(sharp, data);
+    const site = parseProtection((await db.selectFrom("site_settings").select("image_protection").executeTakeFirst())?.image_protection);
+    if (!mark) return c.json({ found: false, ours: false, confidence });
+    if (mark.site !== site.mark_site) return c.json({ found: true, ours: false, confidence });
+    // Which stored photo has this number.
+    const files = await db.selectFrom("files").select(["key", "owner_id", "created_at"]).where("mime", "like", "image/%").execute();
+    const hit = files.find((f) => photoMark(f.key) === mark.photo);
+    if (!hit) return c.json({ found: true, ours: true, confidence, photo: null });
+    const url = `/files/${hit.key}`;
+    const post = await db.selectFrom("posts").select(["id", "created_at", "is_public"]).where("media_urls", "like", `%"${url}"%`).executeTakeFirst();
+    const media = await db.selectFrom("media").select("album_id").where("url", "=", url).executeTakeFirst();
+    const owner = hit.owner_id ? await db.selectFrom("users").select(["first_name", "last_name", "display_name"]).where("id", "=", hit.owner_id).executeTakeFirst() : undefined;
+    return c.json({
+      found: true, ours: true, confidence,
+      photo: {
+        url, uploaded_at: hit.created_at,
+        posted_by: owner ? owner.display_name || `${owner.first_name} ${owner.last_name}`.trim() : null,
+        post_id: post?.id ?? null, album_id: media?.album_id ?? null,
+      },
+    });
+  })
 
   // How a photo looks with the settings in the form, saved or not: the newest
   // photo on the site, or a plain picture when there is none yet.

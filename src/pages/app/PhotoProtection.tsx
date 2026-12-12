@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, Droplets, FlaskConical, Info, RefreshCw, ShieldCheck } from "lucide-react";
+import { Check, Droplets, FlaskConical, Info, RefreshCw, ScanSearch, ShieldCheck } from "lucide-react";
 import { api, errorText } from "../../lib/api";
 import { Field, Segmented, Toggle } from "../../components/ui";
 import { rich } from "../../lib/rich";
@@ -11,6 +11,7 @@ type Size = "small" | "medium" | "large";
 
 interface Settings {
   watermark: { enabled: boolean; kind: "text" | "logo"; text: string; position: Position; opacity: number; size: Size };
+  hidden: boolean;
   no_ai: boolean;
   poison: { enabled: boolean; url: string; token: string };
 }
@@ -21,7 +22,7 @@ interface Loaded extends Settings {
 }
 interface PoisonTest { running: boolean; ok: boolean; error: string | null; seconds: number }
 
-const strip = (s: Loaded): Settings => ({ watermark: s.watermark, no_ai: s.no_ai, poison: { enabled: s.poison.enabled, url: s.poison.url, token: "" } });
+const strip = (s: Loaded): Settings => ({ watermark: s.watermark, hidden: s.hidden, no_ai: s.no_ai, poison: { enabled: s.poison.enabled, url: s.poison.url, token: "" } });
 
 /**
  * Watermarks, "don't train AI on this" signals and poisoning, for every photo
@@ -44,7 +45,7 @@ export default function PhotoProtection() {
   useEffect(() => void load(), []);
 
   // The preview is drawn by the server, so it looks exactly like the photos will.
-  const look = form && JSON.stringify({ watermark: form.watermark, no_ai: form.no_ai });
+  const look = form && JSON.stringify({ watermark: form.watermark });
   useEffect(() => {
     if (!form) return;
     const timer = setTimeout(async () => {
@@ -169,6 +170,13 @@ export default function PhotoProtection() {
           )}
 
           <Toggle
+            label={t("Hidden watermark")}
+            hint={t("Hides your site and the photo's ID in every photo others see, where nobody can see it. It survives resizing, recompressing and screenshots, but usually not cropping or heavy editing. Photos also get a copyright line in their details.")}
+            checked={form.hidden}
+            onChange={(hidden) => set({ hidden })}
+          />
+
+          <Toggle
             label={t("Ask AI companies not to train on photos")}
             hint={t("Turns away AI training crawlers in robots.txt, and marks pages and photos \"noai\" and \"not for AI training\" in their metadata. The big AI companies say they respect this; others may not.")}
             checked={form.no_ai}
@@ -227,6 +235,8 @@ export default function PhotoProtection() {
         </figure>
       </div>
 
+      <CheckPhoto />
+
       <div className="flex flex-wrap items-center gap-3">
         <button type="button" className="btn-primary" disabled={saved || busy} onClick={() => void save()}>
           {saved ? <><Check size={16} /> {t("Saved")}</> : busy ? <><RefreshCw size={16} className="animate-spin" /> {t("Saving…")}</> : t("Save photo protection")}
@@ -235,5 +245,74 @@ export default function PhotoProtection() {
         {status && <span className={`text-sm ${status.ok ? "text-primary-700" : "text-rose-600"}`}>{status.text}</span>}
       </div>
     </section>
+  );
+}
+
+interface CheckResult {
+  found: boolean;
+  ours: boolean;
+  confidence: number;
+  photo?: { url: string; uploaded_at: string; posted_by: string | null; post_id: string | null; album_id: string | null } | null;
+}
+
+/** Drop in a photo found elsewhere to see whether it carries this site's hidden watermark. */
+function CheckPhoto() {
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<CheckResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+
+  async function check(file: File | undefined) {
+    if (!file) return;
+    setBusy(true);
+    setResult(null);
+    setError(null);
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      setResult(await api.post<CheckResult>("/api/admin/protection/check", form));
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const photo = result?.photo;
+  return (
+    <div className="space-y-3 rounded-xl border border-ink-200 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <div className="flex items-center gap-2 text-sm font-medium"><ScanSearch size={16} /> {t("Check a photo")}</div>
+          <div className="text-xs text-ink-500">{t("Found one of your photos somewhere else? See if it carries your hidden watermark.")}</div>
+        </div>
+        <button type="button" className="btn-secondary" disabled={busy} onClick={() => input.current?.click()}>
+          {busy ? t("Checking…") : t("Choose a photo")}
+        </button>
+        <input ref={input} type="file" accept="image/*" hidden onChange={(e) => { void check(e.target.files?.[0]); e.target.value = ""; }} />
+      </div>
+      {error && <p className="text-sm text-rose-600">{error}</p>}
+      {result && (
+        <div className="flex gap-3 text-sm">
+          {photo && <img src={`${photo.url}?w=160`} alt="" className="h-16 w-16 shrink-0 rounded-lg object-cover" />}
+          <div className="space-y-1">
+            {!result.found && <p>{t("No hidden watermark found. The photo may not be from your site, or it was cropped or edited too much to read.")}</p>}
+            {result.found && !result.ours && <p>{t("This photo carries a hidden watermark from another Northern Lights site, not yours.")}</p>}
+            {result.found && result.ours && !photo && <p>{t("This photo came from your site, but it has since been deleted.")}</p>}
+            {photo && (
+              <>
+                <p className="font-medium text-primary-700">{t("This photo came from your site.")}</p>
+                <p className="text-ink-600">
+                  {photo.posted_by ? t("Posted by {0} on {1}.", [photo.posted_by, new Date(photo.uploaded_at).toLocaleDateString()]) : t("Uploaded on {0}.", [new Date(photo.uploaded_at).toLocaleDateString()])}
+                  {" "}
+                  {photo.post_id && <a className="underline" href={`/app/posts/${photo.post_id}`}>{t("Open the post")}</a>}
+                  {!photo.post_id && photo.album_id && <a className="underline" href={`/app/albums/${photo.album_id}`}>{t("Open the album")}</a>}
+                </p>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
   );
 }

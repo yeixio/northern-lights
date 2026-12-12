@@ -3,6 +3,7 @@ import { sql } from "kysely";
 import { z } from "zod";
 import type { DB } from "./db/index.js";
 import type { Storage } from "./storage.js";
+import { photoMark, type Mark } from "./hiddenmark.js";
 
 // Photo protection, set by admins in Site settings (both are off by default):
 //
@@ -39,6 +40,8 @@ export const protectionSchema = z.object({
     opacity: z.number().min(0.1).max(1),
     size: z.enum(SIZES),
   }),
+  /** A watermark nobody can see, carrying the site and the photo (server/hiddenmark.ts). */
+  hidden: z.boolean(),
   no_ai: z.boolean(),
   poison: z.object({
     enabled: z.boolean(),
@@ -49,11 +52,15 @@ export const protectionSchema = z.object({
   }).refine((p) => !p.enabled || p.url, { message: "Add the address of the poisoning service first", path: ["url"] }),
 });
 
-export type Protection = z.infer<typeof protectionSchema>;
+export type Protection = z.infer<typeof protectionSchema> & {
+  /** This site's 12-bit number in hidden watermarks, picked the first time they are turned on. */
+  mark_site?: number;
+};
 export type Watermark = Protection["watermark"];
 
 export const DEFAULT_PROTECTION: Protection = {
   watermark: { enabled: false, kind: "text", text: "", position: "bottom-right", opacity: 0.5, size: "medium" },
+  hidden: false,
   no_ai: false,
   poison: { enabled: false, url: "", token: "" },
 };
@@ -72,7 +79,8 @@ export function parseProtection(raw: string | null | undefined): Protection {
     poison: { ...DEFAULT_PROTECTION.poison, ...saved.poison },
   };
   const ok = protectionSchema.safeParse(merged);
-  return ok.success ? ok.data : DEFAULT_PROTECTION;
+  const site = typeof saved.mark_site === "number" ? { mark_site: saved.mark_site } : {};
+  return ok.success ? { ...ok.data, ...site } : DEFAULT_PROTECTION;
 }
 
 /** What the server needs to know per request, read once every few seconds. */
@@ -104,6 +112,10 @@ export interface PhotoProtection {
   /** The watermark to draw, with its text filled in, or null for none. */
   watermark: (Watermark & { logo: Buffer | null }) | null;
   noAi: boolean;
+  /** The hidden watermark to put in, or null for none. */
+  hidden: Mark | null;
+  /** Who the photos belong to, for the copyright line in their metadata. */
+  owner: string | null;
   /** Made from the poisoned copy (poisonKey) instead of the photo itself. */
   poisoned: boolean;
 }
@@ -145,21 +157,25 @@ async function logoBytes(storage: Storage, url: string | null) {
  */
 export async function photoProtection(db: DB, storage: Storage, key: string, poisoned: boolean): Promise<PhotoProtection | null> {
   const site = await siteProtection(db);
-  const exempted = (site.watermark.enabled || site.poison.enabled) && (await exempt(db, `/files/${key}`));
-  return protectionFor(site, storage, site.watermark.enabled && !exempted, site.poison.enabled && poisoned && !exempted);
+  const exempted = (site.watermark.enabled || site.hidden || site.poison.enabled) && (await exempt(db, `/files/${key}`));
+  return protectionFor(site, storage, site.watermark.enabled && !exempted, site.poison.enabled && poisoned && !exempted, exempted ? null : key);
 }
 
 /** The same for a made-up photo, as the settings page previews it. */
-export async function protectionFor(site: SiteProtection, storage: Storage, watermarked = site.watermark.enabled, poisoned = false) {
-  if (!watermarked && !site.no_ai && !poisoned) return null;
+export async function protectionFor(
+  site: SiteProtection, storage: Storage, watermarked = site.watermark.enabled, poisoned = false, key: string | null = "preview",
+) {
+  const hidden = site.hidden && key !== null && site.mark_site !== undefined ? { site: site.mark_site, photo: photoMark(key) } : null;
+  if (!watermarked && !site.no_ai && !poisoned && !hidden) return null;
   let watermark: PhotoProtection["watermark"] = null;
   if (watermarked) {
     const logo = site.watermark.kind === "logo" ? await logoBytes(storage, site.logoUrl) : null;
     const text = site.watermark.text || site.siteName || "Northern Lights";
     watermark = { ...site.watermark, kind: logo ? "logo" : "text", text, logo };
   }
-  const what = JSON.stringify({ w: watermark && { ...watermark, logo: watermark.logo ? site.logoUrl : null }, ai: site.no_ai, p: poisoned, v: 1 });
-  return { tag: createHash("sha256").update(what).digest("hex").slice(0, 12), watermark, noAi: site.no_ai, poisoned } satisfies PhotoProtection;
+  const owner = hidden ? site.siteName || null : null;
+  const what = JSON.stringify({ w: watermark && { ...watermark, logo: watermark.logo ? site.logoUrl : null }, ai: site.no_ai, p: poisoned, h: hidden, o: owner, v: 1 });
+  return { tag: createHash("sha256").update(what).digest("hex").slice(0, 12), watermark, noAi: site.no_ai, poisoned, hidden, owner } satisfies PhotoProtection;
 }
 
 // ---- the signals ---------------------------------------------------------------
@@ -187,17 +203,38 @@ export function robotsTxt(noAi: boolean) {
   return lines.join("\n");
 }
 
-/** IPTC's "prohibited for AI/ML training" flag, in the XMP of every served copy. */
-export const NO_AI_XMP = `<?xpacket begin="﻿" id="W5M0MpCehiHzreSzNTczkc9d"?>
+/**
+ * The XMP metadata of a served copy: IPTC's "prohibited for AI/ML training"
+ * flag, and who the photo belongs to. Null when there is nothing to say.
+ */
+export function xmpFor({ noAi, owner }: { noAi: boolean; owner: string | null }) {
+  if (!noAi && !owner) return null;
+  const parts: string[] = [];
+  if (noAi) {
+    parts.push(
+      "   <plus:DataMining>http://ns.useplus.org/ldf/vocab/DMI-PROHIBITED-AIMLTRAINING</plus:DataMining>",
+      "   <plus:OtherConstraints>Not to be used to train AI or machine learning models.</plus:OtherConstraints>",
+    );
+  }
+  if (owner) {
+    const rights = xml(`© ${owner}. All rights reserved.`);
+    parts.push(
+      `   <dc:rights><rdf:Alt><rdf:li xml:lang="x-default">${rights}</rdf:li></rdf:Alt></dc:rights>`,
+      `   <photoshop:Credit>${xml(owner)}</photoshop:Credit>`,
+      "   <xmpRights:Marked>True</xmpRights:Marked>",
+    );
+  }
+  return `<?xpacket begin="\uFEFF" id="W5M0MpCehiHzreSzNTczkc9d"?>
 <x:xmpmeta xmlns:x="adobe:ns:meta/">
  <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
-  <rdf:Description rdf:about="" xmlns:plus="http://ns.useplus.org/ldf/xmp/1.0/">
-   <plus:DataMining>http://ns.useplus.org/ldf/vocab/DMI-PROHIBITED-AIMLTRAINING</plus:DataMining>
-   <plus:OtherConstraints>Not to be used to train AI or machine learning models.</plus:OtherConstraints>
+  <rdf:Description rdf:about="" xmlns:plus="http://ns.useplus.org/ldf/xmp/1.0/" xmlns:dc="http://purl.org/dc/elements/1.1/"
+    xmlns:photoshop="http://ns.adobe.com/photoshop/1.0/" xmlns:xmpRights="http://ns.adobe.com/xap/1.0/rights/">
+${parts.join("\n")}
   </rdf:Description>
  </rdf:RDF>
 </x:xmpmeta>
 <?xpacket end="w"?>`;
+}
 
 // ---- drawing the watermark -----------------------------------------------------
 
@@ -238,7 +275,7 @@ export function textOverlay(width: number, height: number, mark: Watermark) {
 type Sharp = typeof import("sharp").default;
 
 /** The settings as the admin page gets them: the service's token is never sent back. */
-export const forBrowser = (p: Protection) => ({ ...p, poison: { enabled: p.poison.enabled, url: p.poison.url, token: "", has_token: Boolean(p.poison.token) } });
+export const forBrowser = ({ mark_site: _, ...p }: Protection) => ({ ...p, poison: { enabled: p.poison.enabled, url: p.poison.url, token: "", has_token: Boolean(p.poison.token) } });
 
 /** What to lay over a photo of this size: one picture, or a tile repeated across it. */
 export async function overlayFor(sharp: Sharp, width: number, height: number, mark: Watermark & { logo: Buffer | null }) {

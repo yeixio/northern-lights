@@ -1,7 +1,8 @@
 /// <reference path="./heic-convert.d.ts" />
 import { config } from "./config.js";
 import type { Storage } from "./storage.js";
-import { NO_AI_XMP, overlayFor, poisonKey, type PhotoProtection } from "./protection.js";
+import { overlayFor, poisonKey, xmpFor, type PhotoProtection } from "./protection.js";
+import { canMark, hideMark } from "./hiddenmark.js";
 
 // Smaller copies of photos, made the first time someone asks for one and kept
 // next to the original. A feed full of phone photos would otherwise send
@@ -127,7 +128,18 @@ async function renderCopy(sharp: Sharp, data: Buffer, width: Width | "full", pro
     const raw = { width: info.width, height: info.height, channels: info.channels };
     img = sharp(pixels, { raw }).composite(await overlayFor(sharp, info.width, info.height, mark));
   }
-  if (protection?.noAi) img = img.withXmp(NO_AI_XMP);
+  if (protection?.hidden) {
+    // The hidden watermark goes in last, on top of the visible one, so nothing after it disturbs it.
+    const { data: pixels, info } = await img.raw().toBuffer({ resolveWithObject: true });
+    if (canMark(info.width, info.height)) {
+      const raw = { width: info.width, height: info.height, channels: info.channels };
+      img = sharp(await hideMark(sharp, pixels, info, protection.hidden), { raw });
+    } else {
+      img = sharp(pixels, { raw: { width: info.width, height: info.height, channels: info.channels } });
+    }
+  }
+  const xmp = protection && xmpFor(protection);
+  if (xmp) img = img.withXmp(xmp);
   return img.webp({ quality: width === "full" ? 82 : 78 }).toBuffer();
 }
 

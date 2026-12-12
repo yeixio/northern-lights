@@ -387,7 +387,8 @@ walks through the same steps.
   emailed. Without it, those links are shown on screen for you to pass along.
 - **Photo protection**: on the same page, and all off until you turn them on.
   Put your site's name or logo on every photo others see (in a corner, the
-  middle, or all over), ask AI companies not to train on your photos
+  middle, or all over), or hide an invisible watermark in them that **Check a
+  photo** can read back to find which post a copy came from, ask AI companies not to train on your photos
   (robots.txt, `noai` tags and "not for AI training" metadata), and poison
   photos against AI training with a GPU service you run or pay for. Whoever
   posted a photo, and admins, still get it clean. See

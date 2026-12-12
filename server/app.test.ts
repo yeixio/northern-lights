@@ -1297,7 +1297,7 @@ describe("albums and files", () => {
 });
 
 describe("photo protection", () => {
-  const off = { watermark: { enabled: false, kind: "text", text: "", position: "bottom-right", opacity: 0.5, size: "medium" }, no_ai: false, poison: { enabled: false, url: "", token: "" } };
+  const off = { watermark: { enabled: false, kind: "text", text: "", position: "bottom-right", opacity: 0.5, size: "medium" }, hidden: false, no_ai: false, poison: { enabled: false, url: "", token: "" } };
   const bytesOf = async (res: Response) => Buffer.from(await res.arrayBuffer());
   const until = async (check: () => Promise<boolean>) => {
     for (let i = 0; i < 200 && !(await check()); i++) await new Promise((r) => setTimeout(r, 50));
@@ -1317,6 +1317,7 @@ describe("photo protection", () => {
     const got = await admin.get("/api/admin/protection");
     assert.equal(got.data.watermark.enabled, false);
     assert.equal(got.data.no_ai, false);
+    assert.equal(got.data.hidden, false);
     assert.equal(got.data.poison.enabled, false);
     assert.equal((await friend.get("/api/admin/protection")).status, 403);
     assert.equal((await friend.put("/api/admin/protection", off)).status, 403);
@@ -1377,6 +1378,49 @@ describe("photo protection", () => {
     assert.deepEqual([row.protected_tag, row.protected_size], [null, 0]);
     assert.deepEqual(leftovers(), []);
     assert.deepEqual(await bytesOf(await app.request(`${url}?w=960`, { headers: { cookie: friend.cookie() } })), plain);
+  });
+
+  test("a hidden watermark says which site and photo a copy came from", async () => {
+    const { default: sharp } = await import("sharp");
+    // A photo with some texture, like a real one, for the mark to hide in.
+    const photo = await sharp({ create: { width: 1600, height: 1000, channels: 3, noise: { type: "gaussian", mean: 120, sigma: 30 } } })
+      .blur(1.2).jpeg({ quality: 90 }).toBuffer();
+    const form = new FormData();
+    form.append("file", new File([new Uint8Array(photo)], "p.jpg", { type: "image/jpeg" }));
+    const url = (await friend.post("/api/uploads", form)).data[0].url as string;
+    const check = async (bytes: Buffer) => {
+      const f = new FormData();
+      f.append("file", new File([new Uint8Array(bytes)], "found.jpg", { type: "image/jpeg" }));
+      return admin.post("/api/admin/protection/check", f);
+    };
+
+    assert.equal((await admin.put("/api/admin/protection", { ...off, hidden: true })).status, 200);
+    const site = (await db.selectFrom("site_settings").select("image_protection").executeTakeFirstOrThrow()).image_protection!;
+    const markSite = JSON.parse(site).mark_site;
+    assert.equal(typeof markSite, "number");
+    assert.equal((await admin.get("/api/admin/protection")).data.mark_site, undefined);
+
+    const copy = await bytesOf(await app.request(`${url}?w=960`, { headers: { cookie: admin.cookie() } }));
+    const meta = await sharp(copy).metadata();
+    assert.ok(meta.xmp?.toString().includes("All rights reserved"));
+    // Found somewhere else, smaller and recompressed.
+    const found = await sharp(copy).resize({ width: 700 }).jpeg({ quality: 70 }).toBuffer();
+    const res = await check(found);
+    assert.equal(res.status, 200);
+    assert.equal(res.data.found, true);
+    assert.equal(res.data.ours, true);
+    assert.equal(res.data.photo.url, url);
+    assert.ok(res.data.photo.posted_by);
+    // A photo without one.
+    assert.equal((await check(photo)).data.found, false);
+    assert.equal((await friend.post("/api/admin/protection/check", new FormData())).status, 403);
+
+    // The site keeps its number when the setting is turned off and on again.
+    await admin.put("/api/admin/protection", off);
+    await admin.put("/api/admin/protection", { ...off, hidden: true });
+    const again = (await db.selectFrom("site_settings").select("image_protection").executeTakeFirstOrThrow()).image_protection!;
+    assert.equal(JSON.parse(again).mark_site, markSite);
+    await admin.put("/api/admin/protection", off);
   });
 
   test("profile photos are never watermarked", async () => {

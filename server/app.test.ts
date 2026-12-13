@@ -1092,7 +1092,9 @@ describe("the Northern Lights app", () => {
 
     assert.equal((await anon.get(plain)).status, 404);
     assert.equal((await anon.get(signed)).status, 200);
-    assert.equal((await anon.get(signed.replace(/sig=./, "sig=A"))).status, 404);
+    // Change the signature's first letter; "A" would be no change at all when it already starts with A.
+    const tampered = signed.replace(/sig=(.)/, (_, ch: string) => `sig=${ch === "A" ? "B" : "A"}`);
+    assert.equal((await anon.get(tampered)).status, 404);
     assert.equal((await anon.get(signed.replace(/exp=\d+/, "exp=1"))).status, 404);
 
     // A signed link sent back is stored plain; the website sees it plain too.

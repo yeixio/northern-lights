@@ -35,6 +35,26 @@ export function clearSpool() {
   fs.mkdirSync(config.uploadTmpDir, { recursive: true });
 }
 
+/**
+ * Calls `onDrop` if the phone or browser goes away before the whole upload
+ * arrived (lost signal, app closed). Without it the server would wait for the
+ * rest of the file until the request timed out, an hour later.
+ */
+function whenDropped(req: Request, onDrop: () => void) {
+  const signal = req.signal;
+  if (!signal) return;
+  if (signal.aborted) return onDrop();
+  signal.addEventListener("abort", onDrop, { once: true });
+}
+
+/** Notes in the server log how much of a dropped upload arrived, to tell a bad connection from a fault here. */
+function logDropped(req: Request, received: number, started: number) {
+  const total = Number(req.headers.get("content-length")) || 0;
+  const mb = (n: number) => `${(n / 1024 / 1024).toFixed(1)} MB`;
+  const secs = Math.max(1, Math.round((Date.now() - started) / 1000));
+  console.warn(`[uploads] the connection dropped after ${mb(received)}${total ? ` of ${mb(total)}` : ""} in ${secs} s (${mb(received / secs)}/s): the phone or browser went away before the file arrived`);
+}
+
 /** Stops a stream once more than `max` bytes went through it. */
 function capped(max: number, onTooLarge: () => Error) {
   let n = 0;
@@ -61,6 +81,7 @@ export async function readMultipart(req: Request, maxFileBytes: number, maxFiles
     await Promise.all(files.map((f) => fs.promises.rm(f.path, { force: true })));
   };
   const writes: Promise<void>[] = [];
+  const started = Date.now();
   try {
     await new Promise<void>((resolve, reject) => {
       let bb: Busboy.Busboy;
@@ -88,6 +109,15 @@ export async function readMultipart(req: Request, maxFileBytes: number, maxFiles
       bb.on("close", resolve);
       const body = Readable.fromWeb(req.body as import("node:stream/web").ReadableStream);
       body.on("error", () => reject(new HTTPException(400, { message: "The upload was cut short" })));
+      let received = 0;
+      body.on("data", (c: Buffer) => (received += c.length));
+      whenDropped(req, () => {
+        logDropped(req, received, started);
+        body.unpipe(bb);
+        body.destroy();
+        bb.destroy();
+        reject(new HTTPException(400, { message: "The upload was cut short" }));
+      });
       body.pipe(bb);
     });
     await Promise.all(writes);
@@ -107,6 +137,13 @@ export async function spoolBody(req: Request, max: number): Promise<SpooledFile 
   const cleanup = () => fs.promises.rm(f.path, { force: true });
   try {
     const body = Readable.fromWeb(req.body as import("node:stream/web").ReadableStream);
+    const started = Date.now();
+    let received = 0;
+    body.on("data", (c: Buffer) => (received += c.length));
+    whenDropped(req, () => {
+      logDropped(req, received, started);
+      body.destroy(new Error("dropped"));
+    });
     await pipeline(body, capped(max, () => new HTTPException(413, { message: "This file is too large" })), fs.createWriteStream(f.path));
     f.size = (await fs.promises.stat(f.path)).size;
   } catch (err) {

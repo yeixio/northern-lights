@@ -10,6 +10,8 @@ import { usePeople } from "../lib/people";
 import type { Circle } from "../lib/types";
 import { t } from "../lib/i18n";
 import FilePreview from "./FilePreview";
+import UploadBar from "./UploadBar";
+import type { UploadProgress } from "../lib/upload";
 
 export default function PostComposer({ onPosted, circles = [], circleId = null }: {
   onPosted: () => void;
@@ -27,6 +29,7 @@ export default function PostComposer({ onPosted, circles = [], circleId = null }
   useEffect(() => setForCircle(circleId), [circleId]);
   const circle = circles.find((c) => c.id === forCircle) ?? null;
   const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState<UploadProgress | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   async function submit(e: React.FormEvent) {
@@ -35,7 +38,7 @@ export default function PostComposer({ onPosted, circles = [], circleId = null }
     setBusy(true);
     setError(null);
     try {
-      const uploaded = await uploadFiles(files);
+      const uploaded = await uploadFiles(files, setProgress);
       await api.post("/api/posts", { content, media_urls: uploaded.map((u) => u.url), is_public: isPublic && !circle, circle_id: circle?.id ?? null });
       setContent("");
       setFiles([]);
@@ -110,6 +113,7 @@ export default function PostComposer({ onPosted, circles = [], circleId = null }
           {busy ? t("Posting…") : t("Post")}
         </button>
       </div>
+      <UploadBar progress={progress} />
     </form>
   );
 }

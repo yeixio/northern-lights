@@ -10,6 +10,8 @@ import ImagePicker from "../../components/ImagePicker";
 import Spinner from "../../components/Spinner";
 import { t } from "../../lib/i18n";
 import VideoTile from "../../components/VideoTile";
+import UploadBar from "../../components/UploadBar";
+import type { UploadProgress } from "../../lib/upload";
 
 export default function AlbumManage() {
   const { id } = useParams();
@@ -18,6 +20,7 @@ export default function AlbumManage() {
   const [album, setAlbum] = useState<AlbumWithMedia | null>(null);
   const [open, setOpen] = useState<Media | null>(null);
   const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState<UploadProgress | null>(null);
   const [error, setError] = useState<string | null>(null);
   const canEdit = !!user && (album?.owner_id === user.id || user.is_admin);
 
@@ -37,7 +40,7 @@ export default function AlbumManage() {
   async function upload(files: File[]) {
     setBusy(true);
     await run(async () => {
-      const uploaded = await uploadFiles(files);
+      const uploaded = await uploadFiles(files, setProgress);
       await api.post(`/api/albums/${id}/media`, { items: uploaded });
     });
     setBusy(false);
@@ -78,7 +81,7 @@ export default function AlbumManage() {
         </div>
       </div>
       {error && <p className="text-sm text-rose-600">{error}</p>}
-      {busy && <Spinner />}
+      {progress ? <UploadBar progress={progress} /> : busy && <Spinner />}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
         {album.media.map((m) => (
           <div key={m.id} className="group relative aspect-square overflow-hidden rounded-lg bg-ink-200">

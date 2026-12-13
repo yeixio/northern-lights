@@ -8,6 +8,8 @@ import ImagePicker from "../components/ImagePicker";
 import { call, uploadEach, withSiteAuthor, type Site } from "./sites";
 import { t } from "../lib/i18n";
 import FilePreview from "../components/FilePreview";
+import UploadBar from "../components/UploadBar";
+import type { UploadProgress } from "../lib/upload";
 
 const LAST = "nl-hub-post-to";
 
@@ -27,6 +29,7 @@ export default function HubComposer({ sites, onPosted }: { sites: Site[]; onPost
   const [content, setContent] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState<UploadProgress | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   // The circles on the chosen site. A site from before circles has none.
@@ -53,7 +56,7 @@ export default function HubComposer({ sites, onPosted }: { sites: Site[]; onPost
     try {
       let media_urls: string[] = [];
       if (files.length) {
-        media_urls = (await uploadEach(site, files)).map((u) => u.url);
+        media_urls = (await uploadEach(site, files, setProgress)).map((u) => u.url);
       }
       await call(site, "POST", "/api/posts", { content, media_urls, ...(circleId && { circle_id: circleId }) });
       try {
@@ -127,6 +130,7 @@ export default function HubComposer({ sites, onPosted }: { sites: Site[]; onPost
           {busy ? t("Posting…") : t("Post")}
         </button>
       </div>
+      <UploadBar progress={progress} />
     </form>
   );
 }

@@ -72,6 +72,10 @@ upload, `mobile/scripts/declare-encryption.py` files the answers in
 open-source libraries, no proprietary cryptography, sold in France) the
 first time, and links each new build to that declaration. Changing an answer
 there files a new declaration.
+Once Apple approves a declaration it issues an export compliance code, and
+App Store Connect then refuses uploads (error 90592) whose `Info.plist` lacks
+it, so `package-ios.sh` looks the code up and writes it in as
+`ITSEncryptionExportComplianceCode` before archiving.
 
 A version with a suffix, such as `1.2.0-beta.1`, is a pre-release: it goes to
 TestFlight and Play's internal testing track only and isn't submitted.

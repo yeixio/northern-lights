@@ -17,6 +17,12 @@ Uses the App Store Connect API key:
   BUILD_WAIT_MINUTES  how long to wait for processing (default 60)
 
 Running it twice is harmless.
+
+With --plist-code PATH it runs before the archive instead: once Apple has
+approved a declaration it issues an export compliance code, and uploads are
+refused (error 90592) unless the Info.plist carries it as
+ITSEncryptionExportComplianceCode. This writes that code into PATH when the
+app has one, and lists the app's declarations so a refusal is easy to read.
 """
 
 from __future__ import annotations
@@ -24,6 +30,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import subprocess
 import sys
 import urllib.parse
 from pathlib import Path
@@ -72,7 +79,44 @@ def declaration_for(token: str, app_id: str, wanted: dict) -> str:
     return created["id"]
 
 
+def plist_code(plist: str) -> None:
+    for name in ("ASC_API_KEY_ID", "ASC_API_ISSUER_ID", "ASC_API_KEY"):
+        if not os.environ.get(name):
+            raise SystemExit(f"Set {name} to look up the export compliance code")
+    bundle_id = os.environ.get("APPSTORE_BUNDLE_ID") or "com.yeix.northernlights"
+    token = jwt()
+    app = meta_push.app_with_bundle_id(
+        api(token, "GET", "/v1/apps?" + urllib.parse.urlencode({"filter[bundleId]": bundle_id})), bundle_id
+    )
+    wanted = answers()
+    query = urllib.parse.urlencode({"filter[platform]": "IOS", "limit": "200"})
+    approved = []
+    for d in api(token, "GET", f"/v1/apps/{app['id']}/appEncryptionDeclarations?{query}").get("data") or []:
+        a = d.get("attributes") or {}
+        matches = all(a.get(k) == wanted[k] for k in FIELDS)
+        print(
+            f"Declaration {d['id']}: {a.get('appEncryptionDeclarationState')}, code {a.get('codeValue') or 'none'}, "
+            f"proprietary={a.get('containsProprietaryCryptography')} third-party={a.get('containsThirdPartyCryptography')} "
+            f"France={a.get('availableOnFrenchStore')}, {'matches' if matches else 'differs from'} encryption.json"
+        )
+        if a.get("appEncryptionDeclarationState") == "APPROVED" and a.get("codeValue"):
+            approved.append((matches, a.get("uploadedDate") or "", a["codeValue"]))
+    if not approved:
+        print("No approved declaration with a code; the build goes up without one.")
+        return
+    # Prefer a declaration with today's answers, then the newest.
+    matches, _, code = max(approved)
+    if not matches:
+        print(f"::warning title=Export compliance::Using code {code} from a declaration whose answers differ from packaging/appstore/encryption.json")
+    subprocess.run(["/usr/libexec/PlistBuddy", "-c", "Delete :ITSEncryptionExportComplianceCode", plist], capture_output=True)
+    subprocess.run(["/usr/libexec/PlistBuddy", "-c", f"Add :ITSEncryptionExportComplianceCode string {code}", plist], check=True)
+    print(f"Set ITSEncryptionExportComplianceCode to {code} in {plist}")
+
+
 def main() -> None:
+    if len(sys.argv) == 3 and sys.argv[1] == "--plist-code":
+        plist_code(sys.argv[2])
+        return
     for name in ("ASC_API_KEY_ID", "ASC_API_ISSUER_ID", "ASC_API_KEY", "APPSTORE_VERSION"):
         if not os.environ.get(name):
             raise SystemExit(f"Set {name} to declare the app's encryption")

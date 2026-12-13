@@ -7,6 +7,8 @@ COPY constraints.txt /tmp/constraints.txt
 ARG MIST_COMMIT=ef8001ae064642011c18743bc26245bd587e83e4
 RUN git clone https://github.com/psyker-team/mist-v2 /opt/mist-v2 \
  && git -C /opt/mist-v2 checkout "$MIST_COMMIT" \
+ && sed -i 's/vae.encoder.gradient_checkpointing = True/vae.enable_gradient_checkpointing()/' /opt/mist-v2/attacks/mist.py \
+ && grep -q 'vae.enable_gradient_checkpointing()' /opt/mist-v2/attacks/mist.py \
  && grep -vE '^(torch|torchvision|gradio|wandb|mediapipe|xformers)([=<> ]|$)' /opt/mist-v2/requirements.txt > /tmp/req.txt \
  && pip install --no-cache-dir -r /tmp/req.txt huggingface_hub -c /tmp/constraints.txt \
  && pip install --no-cache-dir --no-deps xformers==0.0.31

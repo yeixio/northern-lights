@@ -2,6 +2,7 @@ import { t } from "../lib/i18n";
 import { useSyncExternalStore } from "react";
 import type { Author, InviteInfo, Profile } from "../lib/types";
 import { keep, readKept } from "./native";
+import { sendEach, UploadError, type UploadProgress } from "../lib/upload";
 
 // The Northern Lights app keeps one sign-in per site and talks to each site's
 // own API directly (docs/app-api.md). This file holds that list of sites and
@@ -134,14 +135,18 @@ export async function call<T = { ok: true }>(site: Site, method: string, path: s
  * Uploads photos and videos to a site one at a time, so a big batch never
  * becomes one huge request.
  */
-export async function uploadEach<T = { url: string; type: "image" | "video" }>(site: Site, files: File[]): Promise<T[]> {
-  const out: T[] = [];
-  for (const f of files) {
-    const form = new FormData();
-    form.append("file", f);
-    out.push(...(await call<T[]>(site, "POST", "/api/uploads", form)));
+export async function uploadEach<T = { url: string; type: "image" | "video" }>(
+  site: Site, files: File[], onProgress?: (p: UploadProgress | null) => void,
+): Promise<T[]> {
+  try {
+    return await sendEach<T>(site.url + "/api/uploads", files, { token: site.token }, onProgress);
+  } catch (err) {
+    if (err instanceof UploadError) {
+      if (err.status === 401 && !site.signedOut) updateSite(site.url, { signedOut: true });
+      throw new SiteError(err.message, err.status, err.twoStep);
+    }
+    throw err;
   }
-  return out;
 }
 
 /** Absolute address for a link the site returned, such as /files/abc.jpg?exp=…&sig=…. */

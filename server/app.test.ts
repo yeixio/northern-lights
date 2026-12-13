@@ -2082,6 +2082,31 @@ describe("big uploads", () => {
     assert.deepEqual(await spooled(), []);
   });
 
+  test("an upload the phone drops halfway is let go at once, not waited on for an hour", async () => {
+    const net = await import("node:net");
+    const port = Number(new URL(base).port);
+    const warned: string[] = [];
+    const warn = console.warn;
+    console.warn = (...args: unknown[]) => void warned.push(args.join(" "));
+    try {
+      const sock = net.connect(port, "127.0.0.1");
+      await new Promise((r) => sock.once("connect", r));
+      sock.write(`POST /api/uploads HTTP/1.1\r\nHost: x\r\nCookie: ${admin.cookie()}\r\nContent-Type: multipart/form-data; boundary=XX\r\n`
+        + `Content-Length: 37000000\r\n\r\n--XX\r\nContent-Disposition: form-data; name="file"; filename="IMG_9000.mov"\r\nContent-Type: video/quicktime\r\n\r\n`);
+      sock.write(Buffer.alloc(2 * 1024 * 1024, 5));
+      await new Promise((r) => setTimeout(r, 200));
+      sock.destroy(); // the phone lost its signal
+      const deadline = Date.now() + 5000;
+      while (!warned.some((w) => w.includes("[uploads]")) && Date.now() < deadline) await new Promise((r) => setTimeout(r, 20));
+    } finally {
+      console.warn = warn;
+    }
+    assert.match(warned.join("\n"), /\[uploads\] the connection dropped after 2\.0 MB of 35\.3 MB/);
+    // Nothing half-written is left behind.
+    await new Promise((r) => setTimeout(r, 100));
+    assert.deepEqual(await spooled(), []);
+  });
+
   test("a video ffmpeg can't read is kept as it came", async () => {
     const file = path.join(tmp, "broken.mp4");
     fs.writeFileSync(file, Buffer.alloc(64 * 1024, 3));

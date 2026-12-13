@@ -1089,6 +1089,10 @@ const de: Dictionary = {
   "Errors, uploads and restarts, for when something goes wrong.": "Fehler, Uploads und Neustarts, für den Fall, dass etwas schiefgeht.",
   "Getting this video ready for the web… {0}%": "Das Video wird fürs Web vorbereitet… {0} %",
   "Waiting to get this video ready for the web…": "Das Video wartet darauf, fürs Web vorbereitet zu werden…",
+  "The upload of {0} stopped before it finished. Check your connection and try again.": "Das Hochladen von {0} wurde unterbrochen. Prüfe deine Verbindung und versuch es noch einmal.",
+  "the file": "der Datei",
+  "Uploading {0} of {1}… {2}%": "Wird hochgeladen: {0} von {1}… {2} %",
+  "Uploading… {0}%": "Wird hochgeladen… {0} %",
 };
 
 export default de;

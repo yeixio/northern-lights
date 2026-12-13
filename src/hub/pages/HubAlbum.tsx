@@ -9,6 +9,8 @@ import SiteBadge from "../SiteBadge";
 import { abs, call, uploadEach, useSites } from "../sites";
 import { t } from "../../lib/i18n";
 import VideoTile from "../../components/VideoTile";
+import UploadBar from "../../components/UploadBar";
+import type { UploadProgress } from "../../lib/upload";
 
 /** One album's photos and videos, and adding to it. /album?site=<site url>&id=<album id> */
 export default function HubAlbum() {
@@ -19,6 +21,7 @@ export default function HubAlbum() {
   const [album, setAlbum] = useState<AlbumWithMedia | null>(null);
   const [open, setOpen] = useState<Media | null>(null);
   const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState<UploadProgress | null>(null);
   const [error, setError] = useState<string | null>(null);
   const canEdit = Boolean(site && album && (album.owner_id === site.user.id || site.user.is_admin));
 
@@ -43,7 +46,7 @@ export default function HubAlbum() {
     if (!site || files.length === 0) return;
     setBusy(true);
     await run(async () => {
-      const items = await uploadEach(site, files);
+      const items = await uploadEach(site, files, setProgress);
       await call(site, "POST", `/api/albums/${id}/media`, { items });
     });
     setBusy(false);
@@ -79,6 +82,7 @@ export default function HubAlbum() {
           )}
         </div>
       </div>
+      <UploadBar progress={progress} />
       {error && <p className="text-sm text-rose-600">{error}</p>}
       {album.media.length === 0 && <p className="py-8 text-center text-ink-500">{t("No photos yet. Add the first ones!")}</p>}
       <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4">

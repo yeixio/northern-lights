@@ -60,10 +60,15 @@ def answers() -> dict:
     return {k: data[k] for k in FIELDS}
 
 
+def declarations(token: str, app_id: str) -> list:
+    """The app's iOS encryption declarations (apps have no such relationship path)."""
+    query = urllib.parse.urlencode({"filter[app]": app_id, "filter[platform]": "IOS", "limit": "200"})
+    return api(token, "GET", f"/v1/appEncryptionDeclarations?{query}").get("data") or []
+
+
 def declaration_for(token: str, app_id: str, wanted: dict) -> str:
     """The id of the app's declaration with these answers, filed now if there is none."""
-    query = urllib.parse.urlencode({"filter[platform]": "IOS", "limit": "200"})
-    for d in api(token, "GET", f"/v1/apps/{app_id}/appEncryptionDeclarations?{query}").get("data") or []:
+    for d in declarations(token, app_id):
         a = d.get("attributes") or {}
         if a.get("appEncryptionDeclarationState") in USABLE_STATES and all(a.get(k) == wanted[k] for k in FIELDS):
             print(f"Using encryption declaration {d['id']} ({a.get('appEncryptionDeclarationState')})")
@@ -89,9 +94,8 @@ def plist_code(plist: str) -> None:
         api(token, "GET", "/v1/apps?" + urllib.parse.urlencode({"filter[bundleId]": bundle_id})), bundle_id
     )
     wanted = answers()
-    query = urllib.parse.urlencode({"filter[platform]": "IOS", "limit": "200"})
     approved = []
-    for d in api(token, "GET", f"/v1/apps/{app['id']}/appEncryptionDeclarations?{query}").get("data") or []:
+    for d in declarations(token, app["id"]):
         a = d.get("attributes") or {}
         matches = all(a.get(k) == wanted[k] for k in FIELDS)
         print(

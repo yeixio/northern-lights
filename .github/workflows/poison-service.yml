@@ -17,6 +17,10 @@ on:
         description: Pull request or issue number to post the report on (optional)
         required: false
         default: ""
+      hip_devices:
+        description: On AMD, which GPUs Mist may use (HIP_VISIBLE_DEVICES, e.g. 0). Empty means all
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -36,6 +40,8 @@ jobs:
 
       - name: Build, start and poison a picture twice
         run: TRY_OUT="$RUNNER_TEMP/out" bash deploy/poison-service/try.sh
+        env:
+          HIP_VISIBLE_DEVICES: ${{ inputs.hip_devices }}
 
       - uses: actions/upload-artifact@v4
         if: always()

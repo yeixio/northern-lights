@@ -443,6 +443,15 @@ export const TOOLS: Tool[] = [
     },
   },
 
+  {
+    name: "get_server_log", title: "Server log", group: "settings", readOnly: true, destructive: false,
+    description: "The newest lines of the server's log, oldest first: errors, failed requests, uploads (size, type, how long, memory in use), restarts, and a note when the server stopped without shutting down (for example after running out of memory). Paths only; no queries, passwords or message text.",
+    inputSchema: schema({ lines: { type: "integer", minimum: 1, maximum: 2000, description: "How many of the newest lines (default 200)." } }),
+    async run({ call }, args) {
+      return call("GET", `/api/admin/logs?lines=${Number(args.lines) || 200}`);
+    },
+  },
+
   // ---- storage and backups ----------------------------------------------------------
   {
     name: "get_storage_usage", title: "Storage use", group: "storage", readOnly: true, destructive: false,

@@ -21,6 +21,7 @@ import { forBrowser, forgetProtection, parseProtection, protectionFor, protectio
 import { callService, queueAllPoison } from "../poison.js";
 import { findMark, photoMark } from "../hiddenmark.js";
 import { dropAllProtected } from "./files.js";
+import { memoryNow, readServerLog } from "../serverlog.js";
 
 const text = (max: number) => z.string().trim().max(max).nullable().optional();
 
@@ -183,6 +184,9 @@ export const adminRoutes = (storage: Storage) => new Hono<AppEnv>()
   // Whether visitors get post-quantum encryption: the server connects to its
   // own public address like a current browser and reports the key exchange.
   .get("/encryption", async (c) => c.json(await checkEncryption(siteUrl(c))))
+
+  // The server's log (server/serverlog.ts), newest last.
+  .get("/logs", (c) => c.json({ lines: readServerLog(Number(c.req.query("lines")) || 300), memory: memoryNow() }))
 
   // Email settings. The password is never sent back, only whether one is saved.
   .get("/mail", async (c) => {

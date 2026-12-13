@@ -1016,7 +1016,6 @@ const es: Dictionary = {
   "See, send and cancel invitations and shared invite links.": "Ver, enviar y cancelar invitaciones y enlaces de invitación compartidos.",
   "Posts and reports": "Publicaciones y denuncias",
   "Read posts and reports, resolve reports, delete posts.": "Leer publicaciones y denuncias, resolver denuncias, eliminar publicaciones.",
-  "Name, tagline, about, footer, language, who can join, and photo protection.": "Nombre, lema, acerca de, pie de página, idioma, quién puede unirse y protección de fotos.",
   "Storage": "Almacenamiento",
   "How much room photos and videos take.": "Cuánto espacio ocupan las fotos y los vídeos.",
   "Backups": "Copias de seguridad",
@@ -1079,6 +1078,12 @@ const es: Dictionary = {
   "This site isn't in the app any more.": "Este sitio ya no está en la aplicación.",
   "Nothing is waiting. Someone may have decided already.": "No hay nada pendiente. Puede que alguien ya lo haya decidido.",
   "Which assistants are connected, and what they may do, is set on the website under Admin → AI assistants.": "Qué asistentes están conectados y qué pueden hacer se elige en el sitio web, en Administración → Asistentes de IA.",
+  "Name, tagline, about, footer, language, who can join, photo protection, and the server log.": "Nombre, lema, acerca de, pie de página, idioma, quién puede unirse, protección de fotos y el registro del servidor.",
+  "Server log": "Registro del servidor",
+  "What the server has been doing: errors, failed requests, uploads and restarts. It shows paths only, never passwords or messages.": "Lo que ha hecho el servidor: errores, solicitudes fallidas, subidas y reinicios. Solo muestra rutas, nunca contraseñas ni mensajes.",
+  "Refresh": "Actualizar",
+  "Nothing in the log yet.": "Todavía no hay nada en el registro.",
+  "Errors, uploads and restarts, for when something goes wrong.": "Errores, subidas y reinicios, para cuando algo sale mal.",
 };
 
 export default es;

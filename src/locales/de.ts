@@ -1087,6 +1087,8 @@ const de: Dictionary = {
   "Refresh": "Aktualisieren",
   "Nothing in the log yet.": "Noch nichts im Protokoll.",
   "Errors, uploads and restarts, for when something goes wrong.": "Fehler, Uploads und Neustarts, für den Fall, dass etwas schiefgeht.",
+  "Getting this video ready for the web… {0}%": "Das Video wird fürs Web vorbereitet… {0} %",
+  "Waiting to get this video ready for the web…": "Das Video wartet darauf, fürs Web vorbereitet zu werden…",
 };
 
 export default de;

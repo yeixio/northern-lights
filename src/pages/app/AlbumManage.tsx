@@ -9,6 +9,7 @@ import type { AlbumWithMedia, Album, Media } from "../../lib/types";
 import ImagePicker from "../../components/ImagePicker";
 import Spinner from "../../components/Spinner";
 import { t } from "../../lib/i18n";
+import VideoTile from "../../components/VideoTile";
 
 export default function AlbumManage() {
   const { id } = useParams();
@@ -83,7 +84,7 @@ export default function AlbumManage() {
           <div key={m.id} className="group relative aspect-square overflow-hidden rounded-lg bg-ink-200">
             <button className="h-full w-full" onClick={() => setOpen(m)}>
               {m.type === "video"
-                ? <video src={m.url} className="h-full w-full object-cover" muted />
+                ? <VideoTile url={m.url} className="h-full w-full object-cover" />
                 : <img src={sized(m.url, 480)} alt={m.caption ?? ""} loading="lazy" className="h-full w-full object-cover" />}
             </button>
             {canEdit && (

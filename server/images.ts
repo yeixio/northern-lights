@@ -272,7 +272,7 @@ export async function hasMetadata(data: Buffer) {
 
 /** Removes every resized copy of a photo, when the photo itself is deleted. */
 export async function removeVariants(storage: Storage, key: string) {
-  await Promise.all([...WIDTHS.map((w) => variantKey(key, w)), ...protectedKeys(key), poisonKey(key)].map((k) => {
+  await Promise.all([...WIDTHS.map((w) => variantKey(key, w)), ...protectedKeys(key), poisonKey(key), `${key}.poster.jpg`].map((k) => {
     sizes.delete(k);
     return storage.remove(k).catch(() => undefined);
   }));

@@ -1016,7 +1016,6 @@ const es: Dictionary = {
   "See, send and cancel invitations and shared invite links.": "Ver, enviar y cancelar invitaciones y enlaces de invitación compartidos.",
   "Posts and reports": "Publicaciones y denuncias",
   "Read posts and reports, resolve reports, delete posts.": "Leer publicaciones y denuncias, resolver denuncias, eliminar publicaciones.",
-  "Name, tagline, about, footer, language, who can join, and photo protection.": "Nombre, lema, acerca de, pie de página, idioma, quién puede unirse y protección de fotos.",
   "Storage": "Almacenamiento",
   "How much room photos and videos take.": "Cuánto espacio ocupan las fotos y los vídeos.",
   "Backups": "Copias de seguridad",
@@ -1082,6 +1081,12 @@ const es: Dictionary = {
   "You're not an admin of this site in the app.": "En la app no eres administrador de este sitio.",
   "Posts and comments can be deleted right where they are, from the feed. Site settings, the theme, email, backups, AI assistants and password reset links are on the website under Admin.": "Las publicaciones y los comentarios se eliminan ahí mismo, desde el feed. Los ajustes del sitio, el tema, el correo, las copias de seguridad, los asistentes de IA y los enlaces para restablecer la contraseña están en el sitio web, en Administración.",
   "Open Admin on the website": "Abrir Administración en el sitio web",
+  "Name, tagline, about, footer, language, who can join, photo protection, and the server log.": "Nombre, lema, acerca de, pie de página, idioma, quién puede unirse, protección de fotos y el registro del servidor.",
+  "Server log": "Registro del servidor",
+  "What the server has been doing: errors, failed requests, uploads and restarts. It shows paths only, never passwords or messages.": "Lo que ha hecho el servidor: errores, solicitudes fallidas, subidas y reinicios. Solo muestra rutas, nunca contraseñas ni mensajes.",
+  "Refresh": "Actualizar",
+  "Nothing in the log yet.": "Todavía no hay nada en el registro.",
+  "Errors, uploads and restarts, for when something goes wrong.": "Errores, subidas y reinicios, para cuando algo sale mal.",
 };
 
 export default es;

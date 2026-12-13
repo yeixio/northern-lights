@@ -26,6 +26,7 @@ import Notifications from "./pages/app/Notifications";
 import PostPage from "./pages/app/PostPage";
 import SiteSettings from "./pages/app/SiteSettings";
 import Assistants from "./pages/app/Assistants";
+import ServerLog from "./pages/app/ServerLog";
 import ConnectAssistant from "./pages/app/ConnectAssistant";
 import { SiteProvider } from "./lib/site";
 import PublicPostPage from "./pages/public/PublicPostPage";
@@ -77,6 +78,7 @@ export default function App() {
                   <Route path="admin" element={<Admin />} />
                   <Route path="admin/site" element={<SiteSettings />} />
                   <Route path="admin/assistants" element={<Assistants />} />
+                  <Route path="admin/logs" element={<ServerLog />} />
                   <Route path="admin/assistants/connect" element={<ConnectAssistant />} />
                 </Route>
               </Route>

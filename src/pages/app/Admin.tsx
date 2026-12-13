@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../../lib/api";
 import { Link } from "react-router-dom";
-import { ArrowRight, Bot, Download, LayoutTemplate, Palette, Settings2 } from "lucide-react";
+import { ArrowRight, Bot, Download, LayoutTemplate, Palette, ScrollText, Settings2 } from "lucide-react";
 import { useAuth } from "../../auth/AuthProvider";
 import { displayName, type Profile, type Report } from "../../lib/types";
 import { timeAgo } from "../../lib/format";
@@ -103,6 +103,13 @@ export default function Admin() {
           <span>
             <span className="flex items-center gap-1 font-semibold">{t("AI assistants")} <ArrowRight size={16} className="transition group-hover:translate-x-0.5" /></span>
             <span className="mt-1 block text-sm text-ink-500">{t("Let Claude, ChatGPT or Toskar help run the site, with the access you choose.")}</span>
+          </span>
+        </Link>
+        <Link to="/app/admin/logs" className="card group flex items-start gap-4 p-5 transition hover:border-primary-300 hover:shadow-md">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary-100 text-primary-700"><ScrollText size={20} /></span>
+          <span>
+            <span className="flex items-center gap-1 font-semibold">{t("Server log")} <ArrowRight size={16} className="transition group-hover:translate-x-0.5" /></span>
+            <span className="mt-1 block text-sm text-ink-500">{t("Errors, uploads and restarts, for when something goes wrong.")}</span>
           </span>
         </Link>
       </section>

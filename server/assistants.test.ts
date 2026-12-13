@@ -313,6 +313,16 @@ describe("AI assistants", () => {
     assert.ok((await ai.call("set_admin", { member_id: adminId, admin: false })).error);
   });
 
+  test("a read-only assistant can read the server log", async () => {
+    const { startServerLog } = await import("./serverlog.js");
+    startServerLog(path.join(tmp, "logs"), { catchCrashes: false });
+    console.warn("[test] something to find in the log");
+    const ai = assistant((await tokensFor("read")).access_token);
+    const out = await ai.call("get_server_log", { lines: 50 });
+    assert.equal(out.error, false, out.text);
+    assert.ok(out.json.lines.some((l: string) => /warn .*something to find in the log/.test(l)), out.text);
+  });
+
   test("parts of the admin can be left out", async () => {
     const t = await tokensFor("full", ["storage"]);
     const tools = await assistant(t.access_token).tools();

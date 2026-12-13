@@ -141,7 +141,7 @@ export const moderationRoutes = new Hono<AppEnv>()
 
 export const moderationAdminRoutes = new Hono<AppEnv>()
   .get("/reports", async (c) => {
-    requireAdmin(c);
+    requireAdmin(c, { app: true });
     const db = c.get("db");
     const status = c.req.query("status") === "resolved" ? "resolved" : "open";
     const rows = await db.selectFrom("reports").selectAll().where("status", "=", status)
@@ -160,7 +160,7 @@ export const moderationAdminRoutes = new Hono<AppEnv>()
   // comment or message it points at. Suspending or removing a member is done
   // from the members list.
   .post("/reports/:id/resolve", async (c) => {
-    const admin = requireAdmin(c);
+    const admin = requireAdmin(c, { app: true });
     const db = c.get("db");
     const { action } = z.object({ action: z.enum(["dismiss", "remove"]) }).parse(await c.req.json());
     const report = await db.selectFrom("reports").selectAll().where("id", "=", c.req.param("id")).executeTakeFirst();

@@ -32,7 +32,22 @@ The app gets a **device token** and sends it on every request as
 `DEVICE_DAYS` (180) days after they were last used, appear under **Get the app
 → Your devices** on the website, and end when the member removes them there,
 signs the app out, or resets their password. A device token can do what a
-member can on the website, except the admin pages.
+member can on the website. An admin's device token can also look after people
+and content (sites that list `admin` in `features`):
+
+| Request | What it does |
+| --- | --- |
+| `GET /api/admin/reports` | Open reports |
+| `POST /api/admin/reports/:id/resolve` `{ "action": "dismiss" \| "remove" }` | Dismiss, or delete the reported post, comment or message |
+| `GET /api/admin/members` | Members, with `pending` and `join_note` for people asking to join |
+| `PATCH /api/admin/members/:id` `{ "is_active"?, "is_admin"? }` | Approve a join request, suspend or restore, make or remove an admin |
+| `DELETE /api/admin/members/:id` | Decline a join request, or remove a member |
+
+Admins delete any post or comment with the usual `DELETE /api/posts/:id` and
+`DELETE /api/comments/:id`. Every other admin page (site settings, theme, home
+page, email, backups, photo protection, AI assistants, reset links, turning off
+someone's two-step sign-in) answers `403` to a device token and stays on the
+website.
 
 The iPhone and Android apps keep device tokens in the phone's secure storage:
 the iOS Keychain (this phone only, readable after the first unlock, not in

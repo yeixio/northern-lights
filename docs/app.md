@@ -37,6 +37,7 @@ signed out in the app, with a link to sign in again.
 | Messages | Conversations and group chats from every site in one list, live, with unread dots and photos. The same person on two sites is two accounts, so two conversations; a group lives on one site. |
 | Notifications | Comments and likes on your posts, replies where you commented, and people you invited joining, from every site, with a badge for unseen ones. Tapping one opens the post. |
 | Sites | What's new on each site since you last looked, and removing a site. |
+| Admin | For a site's admins: reports (delete the post, comment or message, or dismiss), people asking to join (approve or decline), and members (suspend, restore, make or remove an admin, remove). Report and join-request notifications open it. Settings, theme, email, backups and AI assistants stay on the website. |
 
 ## Running it locally
 

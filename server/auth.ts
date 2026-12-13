@@ -164,11 +164,15 @@ export function sameSecret(given: string, expected: string) {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-export function requireAdmin(c: Context<AppEnv>): User {
+/**
+ * `app`: the app may do this too. Admins can look after people and content from
+ * the app (reports, join requests, suspending or removing members); everything
+ * else stays on the website: settings, email, backups, AI assistants, reset links.
+ */
+export function requireAdmin(c: Context<AppEnv>, { app = false } = {}): User {
   const user = requireUser(c);
   if (!user.is_admin) throw new HTTPException(403, { message: "Admins only" });
-  // The app signs in as a member; site administration stays on the website for now.
-  if (c.get("viaDevice")) throw new HTTPException(403, { message: "Use the website for admin pages" });
+  if (c.get("viaDevice") && !app) throw new HTTPException(403, { message: "Use the website for admin pages" });
   return user;
 }
 

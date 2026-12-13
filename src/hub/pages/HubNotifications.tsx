@@ -4,16 +4,20 @@ import Spinner from "../../components/Spinner";
 import type { Notification, NotificationList } from "../../lib/types";
 import { useSiteEvents } from "../live";
 import SiteBadge from "../SiteBadge";
+import { managedSites } from "./HubAdmin";
 import { call, useSites, withSiteAuthor, type Site } from "../sites";
 import { t } from "../../lib/i18n";
 
 type Row = Notification & { site: Site };
 
-/** Where a notification leads in the app. Admin work stays on the website, except approving an AI assistant's changes. */
+/** Where a notification leads in the app. Reports and join requests open the site's Admin page in the app, when the site allows that. */
 function target(n: Row) {
   const site = encodeURIComponent(n.site.url);
   if (n.post_id && n.kind !== "report") return `/post?site=${site}&id=${n.post_id}`;
   if (n.kind === "ai_request") return `/approvals?site=${site}`;
+  if ((n.kind === "report" || n.kind === "join_request") && managedSites([n.site]).length > 0) {
+    return `/admin?site=${site}#${n.kind === "report" ? "reports" : "join-requests"}`;
+  }
   if (n.kind === "event" || n.kind === "event_reminder") return "/events";
   if (n.kind === "birthday" || n.kind === "joined" || n.kind === "signed_up") return `/person?site=${site}&id=${encodeURIComponent(n.actor.id)}`;
   return `/?site=${site}`;

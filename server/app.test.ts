@@ -17,6 +17,7 @@ const { config } = await import("./config.js");
 const { serve } = await import("@hono/node-server");
 const { onePhotoAtATime, photoQueue, photosIdle } = await import("./images.js");
 const { startServerLog, stopServerLog, readServerLog } = await import("./serverlog.js");
+const { videosIdle, DONE, FAILED } = await import("./videos.js");
 const auth = await import("./auth.js");
 // The Facebook importer runs in the browser; these tests drive it against the API.
 const { buildPlan } = await import("../src/lib/facebook.js");
@@ -1934,7 +1935,11 @@ describe("big uploads", () => {
     });
   });
   after(() => server?.close());
-  const spooled = () => (fs.existsSync(config.uploadTmpDir) ? fs.readdirSync(config.uploadTmpDir) : []);
+  /** What's left in the upload folder once videos are converted. */
+  const spooled = async () => {
+    await videosIdle();
+    return fs.existsSync(config.uploadTmpDir) ? fs.readdirSync(config.uploadTmpDir) : [];
+  };
 
   /** Sends a file from disk to the real HTTP server, so neither side holds it in memory. */
   async function send(file: string, type: string) {
@@ -1967,7 +1972,7 @@ describe("big uploads", () => {
     }
     const grew = (peak - start) / 1024 / 1024;
     assert.ok(grew < 100, `the server grew by ${Math.round(grew)} MB for a 40 MB video`);
-    assert.deepEqual(spooled(), [], "nothing is left in the upload folder");
+    assert.deepEqual(await spooled(), [], "nothing is left in the upload folder");
   });
 
   test("a video over the limit is refused, and its part on disk removed", async () => {
@@ -1982,7 +1987,7 @@ describe("big uploads", () => {
     } finally {
       [config.maxUploadBytes, config.maxVideoBytes] = max;
     }
-    assert.deepEqual(spooled(), []);
+    assert.deepEqual(await spooled(), []);
   });
 
   test("videos may be bigger than photos", async () => {
@@ -2004,7 +2009,51 @@ describe("big uploads", () => {
     } finally {
       [config.maxUploadBytes, config.maxVideoBytes] = max;
     }
-    assert.deepEqual(spooled(), []);
+    assert.deepEqual(await spooled(), []);
+  });
+
+  test("videos are made ready for the web: H.264, at most 1080p, without where they were filmed", async () => {
+    const { execFileSync } = await import("node:child_process");
+    const phone = path.join(tmp, "IMG_0001.mov");
+    // Like a phone video: bigger than 1080p, with its location in the metadata.
+    execFileSync("ffmpeg", ["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=2560x1440:rate=30:duration=2",
+      "-f", "lavfi", "-i", "sine=frequency=440:duration=2", "-c:v", "mpeg4", "-q:v", "2", "-c:a", "aac", "-shortest",
+      "-metadata", "location=+58.3005-134.4201/", "-metadata", "com.apple.quicktime.make=Apple", phone]);
+    const up = await send(phone, "video/quicktime");
+    assert.equal(up.status, 201);
+    const key = up.data[0].url.slice("/files/".length);
+    const waiting = await fetch(base + up.data[0].url, { headers: { cookie: admin.cookie(), range: "bytes=0-9" } });
+    assert.equal(waiting.headers.get("cache-control"), "no-store", "nothing keeps the original while it is replaced");
+    await videosIdle();
+    const row = await db.selectFrom("files").select(["mime", "size", "web_video"]).where("key", "=", key).executeTakeFirstOrThrow();
+    assert.deepEqual([row.mime, row.web_video], ["video/mp4", DONE]);
+    const res = await fetch(base + up.data[0].url, { headers: { cookie: admin.cookie() } });
+    assert.equal(res.headers.get("content-type"), "video/mp4");
+    const out = path.join(tmp, "web.mp4");
+    fs.writeFileSync(out, Buffer.from(await res.arrayBuffer()));
+    assert.equal(fs.statSync(out).size, row.size);
+    const probe = JSON.parse(execFileSync("ffprobe", ["-v", "error", "-show_streams", "-show_format", "-of", "json", out]).toString());
+    const video = probe.streams.find((st: any) => st.codec_type === "video");
+    assert.equal(video.codec_name, "h264");
+    assert.deepEqual([video.width, video.height], [1920, 1080]);
+    assert.ok(probe.streams.some((st: any) => st.codec_type === "audio" && st.codec_name === "aac"));
+    const tags = JSON.stringify(probe.format.tags ?? {});
+    assert.ok(!/58\.3005|location|Apple/i.test(tags), tags);
+    assert.ok(row.size < fs.statSync(phone).size, "the web copy is smaller");
+    assert.deepEqual(await spooled(), []);
+  });
+
+  test("a video ffmpeg can't read is kept as it came", async () => {
+    const file = path.join(tmp, "broken.mp4");
+    fs.writeFileSync(file, Buffer.alloc(64 * 1024, 3));
+    const up = await send(file, "video/mp4");
+    await videosIdle();
+    const key = up.data[0].url.slice("/files/".length);
+    const row = await db.selectFrom("files").select(["mime", "web_video"]).where("key", "=", key).executeTakeFirstOrThrow();
+    assert.deepEqual([row.mime, row.web_video], ["video/mp4", FAILED]);
+    const back = await fetch(base + up.data[0].url, { headers: { cookie: admin.cookie() } });
+    assert.deepEqual(Buffer.from(await back.arrayBuffer()), Buffer.alloc(64 * 1024, 3));
+    assert.deepEqual(await spooled(), []);
   });
 
   test("photos are worked on one at a time, and someone waiting goes first", async () => {
@@ -2043,7 +2092,7 @@ describe("big uploads", () => {
       const row = await db.selectFrom("files").select(["size", "copies_size"]).where("key", "=", key).executeTakeFirstOrThrow();
       assert.ok(row.copies_size > 0, "its smaller copies were made");
     }
-    assert.deepEqual(spooled(), []);
+    assert.deepEqual(await spooled(), []);
   });
 });
 

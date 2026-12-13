@@ -242,6 +242,8 @@ export interface FilesTable {
   size: number;
   /** Bytes taken by the photo's smaller copies (server/images.ts). */
   copies_size: Generated<number>;
+  /** For videos: 0 waiting to be converted for the web, 1 done, 2 couldn't be (server/videos.ts). */
+  web_video: Generated<number>;
   /** Which protection settings made the photo's protected copies, null for none. */
   protected_tag: string | null;
   /** Bytes taken by those copies. */

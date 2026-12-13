@@ -600,6 +600,13 @@ export const migrations: Record<string, Migration> = {
       await db.schema.createIndex("ai_actions_status_idx").on("ai_actions").columns(["status", "created_at"]).execute();
     },
   },
+
+  "2026_12_13_021_web_video": {
+    async up(db: Kysely<any>) {
+      // Whether a video has been converted for the web (server/videos.ts): 0 waiting, 1 done, 2 couldn't be.
+      await db.schema.alterTable("files").addColumn("web_video", "integer", (c) => c.notNull().defaultTo(0)).execute();
+    },
+  },
 };
 
 export const migrationProvider: MigrationProvider = {

@@ -8,7 +8,7 @@ export default function MediaGrid({ urls }: { urls: string[] }) {
     <div className={`grid ${cols} gap-1 overflow-hidden rounded-lg`}>
       {urls.map((url) =>
         isVideo(url) ? (
-          <video key={url} src={url} controls className="max-h-[32rem] w-full bg-black object-contain" />
+          <video key={url} src={url} controls playsInline preload="metadata" className="max-h-[32rem] w-full bg-black object-contain" />
         ) : (
           <a key={url} href={sized(url, 1920)} target="_blank" rel="noreferrer">
             <img src={sized(url, 960)} alt="" loading="lazy" className="max-h-[32rem] w-full object-cover" />

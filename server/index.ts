@@ -11,6 +11,7 @@ import { startBackups } from "./backup.js";
 import { EncryptedStorage, vaultOf } from "./atrest.js";
 import { clearSpool } from "./multipart.js";
 import { startServerLog, stopServerLog } from "./serverlog.js";
+import { queueWaitingVideos } from "./videos.js";
 
 // "backup", "restore" and the other commands print to the terminal only.
 const [command, ...args] = process.argv.slice(2);
@@ -42,6 +43,7 @@ const server = serve({ fetch: app.fetch, port: config.port, hostname: config.hos
 (server as import("node:http").Server).requestTimeout = 60 * 60 * 1000;
 
 startReminders(db);
+void queueWaitingVideos(db, storage); // left waiting when the server last stopped
 startBackups(db, storage);
 
 const shutdown = async () => {

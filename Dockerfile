@@ -24,9 +24,10 @@ WORKDIR /app
 COPY --from=build /app/package.json ./
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
-# A font, so watermarks on photos can be drawn (server/protection.ts).
+# A font, so watermarks on photos can be drawn (server/protection.ts), and
+# ffmpeg, to make uploaded videos ready for the web (server/videos.ts).
 RUN apt-get update \
- && apt-get install -y --no-install-recommends fonts-dejavu-core \
+ && apt-get install -y --no-install-recommends fonts-dejavu-core ffmpeg \
  && rm -rf /var/lib/apt/lists/* \
  && mkdir -p /data && chown node:node /data
 USER node

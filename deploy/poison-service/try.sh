@@ -15,6 +15,23 @@ trap 'docker logs "$NAME" > "$OUT/service.log" 2>&1 || true; docker rm -f "$NAME
 
 report() { echo "$1" | tee -a "$OUT/report.txt"; }
 
+# Check the machine first, so a missing piece is named instead of failing later.
+if ! command -v nvidia-smi >/dev/null; then
+  echo "nvidia-smi isn't installed: this machine has no NVIDIA driver (or no NVIDIA GPU)."
+  echo "GPUs seen: $(lspci 2>/dev/null | grep -iE 'vga|3d|display' | sed 's/^[^ ]* //' | paste -sd ';' || echo unknown)"
+  exit 1
+fi
+if ! docker info >/dev/null 2>&1; then
+  echo "Can't reach Docker as $(id -un). Either run with sudo, or add yourself to the docker group:"
+  echo "  sudo usermod -aG docker \$USER   (then log out and back in)"
+  exit 1
+fi
+if ! docker info 2>/dev/null | grep -qi nvidia; then
+  echo "Docker has no NVIDIA runtime. Install the NVIDIA container toolkit:"
+  echo "  https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html"
+  exit 1
+fi
+
 report "GPU: $(nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader | head -1)"
 
 start=$(date +%s)

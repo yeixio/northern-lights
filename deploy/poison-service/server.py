@@ -16,6 +16,7 @@ import io
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -27,6 +28,7 @@ MODEL = os.environ.get("MODEL_DIR", "/models/stable-diffusion-1-5")
 CLASS_DIR = os.environ.get("CLASS_DIR", "/models/class-images")  # made once, then reused
 TOKEN = os.environ.get("TOKEN", "")
 USE_GPU = os.environ.get("USE_GPU", "true") == "true"
+LOW_VRAM = os.environ.get("LOW_VRAM", "true") == "true"  # needs xformers, so NVIDIA only
 MAX_BYTES = 80 * 1024 * 1024
 # Mist works on a square picture this size and spreads the noise back over the full photo.
 RESOLUTION = os.environ.get("RESOLUTION", "512")
@@ -43,7 +45,7 @@ def mist(photo: bytes) -> bytes:
         Image.open(io.BytesIO(photo)).convert("RGB").save(os.path.join(src, "photo.png"))
         os.makedirs(CLASS_DIR, exist_ok=True)
         cmd = [
-            "accelerate", "launch", "attacks/mist.py",
+            "accelerate", "launch", "--num_processes", "1", "--num_machines", "1", "--dynamo_backend", "no", "attacks/mist.py",
             "--pretrained_model_name_or_path", MODEL,
             "--instance_data_dir", src, "--output_dir", out, "--class_data_dir", CLASS_DIR,
             "--instance_prompt", "a photo, high quality, masterpiece",
@@ -53,7 +55,7 @@ def mist(photo: bytes) -> bytes:
             "--resize",  # keep the photo's own size
         ]
         if USE_GPU:
-            cmd += ["--cuda", "--low_vram_mode"]
+            cmd += ["--cuda"] + (["--low_vram_mode"] if LOW_VRAM else [])
         subprocess.run(cmd, cwd=MIST_DIR, check=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=3600)
         done = sorted(f for f in os.listdir(out) if f.endswith(".png"))
         if not done:
@@ -92,7 +94,7 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 out = mist(photo)
             except subprocess.CalledProcessError as err:
-                self.log_error("mist failed: %s", (err.stdout or b"")[-2000:].decode(errors="replace"))
+                print("mist failed:\n" + (err.stdout or b"")[-6000:].decode(errors="replace"), file=sys.stderr, flush=True)
                 return self._send(500, b"mist failed, see the service's log")
             except Exception as err:  # noqa: BLE001
                 self.log_error("mist failed: %s", err)

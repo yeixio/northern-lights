@@ -1,20 +1,27 @@
 name: Poison service (GPU)
 
-# Builds deploy/poison-service and poisons one picture on a self-hosted runner
-# with an NVIDIA GPU, then reports how it went on the pull request. Runs only
-# by hand, or on pull requests that change the service. The runner label comes
-# from the GPU_RUNS_ON repository variable (JSON, e.g. ["self-hosted","gpu"]).
+# Runs deploy/poison-service/try.sh on the home GPU machine (NVIDIA or AMD):
+# build the service, poison a picture twice, and report timings and PSNR on
+# the run's summary, and optionally as a comment on a pull request or issue.
+# Runs only by hand from main: the home runner's group (Toskar quality) only
+# accepts listed workflows at refs/heads/main, so pull request runs could never
+# start. Start it with:
+#   gh workflow run poison-service.yml -R yeixio/northern-lights -f report_to=<PR number>
+# The runner label comes from the GPU_RUNS_ON repository variable (JSON), and is
+# otherwise the home Linux GPU machine, labelled toskar-models.
 
 on:
   workflow_dispatch:
-  pull_request:
-    paths:
-      - deploy/poison-service/**
-      - .github/workflows/poison-service.yml
+    inputs:
+      report_to:
+        description: Pull request or issue number to post the report on (optional)
+        required: false
+        default: ""
 
 permissions:
   contents: read
   pull-requests: write
+  issues: write
 
 concurrency:
   group: poison-service-gpu
@@ -22,69 +29,13 @@ concurrency:
 
 jobs:
   gpu:
-    # Never for pull requests from forks: this runs on a home machine.
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ${{ fromJSON(vars.GPU_RUNS_ON || '["self-hosted","gpu"]') }}
+    runs-on: ${{ fromJSON(vars.GPU_RUNS_ON || '["self-hosted","toskar-models"]') }}
     timeout-minutes: 150
-    env:
-      IMAGE: nl-poison-service:ci
-      NAME: nl-poison-ci-${{ github.run_id }}
-      PORT: "18080"
-      TOKEN: ci-${{ github.run_id }}
     steps:
       - uses: actions/checkout@v4
 
-      - name: GPU
-        run: nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv | tee -a "$GITHUB_STEP_SUMMARY"
-
-      - name: Build the service
-        run: |
-          start=$(date +%s)
-          docker build -t "$IMAGE" deploy/poison-service
-          echo "BUILD_S=$(( $(date +%s) - start ))" >> "$GITHUB_ENV"
-
-      - name: Start it (the model is kept in the nl-poison-models volume between runs)
-        run: |
-          docker run -d --name "$NAME" --gpus all -p "127.0.0.1:$PORT:8080" -e TOKEN="$TOKEN" -v nl-poison-models:/models "$IMAGE"
-          start=$(date +%s)
-          until curl -fs "http://127.0.0.1:$PORT/health" >/dev/null; do
-            if [ "$(docker inspect -f '{{.State.Running}}' "$NAME")" != true ]; then docker logs "$NAME"; exit 1; fi
-            if [ $(( $(date +%s) - start )) -gt 2400 ]; then docker logs "$NAME" | tail -50; exit 1; fi
-            sleep 10
-          done
-          echo "START_S=$(( $(date +%s) - start ))" >> "$GITHUB_ENV"
-
-      - name: Refuses a photo without the token
-        run: |
-          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: image/png' --data-binary @docs/screenshots/demo-home.png "http://127.0.0.1:$PORT/protect")" = 401
-
-      - name: Poison a picture
-        run: |
-          mkdir -p "$RUNNER_TEMP/out"
-          for i in 1 2; do
-            start=$(date +%s)
-            code=$(curl -s -o "$RUNNER_TEMP/out/poisoned-$i.png" -w '%{http_code}' --max-time 3600 -X POST \
-              -H "Authorization: Bearer $TOKEN" -H 'Content-Type: image/png' \
-              --data-binary @docs/screenshots/demo-home.png "http://127.0.0.1:$PORT/protect")
-            echo "RUN${i}_S=$(( $(date +%s) - start ))" >> "$GITHUB_ENV"
-            if [ "$code" != 200 ]; then echo "answered $code"; cat "$RUNNER_TEMP/out/poisoned-$i.png"; docker logs "$NAME" | tail -80; exit 1; fi
-          done
-
-      - name: Compare with the original
-        run: |
-          docker cp docs/screenshots/demo-home.png "$NAME:/tmp/original.png"
-          docker cp "$RUNNER_TEMP/out/poisoned-2.png" "$NAME:/tmp/poisoned.png"
-          docker exec "$NAME" python -c "
-          import numpy as np
-          from PIL import Image
-          a = Image.open('/tmp/original.png').convert('RGB'); b = Image.open('/tmp/poisoned.png').convert('RGB')
-          assert a.size == b.size, (a.size, b.size)
-          x = np.asarray(a, dtype=np.float64); y = np.asarray(b, dtype=np.float64)
-          mse = ((x - y) ** 2).mean()
-          print(f'SIZE={a.size[0]}x{a.size[1]}')
-          print(f'PSNR={10 * np.log10(255 ** 2 / mse):.1f}' if mse else 'PSNR=inf')
-          print(f'MAXDIFF={int(np.abs(x - y).max())}')
-          " | tee -a "$GITHUB_ENV"
+      - name: Build, start and poison a picture twice
+        run: TRY_OUT="$RUNNER_TEMP/out" bash deploy/poison-service/try.sh
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -93,44 +44,22 @@ jobs:
           path: ${{ runner.temp }}/out
           if-no-files-found: ignore
 
-      - name: Collect the GPU and the log for the report
+      - name: Report
         if: always()
-        run: |
-          echo "GPU_NAME=$(nvidia-smi --query-gpu=name,memory.total --format=csv,noheader 2>/dev/null | head -1 || echo unknown)" >> "$GITHUB_ENV"
-          docker logs "$NAME" > "$RUNNER_TEMP/service.log" 2>&1 || true
-
-      - name: Report on the pull request
-        if: always() && github.event_name == 'pull_request'
         uses: actions/github-script@v7
         env:
           OUTCOME: ${{ job.status }}
         with:
           script: |
             const fs = require("node:fs");
-            const e = process.env;
-            const v = (k, unit = "") => (e[k] ? `${e[k]}${unit}` : "?");
-            let body = [
-              `**Poison service on the GPU runner: ${e.OUTCOME}**`,
-              "",
-              "| | |",
-              "| --- | --- |",
-              `| GPU | ${v("GPU_NAME")} |`,
-              `| Image build | ${v("BUILD_S", " s")} |`,
-              `| Start, including the first model download | ${v("START_S", " s")} |`,
-              `| First photo (includes making Mist's comparison pictures) | ${v("RUN1_S", " s")} |`,
-              `| Second photo | ${v("RUN2_S", " s")} |`,
-              `| Size kept | ${v("SIZE")} |`,
-              `| PSNR against the original (higher is less visible) | ${v("PSNR", " dB")} |`,
-              `| Largest pixel change | ${v("MAXDIFF", " / 255")} |`,
-              "",
-              `The poisoned pictures are in the run's \`poisoned\` artifact: ${e.GITHUB_SERVER_URL}/${e.GITHUB_REPOSITORY}/actions/runs/${e.GITHUB_RUN_ID}`,
-            ].join("\n");
-            if (e.OUTCOME !== "success") {
-              const log = fs.existsSync(`${e.RUNNER_TEMP}/service.log`) ? fs.readFileSync(`${e.RUNNER_TEMP}/service.log`, "utf8").split("\n").slice(-60).join("\n") : "(no log)";
-              body += `\n\nLast lines of the service's log:\n\`\`\`\n${log}\n\`\`\``;
+            const out = `${process.env.RUNNER_TEMP}/out`;
+            const read = (f, n) => fs.existsSync(`${out}/${f}`) ? fs.readFileSync(`${out}/${f}`, "utf8").trim().split("\n").slice(-n).join("\n") : "";
+            let body = `**Poison service on the GPU runner: ${process.env.OUTCOME}**\n\n\`\`\`\n${read("report.txt", 40) || "(no report)"}\n\`\`\``;
+            if (process.env.OUTCOME !== "success") {
+              const log = read("service.log", 60) || read("build.log", 40);
+              if (log) body += `\n\nLast lines of the log:\n\`\`\`\n${log}\n\`\`\``;
             }
-            await github.rest.issues.createComment({ ...context.repo, issue_number: context.payload.pull_request.number, body });
-
-      - name: Clean up
-        if: always()
-        run: docker rm -f "$NAME" >/dev/null 2>&1 || true
+            body += `\n\nRun: ${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}`;
+            await core.summary.addRaw(body).write();
+            const to = Number(context.payload.inputs?.report_to || 0);
+            if (to) await github.rest.issues.createComment({ ...context.repo, issue_number: to, body });

@@ -1,0 +1,29 @@
+# The poisoning service for AMD GPUs (ROCm), see docs/ai-protection.md.
+# The host needs only the amdgpu kernel driver that ships with Ubuntu, so
+# /dev/kfd and /dev/dri exist. Run with:
+#   docker run --device /dev/kfd --device /dev/dri --group-add video \
+#     --group-add "$(getent group render | cut -d: -f3)" --security-opt seccomp=unconfined ...
+# Cards ROCm doesn't list officially may need -e HSA_OVERRIDE_GFX_VERSION=10.3.0
+# (RX 6000) or 11.0.0 (RX 7000).
+FROM python:3.10-slim
+RUN apt-get update && apt-get install -y --no-install-recommends git libgl1 libglib2.0-0 && rm -rf /var/lib/apt/lists/*
+ARG ROCM=rocm6.3
+# torch from PyTorch's ROCm index; its small dependencies (and their build tools) from PyPI.
+RUN pip install --no-cache-dir "torch==2.7.1+$ROCM" "torchvision==0.22.1+$ROCM" \
+      --index-url https://pypi.org/simple --extra-index-url "https://download.pytorch.org/whl/$ROCM" \
+ && python -c "import torch; assert torch.version.hip, 'not a ROCm build of torch'"
+COPY constraints.txt /tmp/constraints.txt
+ARG MIST_COMMIT=ef8001ae064642011c18743bc26245bd587e83e4
+RUN git clone https://github.com/psyker-team/mist-v2 /opt/mist-v2 \
+ && git -C /opt/mist-v2 checkout "$MIST_COMMIT" \
+ && grep -vE '^(torch|torchvision|gradio|wandb|mediapipe|xformers|pynvml)([=<> ]|$)|^--extra-index-url' /opt/mist-v2/requirements.txt > /tmp/req.txt \
+ && pip install --no-cache-dir -r /tmp/req.txt huggingface_hub -c /tmp/constraints.txt \
+ && python -c "import torch; assert torch.version.hip, 'torch was replaced by a non-ROCm build'"
+# Mist reads GPU memory through NVIDIA's pynvml; this stand-in asks PyTorch instead.
+COPY rocm/pynvml.py /opt/shim/pynvml.py
+COPY server.py fetch_model.py /app/
+# xformers (low VRAM mode) is NVIDIA-only; PyTorch's own attention is used instead.
+ENV PYTHONPATH=/opt/shim MIST_DIR=/opt/mist-v2 MODEL_DIR=/models/stable-diffusion-1-5 CLASS_DIR=/models/class-images PORT=8080 LOW_VRAM=false
+VOLUME ["/models"]
+EXPOSE 8080
+CMD ["sh", "-c", "python /app/fetch_model.py && python /app/server.py"]

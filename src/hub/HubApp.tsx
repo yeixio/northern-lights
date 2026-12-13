@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { BrowserRouter, Link, Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { App as NativeApp } from "@capacitor/app";
-import { Bell, CalendarDays, Home, Images, LayoutGrid, Mail, Plus, Search, Users } from "lucide-react";
+import { Bell, CalendarDays, Home, Images, LayoutGrid, Mail, Plus, Search, Shield, Users } from "lucide-react";
 import { applyTheme, DEFAULT_THEME, resolveTheme } from "../lib/theme";
 import { useSummaries } from "./inbox";
 import { linkPath } from "./links";
@@ -18,9 +18,10 @@ import HubAlbum from "./pages/HubAlbum";
 import HubNotifications from "./pages/HubNotifications";
 import HubPost from "./pages/HubPost";
 import HubApprovals from "./pages/HubApprovals";
+import HubAdmin, { managedSites } from "./pages/HubAdmin";
 import HubSites from "./pages/HubSites";
 import { SiteLogo } from "./SiteBadge";
-import { useSites } from "./sites";
+import { refreshSites, useSites } from "./sites";
 import { t } from "../lib/i18n";
 
 /** The app's own look: the default palette, light or dark with the device. */
@@ -66,6 +67,7 @@ function Layout() {
   const { unreadMessages, unreadNotifications } = useSummaries(sites.filter((s) => !s.signedOut));
   const { pathname, search } = useLocation();
   useAppLinks();
+  useEffect(() => void refreshSites(), []);
   const nav = [
     { to: "/", label: t("Feed"), icon: Home, end: true },
     { to: "/messages", label: t("Messages"), icon: Mail, badge: unreadMessages },
@@ -79,6 +81,11 @@ function Layout() {
     { to: "/people", label: t("People"), icon: Users },
     { to: "/albums", label: t("Albums"), icon: Images },
   ];
+  // Admins of one site go straight to it; admins of several pick it on the Sites tab.
+  const managed = managedSites(sites);
+  if (managed.length > 0) {
+    more.push({ to: managed.length === 1 ? `/admin?site=${encodeURIComponent(managed[0].url)}` : "/sites", label: t("Admin"), icon: Shield });
+  }
 
   // With no sites yet, the only thing to do is add one.
   if (sites.length === 0 && pathname !== "/add") return <Navigate to="/add" replace />;
@@ -151,6 +158,7 @@ export default function HubApp() {
           <Route path="album" element={<HubAlbum />} />
           <Route path="post" element={<HubPost />} />
           <Route path="approvals" element={<HubApprovals />} />
+          <Route path="admin" element={<HubAdmin />} />
           <Route path="sites" element={<HubSites />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />

@@ -34,9 +34,18 @@ async function withSavedPassword(db: DB, input: unknown) {
 /** The last test of a poisoning service, see POST /protection/poison-test. */
 let poisonTest: { running: boolean; ok: boolean; error: string | null; seconds: number } = { running: false, ok: false, error: null, seconds: 0 };
 
+/** The admin requests the app may make too: members and reports. See requireAdmin. */
+const APP_ADMIN: [method: string, path: RegExp][] = [
+  ["GET", /^\/api\/admin\/(members|reports)$/],
+  ["PATCH", /^\/api\/admin\/members\/[^/]+$/],
+  ["DELETE", /^\/api\/admin\/members\/[^/]+$/],
+  ["POST", /^\/api\/admin\/reports\/[^/]+\/resolve$/],
+];
+export const inApp = (method: string, path: string) => APP_ADMIN.some(([m, p]) => m === method && p.test(path));
+
 export const adminRoutes = (storage: Storage) => new Hono<AppEnv>()
   .use(async (c, next) => {
-    requireAdmin(c);
+    requireAdmin(c, { app: inApp(c.req.method, c.req.path) });
     await next();
   })
 
@@ -262,7 +271,7 @@ export const adminRoutes = (storage: Storage) => new Hono<AppEnv>()
   })
 
   .patch("/members/:id", async (c) => {
-    const admin = requireAdmin(c);
+    const admin = requireAdmin(c, { app: true });
     const id = c.req.param("id");
     if (id === admin.id) throw new HTTPException(400, { message: "You can't change your own role here" });
     const body = z.object({ is_admin: z.boolean().optional(), is_active: z.boolean().optional() }).parse(await c.req.json());
@@ -286,7 +295,7 @@ export const adminRoutes = (storage: Storage) => new Hono<AppEnv>()
   })
 
   .delete("/members/:id", async (c) => {
-    const admin = requireAdmin(c);
+    const admin = requireAdmin(c, { app: true });
     const id = c.req.param("id");
     if (id === admin.id) throw new HTTPException(400, { message: "You can't remove yourself" });
     await c.get("db").deleteFrom("users").where("id", "=", id).execute();

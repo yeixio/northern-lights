@@ -1079,6 +1079,9 @@ const de: Dictionary = {
   "This site isn't in the app any more.": "Diese Seite ist nicht mehr in der App.",
   "Nothing is waiting. Someone may have decided already.": "Nichts wartet. Vielleicht hat schon jemand entschieden.",
   "Which assistants are connected, and what they may do, is set on the website under Admin → AI assistants.": "Welche Assistenten verbunden sind und was sie dürfen, legst du auf der Website unter Verwaltung → KI-Assistenten fest.",
+  "You're not an admin of this site in the app.": "Du bist in der App keine Verwaltung dieser Seite.",
+  "Posts and comments can be deleted right where they are, from the feed. Site settings, the theme, email, backups, AI assistants and password reset links are on the website under Admin.": "Beiträge und Kommentare löschst du direkt dort, wo sie stehen, im Feed. Seiteneinstellungen, Design, E-Mail, Sicherungen, KI-Assistenten und Links zum Zurücksetzen des Passworts findest du auf der Website unter Verwaltung.",
+  "Open Admin on the website": "Verwaltung auf der Website öffnen",
 };
 
 export default de;

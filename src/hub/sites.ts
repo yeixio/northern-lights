@@ -162,6 +162,27 @@ export async function fetchInfo(address: string): Promise<SiteInfo> {
   return { ...info, url: address };
 }
 
+/**
+ * Picks up what changed on each site since the app signed in: new features
+ * after an update, and the person's role (made an admin, or not any more).
+ * Runs when the app opens; a site that can't be reached keeps what it had.
+ */
+export async function refreshSites() {
+  await Promise.all(getSites().filter((s) => !s.signedOut).map(async (site) => {
+    const [info, session] = await Promise.all([
+      fetchInfo(site.url).catch(() => null),
+      call<{ user: Profile | null }>(site, "GET", "/api/auth/session").catch(() => null),
+    ]);
+    const change: Partial<Site> = {};
+    if (info && info.features.join() !== site.info.features.join()) change.info = { ...info, url: site.url };
+    const user = session?.user;
+    if (user && (user.is_admin !== site.user.is_admin || user.is_active !== site.user.is_active)) {
+      change.user = { ...site.user, is_admin: user.is_admin, is_active: user.is_active };
+    }
+    if (Object.keys(change).length) updateSite(site.url, change);
+  }));
+}
+
 /** A name for this device on the site's "Your devices" list. */
 export function deviceName() {
   const ua = navigator.userAgent;

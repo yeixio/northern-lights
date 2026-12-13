@@ -1004,6 +1004,8 @@ describe("the Northern Lights app", () => {
     return {
       get: (u: string) => call("GET", u),
       post: (u: string, b?: unknown) => call("POST", u, b),
+      put: (u: string, b?: unknown) => call("PUT", u, b),
+      patch: (u: string, b?: unknown) => call("PATCH", u, b),
       del: (u: string) => call("DELETE", u),
     };
   }
@@ -1076,8 +1078,44 @@ describe("the Northern Lights app", () => {
 
   test("admin pages stay on the website", async () => {
     const login = await device("x").post("/api/app/login", { email: "admin@example.com", password: "correct horse" });
-    assert.equal((await device(login.data.token).get("/api/admin/mail")).status, 403);
+    const phone = device(login.data.token);
+    assert.equal((await phone.get("/api/admin/mail")).status, 403);
+    assert.equal((await phone.get("/api/admin/backup")).status, 403);
+    assert.equal((await phone.put("/api/admin/site", { site_name: "From a phone" })).status, 403);
+    assert.equal((await phone.get("/api/admin/assistants")).status, 403);
+    assert.equal((await phone.post(`/api/admin/members/${friendId}/reset-link`)).status, 403);
+    assert.equal((await phone.post(`/api/admin/members/${friendId}/two-step-off`)).status, 403);
     assert.equal((await admin.get("/api/admin/mail")).status, 200);
+  });
+
+  test("admins look after members and reports from the app", async () => {
+    const info = await anon.get("/.well-known/northern-lights");
+    assert.ok(info.data.features.includes("admin"));
+    const login = await device("x").post("/api/app/login", { email: "admin@example.com", password: "correct horse" });
+    const phone = device(login.data.token);
+    const memberPhone = device(phoneToken);
+    assert.equal((await memberPhone.get("/api/admin/members")).status, 403);
+    assert.equal((await memberPhone.get("/api/admin/reports")).status, 403);
+
+    const members = await phone.get("/api/admin/members");
+    assert.equal(members.status, 200);
+    const ann = members.data.find((m: any) => m.email === "appuser@example.com");
+    assert.ok(ann);
+    assert.equal((await phone.patch(`/api/admin/members/${ann.id}`, { is_active: false })).status, 200);
+    assert.equal((await phone.get("/api/admin/members")).data.find((m: any) => m.id === ann.id).is_active, false);
+    assert.equal((await phone.patch(`/api/admin/members/${ann.id}`, { is_active: true })).status, 200);
+
+    // A member reports a post; the admin deletes it from the app.
+    const post = await admin.post("/api/posts", { content: "Reported from the app test" });
+    assert.equal(post.status, 201);
+    assert.equal((await memberPhone.post("/api/reports", { kind: "post", id: post.data.id, reason: "test" })).status, 201);
+    const reports = await phone.get("/api/admin/reports");
+    assert.equal(reports.status, 200);
+    const report = reports.data.find((r: any) => r.target_id === post.data.id);
+    assert.ok(report);
+    assert.equal((await phone.post(`/api/admin/reports/${report.id}/resolve`, { action: "remove" })).status, 200);
+    assert.equal((await admin.get(`/api/posts/${post.data.id}`)).status, 404);
+    assert.ok(!(await phone.get("/api/admin/reports")).data.some((r: any) => r.id === report.id));
   });
 
   test("private photos reach the app as signed links", async () => {

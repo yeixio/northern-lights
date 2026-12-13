@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Plus, Images, Search, Users } from "lucide-react";
+import { Plus, Images, Search, Shield, Users } from "lucide-react";
 import { useSummaries } from "../inbox";
 import { SiteLogo } from "../SiteBadge";
 import { call, forgetSite, removeSite, useSites, type Site } from "../sites";
+import { managedSites } from "./HubAdmin";
 import DeleteAccount from "../../components/DeleteAccount";
 import { Modal } from "../../components/ui";
 import { displayName } from "../../lib/types";
@@ -16,6 +17,8 @@ export default function HubSites() {
   const sites = useSites();
   const { summaries } = useSummaries(sites.filter((s) => !s.signedOut));
   const [deleting, setDeleting] = useState<Site | null>(null);
+  const managed = new Set(managedSites(sites).map((s) => s.url));
+
 
   async function deleteAccount(site: Site, password: string, keep_posts: boolean) {
     await call(site, "POST", "/api/me/delete", { password, keep_posts });
@@ -55,6 +58,9 @@ export default function HubSites() {
                 {site.signedOut
                   ? <div className="text-sm text-rose-600">{rich("Signed out. <0>Sign in again</0>", [(text) => <Link className="font-medium underline" to={`/add?site=${encodeURIComponent(site.url)}`}>{text}</Link>])}</div>
                   : news && <div className="text-sm text-primary-700">{news}</div>}
+                {managed.has(site.url) && (
+                  <Link to={`/admin?site=${encodeURIComponent(site.url)}`} className="flex w-fit items-center gap-1 text-sm font-medium text-primary-700 hover:underline"><Shield size={14} /> {t("Admin")}</Link>
+                )}
                 {!site.signedOut && (
                   <button className="text-xs text-ink-500 underline hover:text-rose-600" onClick={() => setDeleting(site)}>{t("Delete my account on this site")}</button>
                 )}

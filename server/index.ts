@@ -8,6 +8,7 @@ import { startReminders } from "./reminders.js";
 import { runCommand } from "./cli.js";
 import { startBackups } from "./backup.js";
 import { EncryptedStorage, vaultOf } from "./atrest.js";
+import { clearSpool } from "./multipart.js";
 
 const db = await openDatabase(config.databaseUrl);
 // Encrypts uploads when ENCRYPTION_KEY is set, and reads encrypted ones either way (server/atrest.ts).
@@ -21,6 +22,7 @@ if (command && !command.startsWith("-")) {
   process.exit();
 }
 
+clearSpool(); // uploads that were cut off when the server last stopped
 const app = createApp(db, storage, { serveClient: true });
 
 const kind = config.databaseUrl.startsWith("postgres") ? "Postgres" : "SQLite";

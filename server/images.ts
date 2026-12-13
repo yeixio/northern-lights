@@ -1,4 +1,5 @@
 /// <reference path="./heic-convert.d.ts" />
+import fs from "node:fs";
 import { config } from "./config.js";
 import type { Storage } from "./storage.js";
 import { overlayFor, poisonKey, xmpFor, type PhotoProtection } from "./protection.js";
@@ -37,12 +38,53 @@ export function pickWidth(asked: string | undefined): Width | null {
   return WIDTHS.find((w) => w >= n) ?? null;
 }
 
+/**
+ * Decoding, resizing and watermarking a photo takes tens of megabytes, and a
+ * phone photo can take over a hundred. Doing a batch of 50 at once is what
+ * ran the server out of memory, so photos are worked on one at a time.
+ * "now" is for someone waiting on the answer (opening a photo, uploading
+ * one); "later" for the smaller copies made in the background after an
+ * upload, which wait until nobody is waiting.
+ */
+type Job = () => Promise<void>;
+const queues = { now: [] as Job[], later: [] as Job[] };
+let working = false;
+
+export function onePhotoAtATime<T>(fn: () => Promise<T>, priority: "now" | "later" = "now"): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    queues[priority].push(() => fn().then(resolve, reject));
+    void work();
+  });
+}
+
+async function work() {
+  if (working) return;
+  working = true;
+  try {
+    for (let job = queues.now.shift() ?? queues.later.shift(); job; job = queues.now.shift() ?? queues.later.shift()) await job();
+  } finally {
+    working = false;
+  }
+}
+
+/** How many photos are waiting, and whether one is being worked on (for tests). */
+export const photoQueue = () => ({ waiting: queues.now.length + queues.later.length, working });
+
+/** For tests: waits until every queued photo is done. */
+export async function photosIdle() {
+  while (working || queues.now.length || queues.later.length) await new Promise((r) => setTimeout(r, 5));
+}
+
 type Sharp = typeof import("sharp").default;
 let sharpModule: Promise<Sharp | null> | null = null;
 
 /** sharp is a native module; on a platform without it, photos are simply served full size. */
 function loadSharp() {
-  sharpModule ??= import("sharp").then((m) => m.default, (err) => {
+  sharpModule ??= import("sharp").then((m) => {
+    // libvips keeps recently decoded images around; photos are seldom decoded twice in a row, so that's only memory.
+    m.default.cache(false);
+    return m.default;
+  }, (err) => {
     console.warn("[images] sharp isn't available, so photos are served at full size:", err?.message ?? err);
     return null;
   });
@@ -60,9 +102,9 @@ const making = new Map<string, Promise<{ key: string; size: number } | null>>();
  * null when the photo can't be resized (then the original is served).
  */
 export function ensureVariant(
-  storage: Storage, key: string, width: Width, onMade?: (size: number) => unknown,
+  storage: Storage, key: string, width: Width, onMade?: (size: number) => unknown, priority: "now" | "later" = "now",
 ): Promise<{ key: string; size: number } | null> {
-  return ensure(storage, key, width, variantKey(key, width), onMade, null);
+  return ensure(storage, key, width, variantKey(key, width), onMade, null, priority);
 }
 
 /**
@@ -73,16 +115,16 @@ export function ensureVariant(
 export function ensureProtected(
   storage: Storage, key: string, width: Width | "full", protection: PhotoProtection, onMade?: (size: number) => unknown,
 ) {
-  return ensure(storage, key, width, protectedKey(key, width), onMade, protection);
+  return ensure(storage, key, width, protectedKey(key, width), onMade, protection, "now");
 }
 
 function ensure(
   storage: Storage, key: string, width: Width | "full", vKey: string, onMade: ((size: number) => unknown) | undefined,
-  protection: PhotoProtection | null,
+  protection: PhotoProtection | null, priority: "now" | "later",
 ): Promise<{ key: string; size: number } | null> {
   let job = making.get(vKey);
   if (!job) {
-    job = make(storage, key, width, vKey, onMade, protection).catch((err) => {
+    job = make(storage, key, width, vKey, onMade, protection, priority).catch((err) => {
       console.warn(`[images] couldn't resize ${key}:`, err?.message ?? err);
       return null;
     }).finally(() => making.delete(vKey));
@@ -95,7 +137,7 @@ const sizes = new Map<string, number>(); // sizes of copies made or seen since t
 
 async function make(
   storage: Storage, key: string, width: Width | "full", vKey: string, onMade: ((size: number) => unknown) | undefined,
-  protection: PhotoProtection | null,
+  protection: PhotoProtection | null, priority: "now" | "later",
 ) {
   const known = sizes.get(vKey);
   if (known !== undefined) return { key: vKey, size: known };
@@ -107,10 +149,12 @@ async function make(
   }
   const sharp = await loadSharp();
   if (!sharp) return null;
-  // With poisoning on, every copy is made from what the poisoning service sent back.
-  const original = await storage.get(protection?.poisoned ? poisonKey(key) : key);
-  if (!original) return null;
-  const out = await renderCopy(sharp, await toBuffer(original), width, protection);
+  const out = await onePhotoAtATime(async () => {
+    // With poisoning on, every copy is made from what the poisoning service sent back.
+    const original = await storage.get(protection?.poisoned ? poisonKey(key) : key);
+    return original ? renderCopy(sharp, await toBuffer(original), width, protection) : null;
+  }, priority);
+  if (!out) return null;
   await storage.put(vKey, out, "image/webp");
   sizes.set(vKey, out.length);
   await onMade?.(out.length);
@@ -150,12 +194,11 @@ async function renderCopy(sharp: Sharp, data: Buffer, width: Width | "full", pro
 export async function previewProtection(data: Buffer | null, protection: PhotoProtection | null) {
   const sharp = await loadSharp();
   if (!sharp) return null;
-  const sample = data ?? await sharp(Buffer.from(
+  return onePhotoAtATime(async () => renderCopy(sharp, data ?? await sharp(Buffer.from(
     `<svg xmlns="http://www.w3.org/2000/svg" width="960" height="640"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">`
     + `<stop offset="0" stop-color="#0f2a3d"/><stop offset="0.55" stop-color="#1f7a6b"/><stop offset="1" stop-color="#9be5b4"/></linearGradient></defs>`
     + `<rect width="960" height="640" fill="url(#g)"/></svg>`,
-  )).png().toBuffer();
-  return renderCopy(sharp, sample, 960, protection);
+  )).png().toBuffer(), 960, protection));
 }
 
 /**
@@ -166,7 +209,7 @@ export async function previewProtection(data: Buffer | null, protection: PhotoPr
 export async function makeVariants(storage: Storage, key: string, mime: string, onMade: (size: number) => unknown) {
   if (!canResize(mime)) return;
   for (const width of WIDTHS) {
-    if (!(await ensureVariant(storage, key, width, onMade))) return; // not a photo sharp can read
+    if (!(await ensureVariant(storage, key, width, onMade, "later"))) return; // not a photo sharp can read
   }
 }
 
@@ -178,7 +221,28 @@ export async function makeVariants(storage: Storage, key: string, mime: string, 
  * came when it can't be optimized: GIFs (that would stop an animation),
  * formats sharp doesn't read, or OPTIMIZE_PHOTOS=false.
  */
-export async function optimizePhoto(data: Buffer, mime: string): Promise<{ data: Buffer; mime: string; changed: boolean }> {
+export function optimizePhoto(data: Buffer, mime: string) {
+  return onePhotoAtATime(() => optimizeNow(data, mime));
+}
+
+/**
+ * Reads an uploaded photo from disk and gets it ready to keep: HEIC becomes
+ * JPEG, then it is optimized. All of it is one turn in the photo queue, so
+ * photos waiting for their turn stay on disk instead of in memory.
+ */
+export function preparePhoto(file: string, mime: string): Promise<{ data: Buffer; mime: string }> {
+  return onePhotoAtATime(async () => {
+    let data: Buffer = await fs.promises.readFile(file);
+    if (/^image\/hei[cf]$/.test(mime)) {
+      // Most browsers can't show iPhone's HEIC format, so keep a JPEG instead.
+      const jpeg = await heicNow(data);
+      if (jpeg) [data, mime] = [jpeg, "image/jpeg"];
+    }
+    return optimizeNow(data, mime);
+  });
+}
+
+async function optimizeNow(data: Buffer, mime: string): Promise<{ data: Buffer; mime: string; changed: boolean }> {
   const same = { data, mime, changed: false };
   if (!config.photos.optimize || !canResize(mime)) return same;
   const sharp = await loadSharp();
@@ -225,7 +289,11 @@ export async function removeProtected(storage: Storage, key: string) {
 }
 
 /** HEIC and HEIF photos become JPEG so every browser can show them. Returns null if that fails. */
-export async function heicToJpeg(data: Buffer): Promise<Buffer | null> {
+export function heicToJpeg(data: Buffer) {
+  return onePhotoAtATime(() => heicNow(data));
+}
+
+async function heicNow(data: Buffer): Promise<Buffer | null> {
   try {
     const { default: convert } = await import("heic-convert");
     return Buffer.from(await convert({ buffer: data, format: "JPEG", quality: 0.9 }));

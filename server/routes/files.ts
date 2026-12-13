@@ -4,10 +4,11 @@ import { sql } from "kysely";
 import { requireAdmin, requireUser, sameSecret, type AppEnv } from "../auth.js";
 import { config } from "../config.js";
 import { now, type DB } from "../db/index.js";
-import { canResize, ensureProtected, ensureVariant, heicToJpeg, makeVariants, optimizePhoto, pickWidth, removeProtected } from "../images.js";
+import { canResize, ensureProtected, ensureVariant, makeVariants, pickWidth, preparePhoto, removeProtected } from "../images.js";
 import { NO_AI, photoProtection, siteProtection } from "../protection.js";
 import { queuePoison } from "../poison.js";
 import { validFileSignature } from "../signing.js";
+import { readMultipart, type SpooledFile } from "../multipart.js";
 import type { Storage } from "../storage.js";
 
 const ALLOWED = /^(image\/(jpeg|png|gif|webp|avif|heic|heif)|video\/(mp4|webm|quicktime))$/;
@@ -88,24 +89,29 @@ export async function dropAllProtected(db: DB, storage: Storage) {
  */
 const COPIES_SHARE = 0.35;
 
-/** Check and store one uploaded photo or video, returning its URL. */
-export async function saveUpload(db: DB, storage: Storage, ownerId: string, file: File) {
+const storageFull = () => new HTTPException(507, { message: "This site's storage is full. Remove some photos or videos, or ask the site's admin about more space." });
+
+/**
+ * Check and store one uploaded photo or video (already on disk, see
+ * server/multipart.ts), returning its URL. Videos and GIFs go from the disk
+ * into storage without being read into memory; photos are read, one at a
+ * time, to be optimized.
+ */
+export async function saveUpload(db: DB, storage: Storage, ownerId: string, file: SpooledFile) {
   if (!ALLOWED.test(file.type)) throw new HTTPException(415, { message: `${file.name}: only photos and videos are allowed` });
   if (file.size > config.maxUploadBytes) throw new HTTPException(413, { message: `${file.name} is too large` });
-  let data: Buffer = Buffer.from(await file.arrayBuffer());
-  let mime = file.type;
-  if (/^image\/hei[cf]$/.test(mime)) {
-    // Most browsers can't show iPhone's HEIC format, so keep a JPEG instead.
-    const jpeg = await heicToJpeg(data);
-    if (jpeg) [data, mime] = [jpeg, "image/jpeg"];
+  if (!canResize(file.type) && !/^image\/hei[cf]$/.test(file.type)) {
+    if (config.storageQuotaBytes > 0 && (await storageUsed(db)) + file.size > config.storageQuotaBytes) throw storageFull();
+    const key = `${crypto.randomUUID()}.${EXT[file.type]}`;
+    await storage.putFile(key, file.path, file.type);
+    await db.insertInto("files").values({ key, owner_id: ownerId, mime: file.type, size: file.size, created_at: now() }).execute();
+    return { key, url: `/files/${key}`, type: file.type.startsWith("video/") ? "video" as const : "image" as const };
   }
-  // Smaller, turned the right way up and without location data (server/images.ts).
-  ({ data, mime } = await optimizePhoto(data, mime));
+  // Turned the right way up, smaller and without location data, one photo at a time (server/images.ts).
+  const { data, mime } = await preparePhoto(file.path, file.type);
   if (config.storageQuotaBytes > 0) {
     const needed = data.length * (canResize(mime) ? 1 + COPIES_SHARE : 1);
-    if ((await storageUsed(db)) + needed > config.storageQuotaBytes) {
-      throw new HTTPException(507, { message: "This site's storage is full. Remove some photos or videos, or ask the site's admin about more space." });
-    }
+    if ((await storageUsed(db)) + needed > config.storageQuotaBytes) throw storageFull();
   }
   const key = `${crypto.randomUUID()}.${EXT[mime]}`;
   await storage.put(key, data, mime);
@@ -144,15 +150,20 @@ export const uploadRoutes = (storage: Storage) => new Hono<AppEnv>()
   })
   .post("/uploads", async (c) => {
     const user = requireUser(c);
-    const body = await c.req.parseBody({ all: true });
-    const files = ([] as unknown[]).concat(body.file ?? []).filter((f): f is File => f instanceof File);
-    if (files.length === 0) throw new HTTPException(400, { message: "No file uploaded" });
-    const out = [];
-    for (const file of files) {
-      const { url, type } = await saveUpload(c.get("db"), storage, user.id, file);
-      out.push({ url, type });
+    // Written to disk as it arrives, then stored one file at a time.
+    const form = await readMultipart(c.req.raw, config.maxUploadBytes);
+    try {
+      const files = form.files.filter((f) => f.field === "file");
+      if (files.length === 0) throw new HTTPException(400, { message: "No file uploaded" });
+      const out = [];
+      for (const file of files) {
+        const { url, type } = await saveUpload(c.get("db"), storage, user.id, file);
+        out.push({ url, type });
+      }
+      return c.json(out, 201);
+    } finally {
+      await form.cleanup();
     }
-    return c.json(out, 201);
   });
 
 export const fileRoutes = (storage: Storage) => new Hono<AppEnv>()

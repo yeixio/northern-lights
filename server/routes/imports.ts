@@ -5,6 +5,8 @@ import { requireUser, type AppEnv } from "../auth.js";
 import { newId, now, type DB } from "../db/index.js";
 import type { ImportsTable } from "../db/schema.js";
 import { publish } from "../events.js";
+import { config } from "../config.js";
+import { readMultipart } from "../multipart.js";
 import type { Storage } from "../storage.js";
 import { fileKey, saveUpload } from "./files.js";
 import { fileUrlSchema as fileUrl } from "../signing.js";
@@ -65,19 +67,24 @@ export const importRoutes = (storage: Storage) => new Hono<AppEnv>()
   .post("/imports/files", async (c) => {
     const user = requireUser(c);
     const db = c.get("db");
-    const body = await c.req.parseBody();
-    const key = sourceKey.parse(body.key);
-    if (!(body.file instanceof File)) throw new HTTPException(400, { message: "No file uploaded" });
-    const existing = await findImport(db, user.id, key);
-    if (existing?.kind === "file") {
-      const file = await db.selectFrom("files").select("mime").where("key", "=", existing.ref).executeTakeFirst();
-      if (file) {
-        return c.json({ url: `/files/${existing.ref}`, type: file.mime.startsWith("video/") ? "video" : "image", existing: true });
+    const form = await readMultipart(c.req.raw, config.maxUploadBytes, 1);
+    try {
+      const key = sourceKey.parse(form.fields.key);
+      const upload = form.files.find((f) => f.field === "file");
+      if (!upload) throw new HTTPException(400, { message: "No file uploaded" });
+      const existing = await findImport(db, user.id, key);
+      if (existing?.kind === "file") {
+        const file = await db.selectFrom("files").select("mime").where("key", "=", existing.ref).executeTakeFirst();
+        if (file) {
+          return c.json({ url: `/files/${existing.ref}`, type: file.mime.startsWith("video/") ? "video" : "image", existing: true });
+        }
       }
+      const saved = await saveUpload(db, storage, user.id, upload);
+      await remember(db, user.id, key, "file", saved.key);
+      return c.json({ url: saved.url, type: saved.type, existing: false }, 201);
+    } finally {
+      await form.cleanup();
     }
-    const saved = await saveUpload(db, storage, user.id, body.file);
-    await remember(db, user.id, key, "file", saved.key);
-    return c.json({ url: saved.url, type: saved.type, existing: false }, 201);
   })
 
   /**

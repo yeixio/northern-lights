@@ -117,7 +117,7 @@ docker run -d --device /dev/kfd --device /dev/dri --group-add video \
 Most Radeons aren't on ROCm's official list but work when told which family
 they belong to: add `-e HSA_OVERRIDE_GFX_VERSION=10.3.0` for an RX 6000 card or
 `11.0.0` for an RX 7000 card. xformers doesn't exist for AMD, so Mist runs
-without its low-memory mode and wants a card with about 12 GB or more.
+without its low-memory mode and needs more GPU memory than on NVIDIA.
 
 The first start downloads the Stable Diffusion 1.5 weights Mist works against
 (about 5 GB) into the `/models` volume, and Mist makes a set of comparison

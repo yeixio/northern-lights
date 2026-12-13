@@ -7,16 +7,17 @@
 # (RX 6000) or 11.0.0 (RX 7000).
 FROM python:3.10-slim
 RUN apt-get update && apt-get install -y --no-install-recommends git libgl1 libglib2.0-0 && rm -rf /var/lib/apt/lists/*
-ARG ROCM=rocm6.2
+ARG ROCM=rocm6.3
 # torch from PyTorch's ROCm index; its small dependencies (and their build tools) from PyPI.
-RUN pip install --no-cache-dir "torch==2.5.1+$ROCM" "torchvision==0.20.1+$ROCM" \
+RUN pip install --no-cache-dir "torch==2.7.1+$ROCM" "torchvision==0.22.1+$ROCM" \
       --index-url https://pypi.org/simple --extra-index-url "https://download.pytorch.org/whl/$ROCM" \
  && python -c "import torch; assert torch.version.hip, 'not a ROCm build of torch'"
+COPY constraints.txt /tmp/constraints.txt
 ARG MIST_COMMIT=ef8001ae064642011c18743bc26245bd587e83e4
 RUN git clone https://github.com/psyker-team/mist-v2 /opt/mist-v2 \
  && git -C /opt/mist-v2 checkout "$MIST_COMMIT" \
  && grep -vE '^(torch|torchvision|gradio|wandb|mediapipe|xformers|pynvml)([=<> ]|$)|^--extra-index-url' /opt/mist-v2/requirements.txt > /tmp/req.txt \
- && pip install --no-cache-dir -r /tmp/req.txt huggingface_hub \
+ && pip install --no-cache-dir -r /tmp/req.txt huggingface_hub -c /tmp/constraints.txt \
  && python -c "import torch; assert torch.version.hip, 'torch was replaced by a non-ROCm build'"
 # Mist reads GPU memory through NVIDIA's pynvml; this stand-in asks PyTorch instead.
 COPY rocm/pynvml.py /opt/shim/pynvml.py

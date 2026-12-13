@@ -16,6 +16,7 @@ import io
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -44,7 +45,7 @@ def mist(photo: bytes) -> bytes:
         Image.open(io.BytesIO(photo)).convert("RGB").save(os.path.join(src, "photo.png"))
         os.makedirs(CLASS_DIR, exist_ok=True)
         cmd = [
-            "accelerate", "launch", "attacks/mist.py",
+            "accelerate", "launch", "--num_processes", "1", "--num_machines", "1", "--dynamo_backend", "no", "attacks/mist.py",
             "--pretrained_model_name_or_path", MODEL,
             "--instance_data_dir", src, "--output_dir", out, "--class_data_dir", CLASS_DIR,
             "--instance_prompt", "a photo, high quality, masterpiece",
@@ -93,7 +94,7 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 out = mist(photo)
             except subprocess.CalledProcessError as err:
-                self.log_error("mist failed: %s", (err.stdout or b"")[-2000:].decode(errors="replace"))
+                print("mist failed:\n" + (err.stdout or b"")[-6000:].decode(errors="replace"), file=sys.stderr, flush=True)
                 return self._send(500, b"mist failed, see the service's log")
             except Exception as err:  # noqa: BLE001
                 self.log_error("mist failed: %s", err)

@@ -41,6 +41,8 @@ elif [ -e /dev/kfd ] && [ -d /dev/dri ]; then
   [ -n "$render" ] && GPU_ARGS+=(--group-add "$render")
   # Cards ROCm doesn't list officially (most Radeons) run when told which family they're like.
   [ -n "${HSA_OVERRIDE_GFX_VERSION:-}" ] && GPU_ARGS+=(-e HSA_OVERRIDE_GFX_VERSION="$HSA_OVERRIDE_GFX_VERSION")
+  # With a built-in GPU as well, pick the card: HIP_VISIBLE_DEVICES=1 bash try.sh
+  [ -n "${HIP_VISIBLE_DEVICES:-}" ] && GPU_ARGS+=(-e HIP_VISIBLE_DEVICES="$HIP_VISIBLE_DEVICES")
 else
   echo "No usable GPU found: no working NVIDIA driver, and no AMD /dev/kfd."
   echo "GPUs seen: $(lspci 2>/dev/null | grep -iE 'vga|3d|display' | sed 's/^[^ ]* //' | paste -sd ';' || echo unknown)"
@@ -69,6 +71,8 @@ until curl -fs "http://127.0.0.1:$PORT/health" >/dev/null; do
   sleep 10
 done
 report "Start, including the first model download: $(( $(date +%s) - start )) s"
+
+report "GPUs PyTorch sees (Mist uses the first): $(docker exec "$NAME" python -c "import torch; print('; '.join(torch.cuda.get_device_name(i) for i in range(torch.cuda.device_count())) or 'none')" 2>&1 | tail -1)"
 
 code=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: image/png' \
   --data-binary @"$PICTURE" "http://127.0.0.1:$PORT/protect")

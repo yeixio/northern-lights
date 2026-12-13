@@ -288,6 +288,10 @@ All settings are environment variables (or lines in `.env`). Everything is optio
 | `STORAGE` | `local` | `local` or `s3` |
 | `MAX_UPLOAD_MB` | `50` | Largest photo allowed |
 | `MAX_VIDEO_MB` | `500` | Largest video allowed. Videos are written to disk as they arrive, so they don't need memory. A proxy in front of the site needs to accept bodies this big (nginx `client_max_body_size`) |
+| `OPTIMIZE_VIDEOS` | `true` | Videos are converted for the web after upload, like Facebook does: H.264 MP4 that plays everywhere, at most 1080p, without where they were filmed. The web copy replaces the original. Needs `ffmpeg` (in the Docker image); without it videos are kept as uploaded. `false` keeps every video exactly as uploaded. |
+| `VIDEO_MAX_PX` | `1920` | Longest side of a converted video |
+| `VIDEO_THREADS` | `1` | CPU threads one conversion may use; videos are converted one at a time |
+| `FFMPEG_PATH` | `ffmpeg` | Where ffmpeg is, if it isn't on the PATH |
 | `UPLOAD_TMP_DIR` | `$DATA_DIR/tmp` | Where uploads are written while they arrive, so big videos never sit in memory |
 | `OPTIMIZE_PHOTOS` | `true` | Photos are kept the way Facebook keeps them: recompressed, turned the right way up, and without their EXIF data (where they were taken, the camera's serial number). A phone photo goes from about 4 MB to about 0.6 MB. `false` keeps every photo exactly as uploaded. To do the same for photos uploaded before, see [Shrinking older photos](#shrinking-older-photos). |
 | `PHOTO_MAX_PX` | `2560` | Photos are kept at most this many pixels wide or tall. `0` keeps their size but still recompresses them and removes their metadata. |

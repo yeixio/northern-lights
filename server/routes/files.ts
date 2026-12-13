@@ -3,7 +3,8 @@ import { HTTPException } from "hono/http-exception";
 import { sql } from "kysely";
 import { requireAdmin, requireUser, sameSecret, type AppEnv } from "../auth.js";
 import { config } from "../config.js";
-import { now, type DB } from "../db/index.js";
+import { newId, now, type DB } from "../db/index.js";
+import { publish } from "../events.js";
 import { canResize, ensureProtected, ensureVariant, makeVariants, pickWidth, preparePhoto, removeProtected } from "../images.js";
 import { NO_AI, photoProtection, siteProtection } from "../protection.js";
 import { queuePoison } from "../poison.js";
@@ -157,6 +158,11 @@ export const uploadRoutes = (storage: Storage) => new Hono<AppEnv>()
   })
   .post("/uploads", async (c) => {
     const user = requireUser(c);
+    const db = c.get("db");
+    // ?post= or ?album=: where the file goes once it's here. The phone app sends
+    // in the background, after it may have been closed, so it can't add the
+    // file there itself. Checked before the file is read.
+    const target = await uploadTarget(db, user.id, c.req.query("post"), c.req.query("album"));
     // Written to disk as it arrives, then stored one file at a time.
     const form = await readMultipart(c.req.raw, maxAnyUpload());
     try {
@@ -164,7 +170,8 @@ export const uploadRoutes = (storage: Storage) => new Hono<AppEnv>()
       if (files.length === 0) throw new HTTPException(400, { message: "No file uploaded" });
       const out = [];
       for (const file of files) {
-        const { url, type } = await saveUpload(c.get("db"), storage, user.id, file);
+        const { url, type } = await saveUpload(db, storage, user.id, file);
+        if (target) await addToTarget(db, user.id, target, url, type);
         out.push({ url, type });
       }
       return c.json(out, 201);
@@ -172,6 +179,57 @@ export const uploadRoutes = (storage: Storage) => new Hono<AppEnv>()
       await form.cleanup();
     }
   });
+
+type UploadTarget = { post: string } | { album: string };
+
+async function uploadTarget(db: DB, userId: string, postId?: string, albumId?: string): Promise<UploadTarget | null> {
+  if (postId) {
+    const post = await db.selectFrom("posts").select(["user_id", "pending_media"]).where("id", "=", postId).executeTakeFirst();
+    if (!post || post.user_id !== userId) throw new HTTPException(404, { message: "Post not found" });
+    if (post.pending_media < 1) throw new HTTPException(409, { message: "This post isn't waiting for more photos" });
+    return { post: postId };
+  }
+  if (albumId) {
+    if (!(await db.selectFrom("albums").select("id").where("id", "=", albumId).executeTakeFirst())) {
+      throw new HTTPException(404, { message: "Album not found" });
+    }
+    return { album: albumId };
+  }
+  return null;
+}
+
+/** One post's files arrive one after another; this keeps two from both changing its list at once. */
+const postLocks = new Map<string, Promise<unknown>>();
+
+async function addToTarget(db: DB, userId: string, target: UploadTarget, url: string, type: "image" | "video") {
+  if ("album" in target) {
+    // As POST /api/albums/:id/media does.
+    const t = now();
+    await db.insertInto("media").values({ id: newId(), user_id: userId, album_id: target.album, url, type, caption: null, created_at: t }).execute();
+    if (type === "image") {
+      await db.updateTable("albums").set({ cover_url: url, updated_at: t }).where("id", "=", target.album).where("cover_url", "is", null).execute();
+    }
+    return;
+  }
+  const id = target.post;
+  const turn = (postLocks.get(id) ?? Promise.resolve()).then(async () => {
+    const post = await db.selectFrom("posts").select(["media_urls", "pending_media"]).where("id", "=", id).executeTakeFirst();
+    if (!post) return; // deleted while the file was on its way
+    const urls = JSON.parse(post.media_urls) as string[];
+    await db.updateTable("posts").set({
+      media_urls: JSON.stringify([...urls, url].slice(0, 20)),
+      pending_media: Math.max(0, post.pending_media - 1),
+    }).where("id", "=", id).execute();
+  });
+  const settled = turn.catch(() => undefined);
+  postLocks.set(id, settled);
+  try {
+    await turn;
+  } finally {
+    if (postLocks.get(id) === settled) postLocks.delete(id);
+  }
+  publish({ type: "posts" });
+}
 
 export const fileRoutes = (storage: Storage) => new Hono<AppEnv>()
   .get("/:key", async (c) => {

@@ -60,6 +60,8 @@ export interface Post {
   user_id: string;
   content: string;
   media_urls: string[];
+  /** Photos and videos the phone app is still sending in the background. Missing on older sites. */
+  pending_media?: number;
   is_public: boolean;
   like_count: number;
   comment_count: number;

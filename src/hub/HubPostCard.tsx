@@ -115,7 +115,7 @@ export default function HubPostCard({ post, onChange, openComments = false }: { 
       {editing
         ? <PostEditor content={post.content} isPublic={post.is_public} hasMedia={post.media_urls.length > 0} forCircle={Boolean(post.circle)} people={people} onSave={saveEdit} onCancel={() => setEditing(false)} />
         : post.content && <RichText text={post.content} mentions={post.mentions} />}
-      <MediaGrid urls={post.media_urls} />
+      <MediaGrid urls={post.media_urls} pending={post.pending_media} since={post.created_at} />
 
       <div className="flex gap-4 border-t border-ink-100 pt-2 text-sm text-ink-600">
         <ReactionBar post={post} onReact={(type) => void react(type)} />

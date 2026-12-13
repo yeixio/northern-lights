@@ -11,6 +11,7 @@ import { t } from "../../lib/i18n";
 import VideoTile from "../../components/VideoTile";
 import UploadBar from "../../components/UploadBar";
 import type { UploadProgress } from "../../lib/upload";
+import { sendInBackground, sendsInBackground } from "../background";
 
 /** One album's photos and videos, and adding to it. /album?site=<site url>&id=<album id> */
 export default function HubAlbum() {
@@ -22,6 +23,7 @@ export default function HubAlbum() {
   const [open, setOpen] = useState<Media | null>(null);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<UploadProgress | null>(null);
+  const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const canEdit = Boolean(site && album && (album.owner_id === site.user.id || site.user.is_admin));
 
@@ -46,6 +48,12 @@ export default function HubAlbum() {
     if (!site || files.length === 0) return;
     setBusy(true);
     await run(async () => {
+      if (sendsInBackground(site)) {
+        // The phone sends them, even with the app closed; the site adds each one when it arrives.
+        await sendInBackground(site, files, { album: id! }, setProgress);
+        setSending(true);
+        return;
+      }
       const items = await uploadEach(site, files, setProgress);
       await call(site, "POST", `/api/albums/${id}/media`, { items });
     });
@@ -83,6 +91,9 @@ export default function HubAlbum() {
         </div>
       </div>
       <UploadBar progress={progress} />
+      {sending && !progress && (
+        <p className="text-sm text-ink-500" role="status">{t("Sending in the background. You can close the app; they'll show up here as they arrive.")}</p>
+      )}
       {error && <p className="text-sm text-rose-600">{error}</p>}
       {album.media.length === 0 && <p className="py-8 text-center text-ink-500">{t("No photos yet. Add the first ones!")}</p>}
       <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4">

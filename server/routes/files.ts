@@ -9,6 +9,7 @@ import { NO_AI, photoProtection, siteProtection } from "../protection.js";
 import { queuePoison } from "../poison.js";
 import { validFileSignature } from "../signing.js";
 import { readMultipart, type SpooledFile } from "../multipart.js";
+import { queueVideo, WAITING } from "../videos.js";
 import type { Storage } from "../storage.js";
 
 const ALLOWED = /^(image\/(jpeg|png|gif|webp|avif|heic|heif)|video\/(mp4|webm|quicktime))$/;
@@ -109,6 +110,8 @@ export async function saveUpload(db: DB, storage: Storage, ownerId: string, file
     const key = `${crypto.randomUUID()}.${EXT[file.type]}`;
     await storage.putFile(key, file.path, file.type);
     await db.insertInto("files").values({ key, owner_id: ownerId, mime: file.type, size: file.size, created_at: now() }).execute();
+    // Made ready for the web in the background, one video at a time (server/videos.ts).
+    if (file.type.startsWith("video/")) queueVideo(db, storage, key);
     return { key, url: `/files/${key}`, type: file.type.startsWith("video/") ? "video" as const : "image" as const };
   }
   // Turned the right way up, smaller and without location data, one photo at a time (server/images.ts).
@@ -179,8 +182,10 @@ export const fileRoutes = (storage: Storage) => new Hono<AppEnv>()
     // Members see every file; the app uses signed links (server/signing.ts).
     const member = c.get("user") !== null || (await validFileSignature(db, key, c.req.query("exp"), c.req.query("sig")));
     if (!member && !(await isPublicFile(db, key))) return c.notFound();
+    // A video waiting to be converted is replaced under the same address, so nothing may keep the old one.
+    const replacing = meta.mime.startsWith("video/") && meta.web_video === WAITING;
     const headers: Record<string, string> = {
-      "Cache-Control": member ? "private, max-age=86400" : "public, max-age=3600",
+      "Cache-Control": replacing ? "no-store" : member ? "private, max-age=86400" : "public, max-age=3600",
       "X-Content-Type-Options": "nosniff",
       "Content-Security-Policy": "default-src 'none'; sandbox",
     };

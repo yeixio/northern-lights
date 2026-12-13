@@ -38,6 +38,18 @@ export const config = {
    */
   maxVideoBytes: Number(env.MAX_VIDEO_MB ?? 500) * 1024 * 1024,
   /**
+   * Videos are converted for the web after upload (server/videos.ts):
+   * H.264 MP4 up to VIDEO_MAX_PX (1080p), without their metadata, replacing
+   * the original. OPTIMIZE_VIDEOS=false keeps them exactly as uploaded.
+   */
+  videos: {
+    optimize: env.OPTIMIZE_VIDEOS !== "false",
+    maxPx: Number(env.VIDEO_MAX_PX ?? 1920),
+    threads: Math.max(1, Number(env.VIDEO_THREADS ?? 1)),
+    timeoutMinutes: Number(env.VIDEO_TIMEOUT_MINUTES ?? 60),
+    ffmpeg: env.FFMPEG_PATH ?? "ffmpeg",
+  },
+  /**
    * Uploads are written here while they arrive, instead of being held in
    * memory, so a video can't use up the server's memory. On the data disk by
    * default, because /tmp is often small in containers.

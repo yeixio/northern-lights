@@ -116,5 +116,6 @@ class AppViewController: CAPBridgeViewController {
     override open func capacitorDidLoad() {
         bridge?.registerPluginInstance(SecureStorePlugin())
         bridge?.registerPluginInstance(ScreenGuardPlugin())
+        bridge?.registerPluginInstance(BackgroundUploadPlugin())
     }
 }

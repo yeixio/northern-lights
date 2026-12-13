@@ -7,8 +7,16 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     var window: UIWindow?
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        // Override point for customization after application launch.
+        BackgroundUploads.shared.wake()
         return true
+    }
+
+    /// iOS woke the app because background uploads finished (BackgroundUpload.swift).
+    func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String,
+                     completionHandler: @escaping () -> Void) {
+        guard identifier == BackgroundUploads.identifier else { return completionHandler() }
+        BackgroundUploads.shared.finishedEvents = completionHandler
+        BackgroundUploads.shared.wake()
     }
 
     func applicationWillResignActive(_ application: UIApplication) {

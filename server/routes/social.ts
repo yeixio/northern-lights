@@ -23,7 +23,7 @@ export function postQuery(db: DB, viewerId: string) {
     .leftJoin("circles", "circles.id", "posts.circle_id")
     .select([
       "posts.id", "posts.user_id", "posts.content", "posts.media_urls", "posts.is_public", "posts.mentions",
-      "posts.created_at", "posts.updated_at", "posts.circle_id", "circles.name as circle_name",
+      "posts.created_at", "posts.updated_at", "posts.circle_id", "posts.pending_media", "circles.name as circle_name",
       ...authorColumns,
       (eb) => eb.selectFrom("reactions").select(eb.fn.countAll<number>().as("n"))
         .whereRef("reactions.post_id", "=", "posts.id").as("like_count"),
@@ -56,6 +56,8 @@ export const serializePost = (p: PostRow) => {
     my_reaction: null as string | null,
     mentions: parseMentions(p.mentions),
     media_urls: JSON.parse(p.media_urls) as string[],
+    /** Photos and videos the app is still sending; they're added to media_urls as they arrive. */
+    pending_media: Number(p.pending_media),
     is_public: bool(p.is_public),
     liked: bool(p.liked),
     like_count: Number(p.like_count),
@@ -135,8 +137,11 @@ export const socialRoutes = new Hono<AppEnv>()
       media_urls: z.array(fileUrl).max(20).default([]),
       is_public: z.boolean().default(false),
       circle_id: z.string().nullable().optional(),
+      // How many photos and videos the app will send afterwards with POST /api/uploads?post=<id>.
+      pending_media: z.number().int().min(0).max(20).default(0),
     }).parse(await c.req.json());
-    if (!body.content.trim() && body.media_urls.length === 0) {
+    if (body.media_urls.length + body.pending_media > 20) throw new HTTPException(400, { message: "Too many files at once" });
+    if (!body.content.trim() && body.media_urls.length === 0 && body.pending_media === 0) {
       throw new HTTPException(400, { message: "Write something or add a photo" });
     }
     if (body.circle_id) {
@@ -150,6 +155,7 @@ export const socialRoutes = new Hono<AppEnv>()
     await db.insertInto("posts").values({
       id, user_id: user.id, content: body.content.trim(), media_urls: JSON.stringify(body.media_urls),
       is_public: body.is_public ? 1 : 0, mentions: JSON.stringify(mentions), circle_id: body.circle_id ?? null, created_at: t, updated_at: t,
+      pending_media: body.pending_media,
     }).execute();
     await notifyMentions(db, siteUrl(c), user.id, id, body.content.trim(), mentions);
     publish({ type: "posts" });
@@ -161,8 +167,12 @@ export const socialRoutes = new Hono<AppEnv>()
     const db = c.get("db");
     const post = await findPost(db, c.req.param("id"), user);
     if (post.user_id !== user.id) throw new HTTPException(403, { message: "Not your post" });
-    const body = z.object({ content: z.string().max(10_000).optional(), is_public: z.boolean().optional() })
-      .parse(await c.req.json());
+    const body = z.object({
+      content: z.string().max(10_000).optional(),
+      is_public: z.boolean().optional(),
+      // The app gives up on photos it couldn't send, so the post stops waiting for them.
+      pending_media: z.literal(0).optional(),
+    }).parse(await c.req.json());
     const hasMedia = (JSON.parse(post.media_urls) as string[]).length > 0;
     if (body.is_public && post.circle_id) throw new HTTPException(400, { message: "A post for a circle can't also be on the public page" });
     if (body.content !== undefined && !body.content.trim() && !hasMedia) {
@@ -174,6 +184,7 @@ export const socialRoutes = new Hono<AppEnv>()
       ...(body.content !== undefined && { content: body.content.trim() }),
       ...(mentions && { mentions: JSON.stringify(mentions) }),
       ...(body.is_public !== undefined && { is_public: body.is_public ? 1 : 0 }),
+      ...(body.pending_media === 0 && { pending_media: 0 }),
       // updated_at only moves when the words change, so it can show "edited".
       ...(textChanged && { updated_at: now() }),
     }).where("id", "=", post.id).execute();

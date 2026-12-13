@@ -10,6 +10,7 @@ import { t } from "../lib/i18n";
 import FilePreview from "../components/FilePreview";
 import UploadBar from "../components/UploadBar";
 import type { UploadProgress } from "../lib/upload";
+import { sendInBackground, sendsInBackground } from "./background";
 
 const LAST = "nl-hub-post-to";
 
@@ -54,11 +55,18 @@ export default function HubComposer({ sites, onPosted }: { sites: Site[]; onPost
     setBusy(true);
     setError(null);
     try {
-      let media_urls: string[] = [];
-      if (files.length) {
-        media_urls = (await uploadEach(site, files, setProgress)).map((u) => u.url);
+      if (files.length && sendsInBackground(site)) {
+        // The post goes up now; the phone sends its photos and videos after,
+        // even with the app closed, and they appear in it as they arrive.
+        const post = await call<{ id: string }>(site, "POST", "/api/posts", { content, media_urls: [], pending_media: files.length, ...(circleId && { circle_id: circleId }) });
+        await sendInBackground(site, files, { post: post.id }, setProgress);
+      } else {
+        let media_urls: string[] = [];
+        if (files.length) {
+          media_urls = (await uploadEach(site, files, setProgress)).map((u) => u.url);
+        }
+        await call(site, "POST", "/api/posts", { content, media_urls, ...(circleId && { circle_id: circleId }) });
       }
-      await call(site, "POST", "/api/posts", { content, media_urls, ...(circleId && { circle_id: circleId }) });
       try {
         localStorage.setItem(LAST, site.url);
       } catch {

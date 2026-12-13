@@ -607,6 +607,39 @@ describe("group chats and photos in messages", () => {
     return form;
   };
 
+  test("the app can send a post's photos in the background, after the post", async () => {
+    assert.ok((await friend.get("/.well-known/northern-lights")).data.features.includes("background-uploads"));
+    const made = await friend.post("/api/posts", { content: "", pending_media: 2 });
+    assert.equal(made.status, 201);
+    const id = made.data.id;
+    let post = (await friend.get(`/api/posts/${id}`)).data;
+    assert.deepEqual([post.media_urls, post.pending_media], [[], 2]);
+    // Only the author can send to it.
+    assert.equal((await admin.post(`/api/uploads?post=${id}`, png())).status, 404);
+    const [a] = (await friend.post(`/api/uploads?post=${id}`, png())).data;
+    const [b] = (await friend.post(`/api/uploads?post=${id}`, png())).data;
+    post = (await friend.get(`/api/posts/${id}`)).data;
+    assert.deepEqual([post.media_urls, post.pending_media], [[a.url, b.url], 0]);
+    assert.equal((await friend.post(`/api/uploads?post=${id}`, png())).status, 409, "not waiting for more");
+    // Giving up on the rest.
+    const other = (await friend.post("/api/posts", { content: "Two coming", pending_media: 2 })).data.id;
+    assert.equal((await friend.patch(`/api/posts/${other}`, { pending_media: 0 })).status, 200);
+    assert.equal((await friend.get(`/api/posts/${other}`)).data.pending_media, 0);
+    assert.equal((await friend.post("/api/posts", { content: "x", media_urls: [a.url], pending_media: 20 })).status, 400);
+    await friend.del(`/api/posts/${id}`);
+    await friend.del(`/api/posts/${other}`);
+  });
+
+  test("the app can send photos to an album in the background", async () => {
+    const album = (await friend.post("/api/albums", { title: "Sent later" })).data;
+    assert.equal((await friend.post("/api/uploads?album=nope", png())).status, 404);
+    const [up] = (await friend.post(`/api/uploads?album=${album.id}`, png())).data;
+    const got = (await friend.get(`/api/albums/${album.id}`)).data;
+    assert.deepEqual(got.media.map((m: any) => m.url.replace(/\?.*$/, "")), [up.url]);
+    assert.equal(got.cover_url?.replace(/\?.*$/, ""), up.url);
+    await friend.del(`/api/albums/${album.id}`);
+  });
+
   test("a message can carry photos, with or without words", async () => {
     const [up] = (await friend.post("/api/uploads", png())).data;
     assert.equal((await friend.post("/api/messages", { recipient_id: adminId, content: "  " })).status, 400);

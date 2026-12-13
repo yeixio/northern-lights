@@ -607,6 +607,12 @@ export const migrations: Record<string, Migration> = {
       await db.schema.alterTable("files").addColumn("web_video", "integer", (c) => c.notNull().defaultTo(0)).execute();
     },
   },
+  "2026_12_13_022_pending_media": {
+    async up(db: Kysely<any>) {
+      // Photos and videos the phone app is still sending in the background (POST /api/uploads?post=).
+      await db.schema.alterTable("posts").addColumn("pending_media", "integer", (c) => c.notNull().defaultTo(0)).execute();
+    },
+  },
 };
 
 export const migrationProvider: MigrationProvider = {

@@ -77,9 +77,24 @@ function Video({ url }: { url: string }) {
   );
 }
 
-export default function MediaGrid({ urls }: { urls: string[] }) {
-  if (urls.length === 0) return null;
-  const cols = urls.length === 1 ? "grid-cols-1" : "grid-cols-2";
+/** A photo or video the phone app is still sending, in its place on the post. */
+function OnItsWay() {
+  return (
+    <div className="flex aspect-video flex-col items-center justify-center gap-2 bg-ink-900 text-xs text-white/80" role="status">
+      <span className="h-2 w-2 animate-pulse rounded-full bg-primary-400" />
+      {t("A photo or video is on its way…")}
+    </div>
+  );
+}
+
+/** Tiles for files still being sent stop showing after a day: the phone must have given up. */
+const stillComing = (pending: number, since?: string) =>
+  pending > 0 && (!since || Date.now() - new Date(since).getTime() < 24 * 3600_000) ? pending : 0;
+
+export default function MediaGrid({ urls, pending = 0, since }: { urls: string[]; pending?: number; since?: string }) {
+  const waiting = stillComing(pending, since);
+  if (urls.length === 0 && waiting === 0) return null;
+  const cols = urls.length + waiting === 1 ? "grid-cols-1" : "grid-cols-2";
   return (
     <div className={`grid ${cols} gap-1 overflow-hidden rounded-lg`}>
       {urls.map((url) =>
@@ -91,6 +106,7 @@ export default function MediaGrid({ urls }: { urls: string[] }) {
           </a>
         ),
       )}
+      {Array.from({ length: waiting }, (_, i) => <OnItsWay key={`pending${i}`} />)}
     </div>
   );
 }

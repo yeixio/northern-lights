@@ -147,6 +147,8 @@ export interface PostsTable {
   circle_id: string | null;
   created_at: string;
   updated_at: string;
+  /** Photos and videos still on their way from the phone app (sent in the background). */
+  pending_media: Generated<number>;
 }
 
 export interface CirclesTable {

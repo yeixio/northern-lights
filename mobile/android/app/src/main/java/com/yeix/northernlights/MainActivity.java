@@ -10,6 +10,7 @@ public class MainActivity extends BridgeActivity {
         // Plugins that live in this project, not in an npm package.
         registerPlugin(SecureStorePlugin.class);
         registerPlugin(ScreenGuardPlugin.class);
+        registerPlugin(BackgroundUploadPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }

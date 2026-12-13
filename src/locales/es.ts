@@ -1093,6 +1093,11 @@ const es: Dictionary = {
   "the file": "el archivo",
   "Uploading {0} of {1}… {2}%": "Subiendo {0} de {1}… {2} %",
   "Uploading… {0}%": "Subiendo… {0} %",
+  "A photo or video is on its way…": "Una foto o un vídeo está en camino…",
+  "Sending {0} to {1}": "Enviando {0} a {1}",
+  "a photo": "una foto",
+  "Sending in the background. You can close the app; they'll show up here as they arrive.": "Enviando en segundo plano. Puedes cerrar la app; aparecerán aquí a medida que lleguen.",
+  "This post isn't waiting for more photos": "Esta publicación no espera más fotos",
 };
 
 export default es;

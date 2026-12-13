@@ -29,7 +29,14 @@ export const config = {
   /** Where "Get the app" QR codes and links point; the instance and a pairing code follow the #. */
   appLinkUrl: (env.APP_LINK_URL ?? "https://app.yeix.io/add").replace(/\/$/, ""),
   inviteDays: Number(env.INVITE_DAYS ?? 14),
+  /** The largest photo (or other upload that isn't a video). */
   maxUploadBytes: Number(env.MAX_UPLOAD_MB ?? 50) * 1024 * 1024,
+  /**
+   * The largest video. Videos go from the disk into storage without being
+   * read into memory, so they can be much bigger than photos; a minute of
+   * 4K from a phone is a few hundred MB.
+   */
+  maxVideoBytes: Number(env.MAX_VIDEO_MB ?? 500) * 1024 * 1024,
   /**
    * Uploads are written here while they arrive, instead of being held in
    * memory, so a video can't use up the server's memory. On the data disk by

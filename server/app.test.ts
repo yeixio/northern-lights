@@ -1973,14 +1973,36 @@ describe("big uploads", () => {
   test("a video over the limit is refused, and its part on disk removed", async () => {
     const file = path.join(tmp, "over.mp4");
     fs.writeFileSync(file, Buffer.alloc(3 * 1024 * 1024));
-    const max = config.maxUploadBytes;
-    config.maxUploadBytes = 1024 * 1024;
+    const max = [config.maxUploadBytes, config.maxVideoBytes];
+    config.maxUploadBytes = config.maxVideoBytes = 1024 * 1024;
     try {
       const up = await send(file, "video/mp4");
       assert.equal(up.status, 413);
       assert.match(up.data.error, /too large/);
     } finally {
-      config.maxUploadBytes = max;
+      [config.maxUploadBytes, config.maxVideoBytes] = max;
+    }
+    assert.deepEqual(spooled(), []);
+  });
+
+  test("videos may be bigger than photos", async () => {
+    // A 56 MB phone video was refused by the 50 MB limit meant for photos.
+    const video = path.join(tmp, "phone.mov");
+    const photo = path.join(tmp, "huge.jpg");
+    fs.writeFileSync(video, Buffer.alloc(3 * 1024 * 1024, 7));
+    fs.writeFileSync(photo, Buffer.alloc(3 * 1024 * 1024, 7));
+    const max = [config.maxUploadBytes, config.maxVideoBytes];
+    config.maxUploadBytes = 1024 * 1024;
+    config.maxVideoBytes = 4 * 1024 * 1024;
+    try {
+      const up = await send(video, "video/quicktime");
+      assert.equal(up.status, 201);
+      assert.equal(up.data[0].type, "video");
+      const big = await send(photo, "image/jpeg");
+      assert.equal(big.status, 413);
+      assert.match(big.data.error, /huge\.jpg is too large/);
+    } finally {
+      [config.maxUploadBytes, config.maxVideoBytes] = max;
     }
     assert.deepEqual(spooled(), []);
   });

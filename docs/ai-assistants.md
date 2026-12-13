@@ -58,10 +58,14 @@ it on.
 The page shows the address to give the assistant, which is your site's
 address followed by `/mcp`, like `https://family.example.org/mcp`.
 
-- **Claude** (claude.ai, the desktop and phone apps, Claude Code): Settings →
-  Connectors → Add custom connector. Paste the address and press Connect.
-- **ChatGPT**: Settings → Apps & Connectors → Advanced settings, turn on
-  Developer mode, then Create. Paste the address and choose OAuth.
+- **Claude** (claude.ai and the desktop app): Settings → Plugins → Add →
+  Custom connector. Paste the address and press Connect. It then appears under
+  Plugins with the Connectors filter. Claude Code can also add it with
+  `claude mcp add --transport http northern-lights <address>`.
+- **ChatGPT** (on the web): open [Plugins](https://chatgpt.com/plugins), press
+  **+**, then **Add custom MCP server**. Give it a name, paste the address as the
+  **Server URL**, choose **OAuth**, accept the warning and press **Create as a
+  plugin**. Then install the plugin before using it in a chat.
 - **Toskar**: Tools → MCP tool sources → Add. Paste the address and sign in.
 
 Each of them then opens your site, where you sign in as usual and see

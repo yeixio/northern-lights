@@ -158,11 +158,11 @@ function ConnectHelp({ url, onKey }: { url: string; onKey: () => void }) {
       <dl className="grid gap-4 text-sm sm:grid-cols-2">
         <div>
           <dt className="font-medium">Claude</dt>
-          <dd className="text-ink-600">{t("Settings → Connectors → Add custom connector. Paste the address, then Connect.")}</dd>
+          <dd className="text-ink-600">{t("Settings → Plugins → Add → Custom connector. Paste the address, then Connect.")}</dd>
         </div>
         <div>
           <dt className="font-medium">ChatGPT</dt>
-          <dd className="text-ink-600">{t("Settings → Apps & Connectors → Advanced settings: turn on Developer mode. Then Create, paste the address and choose OAuth.")}</dd>
+          <dd className="text-ink-600">{t("Plugins → + → Add custom MCP server. Paste the address as the Server URL, choose OAuth, then Create as a plugin and install it.")}</dd>
         </div>
         <div>
           <dt className="font-medium">Toskar</dt>

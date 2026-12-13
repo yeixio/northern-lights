@@ -42,7 +42,7 @@ ingress:
   className: ""
   annotations: {}
     # cert-manager.io/cluster-issuer: letsencrypt
-    # nginx.ingress.kubernetes.io/proxy-body-size: "64m"
+    # nginx.ingress.kubernetes.io/proxy-body-size: "520m"  # videos up to MAX_VIDEO_MB (500)
   hosts:
     - host: family.example.com
       paths:

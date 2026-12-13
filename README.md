@@ -286,7 +286,8 @@ All settings are environment variables (or lines in `.env`). Everything is optio
 | `SMTP_URL` | off | e.g. `smtps://user:pass@smtp.example.com:465`. Turns on invite and reset emails. Admins can also set up email in **Site settings** instead; this wins when both are set. |
 | `MAIL_FROM` | `Northern Lights <no-reply@localhost>` | Sender for emails sent with `SMTP_URL` |
 | `STORAGE` | `local` | `local` or `s3` |
-| `MAX_UPLOAD_MB` | `50` | Largest photo or video allowed |
+| `MAX_UPLOAD_MB` | `50` | Largest photo allowed |
+| `MAX_VIDEO_MB` | `500` | Largest video allowed. Videos are written to disk as they arrive, so they don't need memory. A proxy in front of the site needs to accept bodies this big (nginx `client_max_body_size`) |
 | `UPLOAD_TMP_DIR` | `$DATA_DIR/tmp` | Where uploads are written while they arrive, so big videos never sit in memory |
 | `OPTIMIZE_PHOTOS` | `true` | Photos are kept the way Facebook keeps them: recompressed, turned the right way up, and without their EXIF data (where they were taken, the camera's serial number). A phone photo goes from about 4 MB to about 0.6 MB. `false` keeps every photo exactly as uploaded. To do the same for photos uploaded before, see [Shrinking older photos](#shrinking-older-photos). |
 | `PHOTO_MAX_PX` | `2560` | Photos are kept at most this many pixels wide or tall. `0` keeps their size but still recompresses them and removes their metadata. |

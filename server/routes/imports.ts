@@ -5,10 +5,9 @@ import { requireUser, type AppEnv } from "../auth.js";
 import { newId, now, type DB } from "../db/index.js";
 import type { ImportsTable } from "../db/schema.js";
 import { publish } from "../events.js";
-import { config } from "../config.js";
 import { readMultipart } from "../multipart.js";
 import type { Storage } from "../storage.js";
-import { fileKey, saveUpload } from "./files.js";
+import { fileKey, maxAnyUpload, saveUpload } from "./files.js";
 import { fileUrlSchema as fileUrl } from "../signing.js";
 
 // Importing from another site (today: a Facebook "Download Your Information"
@@ -67,7 +66,7 @@ export const importRoutes = (storage: Storage) => new Hono<AppEnv>()
   .post("/imports/files", async (c) => {
     const user = requireUser(c);
     const db = c.get("db");
-    const form = await readMultipart(c.req.raw, config.maxUploadBytes, 1);
+    const form = await readMultipart(c.req.raw, maxAnyUpload(), 1);
     try {
       const key = sourceKey.parse(form.fields.key);
       const upload = form.files.find((f) => f.field === "file");

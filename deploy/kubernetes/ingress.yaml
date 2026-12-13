@@ -7,8 +7,8 @@ metadata:
   name: northern-lights
   annotations:
     # cert-manager.io/cluster-issuer: letsencrypt
-    # Allow large photo and video uploads (ingress-nginx).
-    nginx.ingress.kubernetes.io/proxy-body-size: "64m"
+    # Allow large photo and video uploads (ingress-nginx): MAX_VIDEO_MB is 500.
+    nginx.ingress.kubernetes.io/proxy-body-size: "520m"
 spec:
   # ingressClassName: nginx
   rules:

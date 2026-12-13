@@ -89,6 +89,10 @@ export async function dropAllProtected(db: DB, storage: Storage) {
  */
 const COPIES_SHARE = 0.35;
 
+/** The largest upload of this type: videos may be bigger than photos. */
+export const maxBytesFor = (mime: string) => (mime.startsWith("video/") ? config.maxVideoBytes : config.maxUploadBytes);
+export const maxAnyUpload = () => Math.max(config.maxUploadBytes, config.maxVideoBytes);
+
 const storageFull = () => new HTTPException(507, { message: "This site's storage is full. Remove some photos or videos, or ask the site's admin about more space." });
 
 /**
@@ -99,7 +103,7 @@ const storageFull = () => new HTTPException(507, { message: "This site's storage
  */
 export async function saveUpload(db: DB, storage: Storage, ownerId: string, file: SpooledFile) {
   if (!ALLOWED.test(file.type)) throw new HTTPException(415, { message: `${file.name}: only photos and videos are allowed` });
-  if (file.size > config.maxUploadBytes) throw new HTTPException(413, { message: `${file.name} is too large` });
+  if (file.size > maxBytesFor(file.type)) throw new HTTPException(413, { message: `${file.name} is too large` });
   if (!canResize(file.type) && !/^image\/hei[cf]$/.test(file.type)) {
     if (config.storageQuotaBytes > 0 && (await storageUsed(db)) + file.size > config.storageQuotaBytes) throw storageFull();
     const key = `${crypto.randomUUID()}.${EXT[file.type]}`;
@@ -151,7 +155,7 @@ export const uploadRoutes = (storage: Storage) => new Hono<AppEnv>()
   .post("/uploads", async (c) => {
     const user = requireUser(c);
     // Written to disk as it arrives, then stored one file at a time.
-    const form = await readMultipart(c.req.raw, config.maxUploadBytes);
+    const form = await readMultipart(c.req.raw, maxAnyUpload());
     try {
       const files = form.files.filter((f) => f.field === "file");
       if (files.length === 0) throw new HTTPException(400, { message: "No file uploaded" });

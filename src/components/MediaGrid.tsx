@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { sized } from "../lib/media";
+import { posterOf, sized } from "../lib/media";
 import { t } from "../lib/i18n";
 
 const isVideo = (url: string) => /\.(mp4|webm|mov|m4v)(\?|$)/i.test(url); // signed links end in ?exp=…
@@ -17,16 +17,21 @@ const statusUrl = (url: string) => `${url}${url.includes("?") ? "&" : "?"}status
 function Video({ url }: { url: string }) {
   const [status, setStatus] = useState<Status | null>(null);
   const [version, setVersion] = useState(0);
+  const [posterTry, setPosterTry] = useState(0);
   useEffect(() => {
     let stop = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let wasBusy = false;
+    let last: Status["state"] | null = null;
     async function check() {
       try {
         const res = await fetch(statusUrl(url), { credentials: "include" });
         if (!res.ok) return; // an older site: nothing to show
         const s = (await res.json()) as Status;
         if (stop) return;
+        // The poster is made when converting starts: ask for it again then, and once done.
+        if (last && last !== s.state) setPosterTry((n) => n + 1);
+        last = s.state;
         setStatus(s);
         if (s.state === "done") {
           if (wasBusy) setVersion((v) => v + 1); // load the web copy
@@ -49,7 +54,7 @@ function Video({ url }: { url: string }) {
   const percent = busy?.state === "converting" ? busy.percent : 0;
   return (
     <div className="relative">
-      <video key={version} src={url} controls playsInline preload="metadata" className="max-h-[32rem] w-full bg-black object-contain" />
+      <video key={version} src={url} poster={posterOf(url, posterTry)} controls playsInline preload="metadata" className="max-h-[32rem] w-full bg-black object-contain" />
       {busy && (
         <div className="space-y-1 bg-black/80 px-3 py-2 text-xs text-white" role="status">
           <div className="flex items-center justify-between gap-2">

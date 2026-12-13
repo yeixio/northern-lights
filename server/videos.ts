@@ -182,6 +182,9 @@ async function convert(db: DB, storage: Storage, key: string) {
     const timeout = config.videos.timeoutMinutes * 60_000;
     const { hdr, seconds } = await probe(input);
     progress.set(key, 0);
+    // The poster first: it takes a moment, and the post shows it while the video converts.
+    const posterSize = await storePoster(storage, key, input, seconds, hdr);
+    if (posterSize > 0) await countPoster(db, key, posterSize);
     const onTime = (done: number) => {
       if (seconds > 0) progress.set(key, Math.min(99, Math.round((done / seconds) * 100)));
     };
@@ -194,7 +197,10 @@ async function convert(db: DB, storage: Storage, key: string) {
     }
     const size = (await fs.promises.stat(output)).size;
     // Deleted while it was being converted: don't bring it back.
-    if (!(await db.selectFrom("files").select("key").where("key", "=", key).executeTakeFirst())) return;
+    if (!(await db.selectFrom("files").select("key").where("key", "=", key).executeTakeFirst())) {
+      await storage.remove(posterKey(key)).catch(() => undefined);
+      return;
+    }
     await storage.putFile(key, output, "video/mp4");
     await db.updateTable("files").set({ mime: "video/mp4", size, web_video: DONE }).where("key", "=", key).execute();
     console.log(`[videos] ${key} is ready for the web: ${mb(row.size)} → ${mb(size)} in ${Math.round((Date.now() - started) / 1000)} s${hdr ? " (HDR mapped to SDR)" : ""}`);
@@ -205,3 +211,95 @@ async function convert(db: DB, storage: Storage, key: string) {
 }
 
 const mb = (n: number) => `${(n / 1024 / 1024).toFixed(1)} MB`;
+
+// The poster: a still from the video, shown before it plays and on album
+// tiles, so a video doesn't look like an empty black box. It is made when
+// the video is converted, or the first time it is asked for (videos from
+// before posters, or kept as they came). Stored next to the video and
+// removed with it (removeVariants in server/images.ts).
+
+export const posterKey = (key: string) => `${key}.poster.jpg`;
+
+/** The ffmpeg arguments for the poster: one frame, at most 960 px, as JPEG. */
+export function posterArgs(input: string, output: string, seconds: number, hdr: boolean) {
+  const tonemap = "zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,";
+  // A second in, past a fade from black, unless the video is shorter than that.
+  const at = seconds >= 2 ? 1 : 0;
+  return [
+    "-hide_banner", "-nostdin", "-y", "-loglevel", "error", "-threads", "1", "-ss", String(at), "-i", input,
+    "-map", "0:v:0", "-frames:v", "1", "-map_metadata", "-1",
+    "-vf", `${hdr ? tonemap : ""}scale=w='min(960,iw)':h='min(960,ih)':force_original_aspect_ratio=decrease,format=yuvj420p`,
+    "-q:v", "4", "-f", "image2", output,
+  ];
+}
+
+/** Makes the poster from a video file on disk and stores it; returns its size, or 0 if it couldn't. */
+async function storePoster(storage: Storage, key: string, video: string, seconds: number, hdr: boolean) {
+  const out = `${video}.poster.jpg`;
+  try {
+    try {
+      await run(posterArgs(video, out, seconds, hdr), 60_000);
+    } catch (err) {
+      if (!hdr) throw err;
+      await run(posterArgs(video, out, seconds, false), 60_000);
+    }
+    const data = await fs.promises.readFile(out);
+    if (data.length === 0) return 0;
+    await storage.put(posterKey(key), data, "image/jpeg");
+    return data.length;
+  } catch (err) {
+    console.warn(`[videos] couldn't make a poster for ${key}:`, (err as Error)?.message ?? err);
+    return 0;
+  } finally {
+    await fs.promises.rm(out, { force: true });
+  }
+}
+
+/** The poster counts toward the site's storage, like a photo's smaller copies. */
+const countPoster = (db: DB, key: string, size: number) =>
+  db.updateTable("files").set((eb) => ({ copies_size: eb("copies_size", "+", size) })).where("key", "=", key).execute();
+
+const posters = new Map<string, Promise<boolean>>();
+let posterTurn: Promise<unknown> = Promise.resolve();
+
+/**
+ * Makes sure a video has a poster, making one if it has none yet (one at a
+ * time). False while the video is still waiting to be converted (that makes
+ * it), or when there is no ffmpeg or the video can't be read.
+ */
+export function ensurePoster(db: DB, storage: Storage, key: string): Promise<boolean> {
+  const busy = posters.get(key);
+  if (busy) return busy;
+  const job = (async () => {
+    const stored = await storage.get(posterKey(key), { start: 0, end: 0 }).catch(() => null);
+    if (stored) {
+      await stored.cancel().catch(() => undefined);
+      return true;
+    }
+    const row = await db.selectFrom("files").select(["mime", "web_video"]).where("key", "=", key).executeTakeFirst();
+    if (!row || !row.mime.startsWith("video/")) return false;
+    if (row.web_video === WAITING && config.videos.optimize) return false;
+    if (!(await hasFfmpeg())) return false;
+    const mine = posterTurn.then(() => makePosterNow(storage, key));
+    posterTurn = mine.catch(() => undefined);
+    const size = await mine;
+    if (size > 0) await countPoster(db, key, size);
+    return size > 0;
+  })().finally(() => posters.delete(key));
+  posters.set(key, job);
+  return job;
+}
+
+async function makePosterNow(storage: Storage, key: string) {
+  await fs.promises.mkdir(config.uploadTmpDir, { recursive: true });
+  const file = path.join(config.uploadTmpDir, `${randomUUID()}.video.in`);
+  try {
+    const video = await storage.get(key);
+    if (!video) return 0;
+    await pipeline(Readable.fromWeb(video as import("node:stream/web").ReadableStream), fs.createWriteStream(file));
+    const { hdr, seconds } = await probe(file);
+    return await storePoster(storage, key, file, seconds, hdr);
+  } finally {
+    await fs.promises.rm(file, { force: true });
+  }
+}

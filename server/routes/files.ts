@@ -9,7 +9,7 @@ import { NO_AI, photoProtection, siteProtection } from "../protection.js";
 import { queuePoison } from "../poison.js";
 import { validFileSignature } from "../signing.js";
 import { readMultipart, type SpooledFile } from "../multipart.js";
-import { DONE, queueVideo, videoStatus, WAITING } from "../videos.js";
+import { DONE, ensurePoster, posterKey, queueVideo, videoStatus, WAITING } from "../videos.js";
 import type { Storage } from "../storage.js";
 
 const ALLOWED = /^(image\/(jpeg|png|gif|webp|avif|heic|heif)|video\/(mp4|webm|quicktime))$/;
@@ -185,6 +185,21 @@ export const fileRoutes = (storage: Storage) => new Hono<AppEnv>()
     // ?status=1: whether a video is still being made ready for the web (the bar on its post).
     if (c.req.query("status") !== undefined) {
       return c.json(await videoStatus(meta.mime.startsWith("video/") ? meta.web_video : DONE, key), 200, { "Cache-Control": "no-store" });
+    }
+    // ?poster=1: a still from a video, for before it plays (server/videos.ts).
+    if (c.req.query("poster") !== undefined) {
+      if (!meta.mime.startsWith("video/") || !(await ensurePoster(db, storage, key))) return c.notFound();
+      const still = await storage.get(posterKey(key));
+      if (!still) return c.notFound();
+      return new Response(still, {
+        headers: {
+          "Content-Type": "image/jpeg",
+          "Cache-Control": member ? "private, max-age=86400" : "public, max-age=3600",
+          "X-Content-Type-Options": "nosniff",
+          "Content-Security-Policy": "default-src 'none'; sandbox",
+          ...((await siteProtection(db)).no_ai ? { "X-Robots-Tag": NO_AI } : {}),
+        },
+      });
     }
     // A video waiting to be converted is replaced under the same address, so nothing may keep the old one.
     const replacing = meta.mime.startsWith("video/") && meta.web_video === WAITING;

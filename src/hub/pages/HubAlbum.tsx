@@ -8,6 +8,7 @@ import type { AlbumWithMedia, Media } from "../../lib/types";
 import SiteBadge from "../SiteBadge";
 import { abs, call, uploadEach, useSites } from "../sites";
 import { t } from "../../lib/i18n";
+import VideoTile from "../../components/VideoTile";
 
 /** One album's photos and videos, and adding to it. /album?site=<site url>&id=<album id> */
 export default function HubAlbum() {
@@ -84,7 +85,7 @@ export default function HubAlbum() {
         {album.media.map((m) => (
           <button key={m.id} className="aspect-square overflow-hidden rounded-lg bg-ink-200" onClick={() => setOpen(m)}>
             {m.type === "video"
-              ? <video src={m.url} className="h-full w-full object-cover" muted />
+              ? <VideoTile url={m.url} className="h-full w-full object-cover" />
               : <img src={sized(m.url, 480)} alt={m.caption ?? ""} loading="lazy" className="h-full w-full object-cover" />}
           </button>
         ))}

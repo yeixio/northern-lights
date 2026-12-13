@@ -5,6 +5,7 @@ import { api } from "../lib/api";
 import { sized } from "../lib/media";
 import type { Media, Post } from "../lib/types";
 import { t, tn } from "../lib/i18n";
+import VideoTile from "./VideoTile";
 
 interface Day {
   date: string;
@@ -76,7 +77,7 @@ export default function Memories() {
           {day.photos.map((m) => (
             <Link key={m.id} to={`/app/albums/${m.album_id}`} className="group relative aspect-square overflow-hidden rounded-md bg-ink-200" title={m.caption ?? ago(m.created_at)}>
               {m.type === "video"
-                ? <video src={m.url} muted className="h-full w-full object-cover" />
+                ? <VideoTile url={m.url} className="h-full w-full object-cover" />
                 : <img src={sized(m.url, 480)} alt={m.caption ?? ""} loading="lazy" className="h-full w-full object-cover" />}
               <span className="absolute inset-x-0 bottom-0 bg-black/50 px-1 py-0.5 text-center text-[10px] text-white">{ago(m.created_at)}</span>
             </Link>

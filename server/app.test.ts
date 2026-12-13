@@ -2045,6 +2045,40 @@ describe("big uploads", () => {
     const tags = JSON.stringify(probe.format.tags ?? {});
     assert.ok(!/58\.3005|location|Apple/i.test(tags), tags);
     assert.ok(row.size < fs.statSync(phone).size, "the web copy is smaller");
+    // Its poster: a still at most 960 px, without the metadata.
+    const poster = await fetch(base + up.data[0].url + "?poster=1", { headers: { cookie: admin.cookie() } });
+    assert.equal(poster.status, 200);
+    assert.equal(poster.headers.get("content-type"), "image/jpeg");
+    const still = Buffer.from(await poster.arrayBuffer());
+    const sharp = (await import("sharp")).default;
+    const meta = await sharp(still).metadata();
+    assert.deepEqual([meta.format, meta.width, meta.height], ["jpeg", 960, 540]);
+    assert.ok(!meta.exif && !meta.xmp);
+    assert.deepEqual(await spooled(), []);
+  });
+
+  test("a video kept as it came gets its poster the first time it is asked for", async () => {
+    const { execFileSync } = await import("node:child_process");
+    const clip = path.join(tmp, "clip.mp4");
+    execFileSync("ffmpeg", ["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30:duration=1",
+      "-c:v", "mpeg4", clip]);
+    const was = config.videos.optimize;
+    config.videos.optimize = false;
+    try {
+      const up = await send(clip, "video/mp4");
+      assert.equal(up.status, 201);
+      const ask = () => fetch(base + up.data[0].url + "?poster=1", { headers: { cookie: admin.cookie() } });
+      const [a, b] = await Promise.all([ask(), ask()]);
+      assert.deepEqual([a.status, b.status], [200, 200]);
+      const meta = await (await import("sharp")).default(Buffer.from(await a.arrayBuffer())).metadata();
+      assert.deepEqual([meta.width, meta.height], [640, 360]);
+      await b.arrayBuffer();
+      const key = up.data[0].url.slice("/files/".length);
+      const row = await db.selectFrom("files").select("copies_size").where("key", "=", key).executeTakeFirstOrThrow();
+      assert.ok(row.copies_size > 0, "the poster counts toward storage, once");
+    } finally {
+      config.videos.optimize = was;
+    }
     assert.deepEqual(await spooled(), []);
   });
 
@@ -2058,6 +2092,8 @@ describe("big uploads", () => {
     assert.deepEqual([row.mime, row.web_video], ["video/mp4", FAILED]);
     const back = await fetch(base + up.data[0].url, { headers: { cookie: admin.cookie() } });
     assert.deepEqual(Buffer.from(await back.arrayBuffer()), Buffer.alloc(64 * 1024, 3));
+    const poster = await fetch(base + up.data[0].url + "?poster=1", { headers: { cookie: admin.cookie() } });
+    assert.equal(poster.status, 404, "no poster, and the page shows the video itself");
     assert.deepEqual(await spooled(), []);
   });
 

@@ -6,6 +6,7 @@ import { api } from "../../lib/api";
 import type { AlbumWithMedia, Media } from "../../lib/types";
 import Spinner from "../../components/Spinner";
 import { t } from "../../lib/i18n";
+import VideoTile from "../../components/VideoTile";
 
 /** Read-only public album page. */
 export default function AlbumView() {
@@ -31,7 +32,7 @@ export default function AlbumView() {
         {album.media.map((m) => (
           <button key={m.id} onClick={() => setOpen(m)} className="aspect-square overflow-hidden rounded-lg bg-ink-200">
             {m.type === "video"
-              ? <video src={m.url} className="h-full w-full object-cover" muted />
+              ? <VideoTile url={m.url} className="h-full w-full object-cover" />
               : <img src={sized(m.url, 480)} alt={m.caption ?? ""} loading="lazy" className="h-full w-full object-cover" />}
           </button>
         ))}

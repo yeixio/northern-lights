@@ -11,7 +11,7 @@ IMAGE=nl-poison-service:try
 NAME=nl-poison-try
 PORT=18080
 TOKEN=try-$RANDOM$RANDOM
-OUT=$(mktemp -d)
+OUT=${TRY_OUT:-$(mktemp -d)}; mkdir -p "$OUT"
 trap 'docker logs "$NAME" > "$OUT/service.log" 2>&1 || true; docker rm -f "$NAME" >/dev/null 2>&1 || true' EXIT
 
 report() { echo "$1" | tee -a "$OUT/report.txt"; }

@@ -110,6 +110,11 @@ pictures there on the first photo. Then, in **Site settings**, turn on
 **Poison photos against AI training**, enter `http://<that machine>:8080/protect`
 and the token, and press **Test the service**.
 
+To check the GPU machine before connecting a site, run
+`bash deploy/poison-service/try.sh` there from a checkout of this repository.
+It builds the service, poisons a picture twice and prints how long each step
+took and how visible the noise is.
+
 If the service is on a private address (your home network, `10.x`, `192.168.x`),
 set `POISON_PRIVATE_URLS=true` on the Northern Lights server. It is off so that
 on hosted sites an admin can't make the server call addresses inside its own

@@ -1,17 +1,15 @@
 name: Poison service (GPU)
 
 # Builds deploy/poison-service and poisons one picture on a self-hosted runner
-# with an NVIDIA GPU, then reports how it went on the pull request. Runs only
-# by hand, or on pull requests that change the service. The runner label comes
+# with an NVIDIA GPU. Runs only by hand: this repository is public, and a
+# self-hosted runner has to be opened to public repositories in its runner
+# group first. Without that, use deploy/poison-service/try.sh on the GPU
+# machine itself. The runner label comes
 # from the GPU_RUNS_ON repository variable (JSON), and is otherwise the
 # home GPU machine, labelled toskar-models.
 
 on:
   workflow_dispatch:
-  pull_request:
-    paths:
-      - deploy/poison-service/**
-      - .github/workflows/poison-service.yml
 
 permissions:
   contents: read

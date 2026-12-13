@@ -34,10 +34,12 @@ const app = createApp(db, storage, { serveClient: true });
 
 const kind = config.databaseUrl.startsWith("postgres") ? "Postgres" : "SQLite";
 const mail = { env: "on (SMTP_URL)", site: "on (Site settings)", off: "off (invite links are shown instead)" }[await mailSource(db)];
-serve({ fetch: app.fetch, port: config.port, hostname: config.host }, (info) => {
+const server = serve({ fetch: app.fetch, port: config.port, hostname: config.host }, (info) => {
   console.log(`Northern Lights listening on http://localhost:${info.port}`);
   console.log(`  database: ${kind}   storage: ${config.storage.driver}   email: ${mail}   encryption at rest: ${vaultOf(db).on ? "on" : "off"}`);
 });
+// Node ends a request after 5 minutes; a big video over a slow connection takes longer.
+(server as import("node:http").Server).requestTimeout = 60 * 60 * 1000;
 
 startReminders(db);
 startBackups(db, storage);

@@ -17,6 +17,10 @@ on:
         description: Pull request or issue number to post the report on (optional)
         required: false
         default: ""
+      hsa_override:
+        description: On AMD, HSA_OVERRIDE_GFX_VERSION (e.g. 11.0.0 for RX 7000) for cards or systems ROCm doesn't detect on its own
+        required: false
+        default: ""
       hip_devices:
         description: On AMD, which GPUs Mist may use (HIP_VISIBLE_DEVICES, e.g. 0). Empty means all
         required: false
@@ -42,6 +46,7 @@ jobs:
         run: TRY_OUT="$RUNNER_TEMP/out" bash deploy/poison-service/try.sh
         env:
           HIP_VISIBLE_DEVICES: ${{ inputs.hip_devices }}
+          HSA_OVERRIDE_GFX_VERSION: ${{ inputs.hsa_override }}
 
       - uses: actions/upload-artifact@v4
         if: always()

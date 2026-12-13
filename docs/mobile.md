@@ -64,14 +64,19 @@ It then tags `main` as `app-vX.Y.Z` and:
   `PLAY_RELEASE_TRACK` can send releases to another track (such as `beta`).
   The bundle is also attached to the run.
 
-The app says in its `Info.plist` that it uses encryption
-(`ITSAppUsesNonExemptEncryption`, for secret chats), so Apple holds each build,
+The app uses non-exempt encryption (secret chats), so Apple holds each build,
 TestFlight included, until it has export compliance answers. After every
-upload, `mobile/scripts/declare-encryption.py` files the answers in
-`packaging/appstore/encryption.json` (standard algorithms only, from
-open-source libraries, no proprietary cryptography, sold in France) the
-first time, and links each new build to that declaration. Changing an answer
-there files a new declaration.
+upload, `mobile/scripts/declare-encryption.py` marks the build as using
+encryption, files the answers in `packaging/appstore/encryption.json`
+(standard algorithms only, from open-source libraries, no proprietary
+cryptography, sold in France) the first time, and links each new build to
+that declaration. Changing an answer there files a new declaration.
+
+`Info.plist` leaves out `ITSAppUsesNonExemptEncryption`: App Store Connect
+refuses an upload that sets it without the export compliance code Apple
+issues once it approves a declaration (error 90592). Before archiving,
+`package-ios.sh` looks for that code and, when there is one, writes both
+`ITSAppUsesNonExemptEncryption` and `ITSEncryptionExportComplianceCode`.
 
 A version with a suffix, such as `1.2.0-beta.1`, is a pre-release: it goes to
 TestFlight and Play's internal testing track only and isn't submitted.

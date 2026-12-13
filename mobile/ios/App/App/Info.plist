@@ -33,8 +33,6 @@
 			</array>
 		</dict>
 	</array>
-	<key>ITSAppUsesNonExemptEncryption</key>
-	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>Take photos and videos to post or send, and scan safety number QR codes in secret chats.</string>
 	<key>NSMicrophoneUsageDescription</key>

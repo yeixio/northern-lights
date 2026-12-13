@@ -73,12 +73,12 @@ done
 report "Start, including the first model download: $(( $(date +%s) - start )) s"
 
 report "GPUs PyTorch sees (Mist uses the first): $(docker exec "$NAME" python -c "
-import torch
+import os, torch
 try:
     torch.cuda.init()
     print('; '.join(torch.cuda.get_device_name(i) for i in range(torch.cuda.device_count())))
 except Exception as e:
-    print(f'none (torch {torch.__version__}, HIP {torch.version.hip}: {e})')
+    print(f'none (torch {torch.__version__}, HIP {torch.version.hip}: {e}; HSA_OVERRIDE_GFX_VERSION={os.environ.get(\"HSA_OVERRIDE_GFX_VERSION\", \"unset\")})')
 " 2>&1 | tail -1)"
 
 code=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: image/png' \

@@ -7,9 +7,9 @@
 # (RX 6000) or 11.0.0 (RX 7000).
 FROM python:3.10-slim
 RUN apt-get update && apt-get install -y --no-install-recommends git libgl1 libglib2.0-0 && rm -rf /var/lib/apt/lists/*
-ARG ROCM=rocm6.3
+ARG ROCM=rocm6.2
 # torch from PyTorch's ROCm index; its small dependencies (and their build tools) from PyPI.
-RUN pip install --no-cache-dir "torch==2.7.1+$ROCM" "torchvision==0.22.1+$ROCM" \
+RUN pip install --no-cache-dir "torch==2.5.1+$ROCM" "torchvision==0.20.1+$ROCM" \
       --index-url https://pypi.org/simple --extra-index-url "https://download.pytorch.org/whl/$ROCM" \
  && python -c "import torch; assert torch.version.hip, 'not a ROCm build of torch'"
 COPY constraints.txt /tmp/constraints.txt

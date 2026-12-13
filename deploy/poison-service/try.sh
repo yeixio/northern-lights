@@ -72,7 +72,14 @@ until curl -fs "http://127.0.0.1:$PORT/health" >/dev/null; do
 done
 report "Start, including the first model download: $(( $(date +%s) - start )) s"
 
-report "GPUs PyTorch sees (Mist uses the first): $(docker exec "$NAME" python -c "import torch; print('; '.join(torch.cuda.get_device_name(i) for i in range(torch.cuda.device_count())) or 'none')" 2>&1 | tail -1)"
+report "GPUs PyTorch sees (Mist uses the first): $(docker exec "$NAME" python -c "
+import torch
+try:
+    torch.cuda.init()
+    print('; '.join(torch.cuda.get_device_name(i) for i in range(torch.cuda.device_count())))
+except Exception as e:
+    print(f'none (torch {torch.__version__}, HIP {torch.version.hip}: {e})')
+" 2>&1 | tail -1)"
 
 code=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: image/png' \
   --data-binary @"$PICTURE" "http://127.0.0.1:$PORT/protect")

@@ -27,6 +27,7 @@ MODEL = os.environ.get("MODEL_DIR", "/models/stable-diffusion-1-5")
 CLASS_DIR = os.environ.get("CLASS_DIR", "/models/class-images")  # made once, then reused
 TOKEN = os.environ.get("TOKEN", "")
 USE_GPU = os.environ.get("USE_GPU", "true") == "true"
+LOW_VRAM = os.environ.get("LOW_VRAM", "true") == "true"  # needs xformers, so NVIDIA only
 MAX_BYTES = 80 * 1024 * 1024
 # Mist works on a square picture this size and spreads the noise back over the full photo.
 RESOLUTION = os.environ.get("RESOLUTION", "512")
@@ -53,7 +54,7 @@ def mist(photo: bytes) -> bytes:
             "--resize",  # keep the photo's own size
         ]
         if USE_GPU:
-            cmd += ["--cuda", "--low_vram_mode"]
+            cmd += ["--cuda"] + (["--low_vram_mode"] if LOW_VRAM else [])
         subprocess.run(cmd, cwd=MIST_DIR, check=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=3600)
         done = sorted(f for f in os.listdir(out) if f.endswith(".png"))
         if not done:

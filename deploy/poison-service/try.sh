@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Builds the poisoning service, poisons one picture twice on this machine's
-# NVIDIA GPU and prints a short report to paste back. Run from the repo root:
+# GPU (NVIDIA, or AMD through ROCm) and prints a short report to paste back. Run from the repo root:
 #   bash deploy/poison-service/try.sh [picture.png]
-# The model (about 4 GB) is kept in the nl-poison-models Docker volume.
+# On a Radeon that ROCm doesn't list, set HSA_OVERRIDE_GFX_VERSION first
+# (10.3.0 for RX 6000, 11.0.0 for RX 7000). The model (about 5 GB) is kept in the nl-poison-models Docker volume.
 set -euo pipefail
 
 PICTURE=${1:-docs/screenshots/demo-home.png}
@@ -16,30 +17,46 @@ trap 'docker logs "$NAME" > "$OUT/service.log" 2>&1 || true; docker rm -f "$NAME
 report() { echo "$1" | tee -a "$OUT/report.txt"; }
 
 # Check the machine first, so a missing piece is named instead of failing later.
-if ! command -v nvidia-smi >/dev/null; then
-  echo "nvidia-smi isn't installed: this machine has no NVIDIA driver (or no NVIDIA GPU)."
+if ! docker info >/dev/null 2>&1; then
+  echo "Can't reach Docker as $(id -un). Add yourself to the docker group, then log out and back in:"
+  echo "  sudo usermod -aG docker \$USER"
+  exit 1
+fi
+if command -v nvidia-smi >/dev/null && nvidia-smi >/dev/null 2>&1; then
+  if ! docker info 2>/dev/null | grep -qi nvidia; then
+    echo "Docker has no NVIDIA runtime. Install the NVIDIA container toolkit:"
+    echo "  https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html"
+    exit 1
+  fi
+  report "GPU: $(nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader | head -1) (NVIDIA)"
+  DOCKERFILE=Dockerfile
+  GPU_ARGS=(--gpus all)
+elif [ -e /dev/kfd ] && [ -d /dev/dri ]; then
+  gpu=$(rocm-smi --showproductname 2>/dev/null | grep -m1 -i 'card series' | sed 's/.*: *//' || true)
+  [ -n "$gpu" ] || gpu=$(lspci 2>/dev/null | grep -iE 'vga|3d|display' | grep -i amd | sed 's/^[^ ]* //' | head -1)
+  report "GPU: ${gpu:-unknown} (AMD, ROCm)"
+  DOCKERFILE=Dockerfile.rocm
+  GPU_ARGS=(--device /dev/kfd --device /dev/dri --group-add video --security-opt seccomp=unconfined)
+  render=$(getent group render | cut -d: -f3 || true)
+  [ -n "$render" ] && GPU_ARGS+=(--group-add "$render")
+  # Cards ROCm doesn't list officially (most Radeons) run when told which family they're like.
+  [ -n "${HSA_OVERRIDE_GFX_VERSION:-}" ] && GPU_ARGS+=(-e HSA_OVERRIDE_GFX_VERSION="$HSA_OVERRIDE_GFX_VERSION")
+else
+  echo "No usable GPU found: no working NVIDIA driver, and no AMD /dev/kfd."
   echo "GPUs seen: $(lspci 2>/dev/null | grep -iE 'vga|3d|display' | sed 's/^[^ ]* //' | paste -sd ';' || echo unknown)"
   exit 1
 fi
-if ! docker info >/dev/null 2>&1; then
-  echo "Can't reach Docker as $(id -un). Either run with sudo, or add yourself to the docker group:"
-  echo "  sudo usermod -aG docker \$USER   (then log out and back in)"
-  exit 1
-fi
-if ! docker info 2>/dev/null | grep -qi nvidia; then
-  echo "Docker has no NVIDIA runtime. Install the NVIDIA container toolkit:"
-  echo "  https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html"
-  exit 1
-fi
 
-report "GPU: $(nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader | head -1)"
-
+echo "Building the service image (the first build downloads several GB)..."
 start=$(date +%s)
-docker build -q -t "$IMAGE" deploy/poison-service >/dev/null
+if ! docker build -f "deploy/poison-service/$DOCKERFILE" -t "$IMAGE" deploy/poison-service > "$OUT/build.log" 2>&1; then
+  report "Image build failed:"; tail -40 "$OUT/build.log"; exit 1
+fi
 report "Image build: $(( $(date +%s) - start )) s"
 
+echo "Starting it (the first start downloads about 5 GB of model weights)..."
 docker rm -f "$NAME" >/dev/null 2>&1 || true
-docker run -d --name "$NAME" --gpus all -p "127.0.0.1:$PORT:8080" -e TOKEN="$TOKEN" \
+docker run -d --name "$NAME" "${GPU_ARGS[@]}" -p "127.0.0.1:$PORT:8080" -e TOKEN="$TOKEN" \
   -v nl-poison-models:/models "$IMAGE" >/dev/null
 start=$(date +%s)
 until curl -fs "http://127.0.0.1:$PORT/health" >/dev/null; do
@@ -58,6 +75,7 @@ code=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: image/pn
 report "Without the token: answered $code (should be 401)"
 
 for i in 1 2; do
+  echo "Poisoning the picture ($i of 2)..."
   start=$(date +%s)
   code=$(curl -s -o "$OUT/poisoned-$i.png" -w '%{http_code}' --max-time 3600 -X POST \
     -H "Authorization: Bearer $TOKEN" -H 'Content-Type: image/png' \

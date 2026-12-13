@@ -104,6 +104,21 @@ docker build -t nl-poison deploy/poison-service
 docker run -d --gpus all -p 8080:8080 -e TOKEN=pick-a-long-secret -v nl-poison-models:/models nl-poison
 ```
 
+On an AMD Radeon, build `Dockerfile.rocm` instead. It needs only the amdgpu
+driver that comes with Ubuntu, not a ROCm install on the machine:
+
+```
+docker build -f deploy/poison-service/Dockerfile.rocm -t nl-poison deploy/poison-service
+docker run -d --device /dev/kfd --device /dev/dri --group-add video \
+  --group-add "$(getent group render | cut -d: -f3)" --security-opt seccomp=unconfined \
+  -p 8080:8080 -e TOKEN=pick-a-long-secret -v nl-poison-models:/models nl-poison
+```
+
+Most Radeons aren't on ROCm's official list but work when told which family
+they belong to: add `-e HSA_OVERRIDE_GFX_VERSION=10.3.0` for an RX 6000 card or
+`11.0.0` for an RX 7000 card. xformers doesn't exist for AMD, so Mist runs
+without its low-memory mode and wants a card with about 12 GB or more.
+
 The first start downloads the Stable Diffusion 1.5 weights Mist works against
 (about 5 GB) into the `/models` volume, and Mist makes a set of comparison
 pictures there on the first photo. Then, in **Site settings**, turn on
@@ -112,7 +127,7 @@ and the token, and press **Test the service**.
 
 To check the GPU machine before connecting a site, run
 `bash deploy/poison-service/try.sh` there from a checkout of this repository.
-It builds the service, poisons a picture twice and prints how long each step
+It finds an NVIDIA or AMD card, builds the service, poisons a picture twice and prints how long each step
 took and how visible the noise is.
 
 If the service is on a private address (your home network, `10.x`, `192.168.x`),

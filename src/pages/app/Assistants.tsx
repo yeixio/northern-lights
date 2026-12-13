@@ -23,7 +23,7 @@ export const GROUP_NAMES: Record<Group, [string, string]> = {
   members: [msg("Members"), msg("See members, approve people who asked to join, suspend, restore or remove members, make admins.")],
   invites: [msg("Invitations"), msg("See, send and cancel invitations and shared invite links.")],
   posts: [msg("Posts and reports"), msg("Read posts and reports, resolve reports, delete posts.")],
-  settings: [msg("Site settings"), msg("Name, tagline, about, footer, language, who can join, and photo protection.")],
+  settings: [msg("Site settings"), msg("Name, tagline, about, footer, language, who can join, photo protection, and the server log.")],
   storage: [msg("Storage"), msg("How much room photos and videos take.")],
   backups: [msg("Backups"), msg("See saved backups and save one now. Never their contents.")],
 };

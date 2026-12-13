@@ -1,3 +1,4 @@
+import path from "node:path";
 import { serve } from "@hono/node-server";
 import { createApp } from "./app.js";
 import { config } from "./config.js";
@@ -9,14 +10,20 @@ import { runCommand } from "./cli.js";
 import { startBackups } from "./backup.js";
 import { EncryptedStorage, vaultOf } from "./atrest.js";
 import { clearSpool } from "./multipart.js";
+import { startServerLog, stopServerLog } from "./serverlog.js";
+
+// "backup", "restore" and the other commands print to the terminal only.
+const [command, ...args] = process.argv.slice(2);
+const serving = !command || command.startsWith("-");
+// Readable under Admin → Server log (server/serverlog.ts).
+if (serving) startServerLog(path.join(config.dataDir, "logs"));
 
 const db = await openDatabase(config.databaseUrl);
 // Encrypts uploads when ENCRYPTION_KEY is set, and reads encrypted ones either way (server/atrest.ts).
 const storage = new EncryptedStorage(createStorage(), vaultOf(db));
 
 // "backup <file>", "restore <file>" and "optimize-photos" do their work and stop; anything else starts the site.
-const [command, ...args] = process.argv.slice(2);
-if (command && !command.startsWith("-")) {
+if (!serving) {
   process.exitCode = await runCommand(db, storage, command, args);
   await db.destroy();
   process.exit();
@@ -36,6 +43,7 @@ startReminders(db);
 startBackups(db, storage);
 
 const shutdown = async () => {
+  stopServerLog();
   await db.destroy();
   process.exit(0);
 };

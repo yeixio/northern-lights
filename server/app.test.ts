@@ -16,6 +16,7 @@ const { createApp, withSiteMeta } = await import("./app.js");
 const { config } = await import("./config.js");
 const { serve } = await import("@hono/node-server");
 const { onePhotoAtATime, photoQueue, photosIdle } = await import("./images.js");
+const { startServerLog, stopServerLog, readServerLog } = await import("./serverlog.js");
 const auth = await import("./auth.js");
 // The Facebook importer runs in the browser; these tests drive it against the API.
 const { buildPlan } = await import("../src/lib/facebook.js");
@@ -1983,6 +1984,39 @@ describe("big uploads", () => {
       assert.ok(row.copies_size > 0, "its smaller copies were made");
     }
     assert.deepEqual(spooled(), []);
+  });
+});
+
+describe("server log", () => {
+  const dir = path.join(tmp, "logs");
+
+  test("uploads, failed requests and crashes are in the log admins can read", async () => {
+    startServerLog(dir, { catchCrashes: false });
+    const form = new FormData();
+    form.append("file", new File([new Uint8Array(2048)], "clip.mp4", { type: "video/mp4" }));
+    assert.equal((await admin.post("/api/uploads", form)).status, 201);
+    const bad = new FormData();
+    bad.append("file", new File([new Uint8Array(4)], "notes.txt", { type: "text/plain" }));
+    assert.equal((await admin.post("/api/uploads?sig=secret-in-query", bad)).status, 415);
+    console.error("[test] an error the server printed");
+
+    const r = await admin.get("/api/admin/logs?lines=50");
+    assert.equal(r.status, 200);
+    const text = (r.data.lines as string[]).join("\n");
+    assert.match(text, /POST \/api\/uploads started, .*video|multipart/);
+    assert.match(text, /POST \/api\/uploads 201 in \d+ ms, memory \d+ MB/);
+    assert.match(text, /warn  POST \/api\/uploads 415 .*only photos and videos are allowed/);
+    assert.match(text, /error \[test\] an error the server printed/);
+    assert.ok(!text.includes("secret-in-query"), "queries are never logged");
+    assert.match(r.data.memory, /^memory \d+ MB/);
+    assert.equal((await anon.get("/api/admin/logs")).status, 401);
+
+    // Started again without shutting down: the log says the server stopped by force.
+    startServerLog(dir, { catchCrashes: false });
+    assert.match(readServerLog(3).join("\n"), /stopped last time without shutting down/);
+    stopServerLog();
+    startServerLog(dir, { catchCrashes: false });
+    assert.doesNotMatch(readServerLog(2).join("\n"), /without shutting down/);
   });
 });
 

@@ -1016,7 +1016,6 @@ const de: Dictionary = {
   "See, send and cancel invitations and shared invite links.": "Einladungen und geteilte Einladungslinks sehen, senden und zurückziehen.",
   "Posts and reports": "Beiträge und Meldungen",
   "Read posts and reports, resolve reports, delete posts.": "Beiträge und Meldungen lesen, Meldungen erledigen, Beiträge löschen.",
-  "Name, tagline, about, footer, language, who can join, and photo protection.": "Name, Untertitel, Über uns, Fußzeile, Sprache, wer beitreten kann und Fotoschutz.",
   "Storage": "Speicher",
   "How much room photos and videos take.": "Wie viel Platz Fotos und Videos belegen.",
   "Backups": "Sicherungen",
@@ -1079,6 +1078,12 @@ const de: Dictionary = {
   "This site isn't in the app any more.": "Diese Seite ist nicht mehr in der App.",
   "Nothing is waiting. Someone may have decided already.": "Nichts wartet. Vielleicht hat schon jemand entschieden.",
   "Which assistants are connected, and what they may do, is set on the website under Admin → AI assistants.": "Welche Assistenten verbunden sind und was sie dürfen, legst du auf der Website unter Verwaltung → KI-Assistenten fest.",
+  "Name, tagline, about, footer, language, who can join, photo protection, and the server log.": "Name, Untertitel, Über uns, Fußzeile, Sprache, wer beitreten kann, Fotoschutz und das Serverprotokoll.",
+  "Server log": "Serverprotokoll",
+  "What the server has been doing: errors, failed requests, uploads and restarts. It shows paths only, never passwords or messages.": "Was der Server getan hat: Fehler, fehlgeschlagene Anfragen, Uploads und Neustarts. Es zeigt nur Pfade, nie Passwörter oder Nachrichten.",
+  "Refresh": "Aktualisieren",
+  "Nothing in the log yet.": "Noch nichts im Protokoll.",
+  "Errors, uploads and restarts, for when something goes wrong.": "Fehler, Uploads und Neustarts, für den Fall, dass etwas schiefgeht.",
 };
 
 export default de;

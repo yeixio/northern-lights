@@ -10,6 +10,7 @@ import { config } from "./config.js";
 import type { DB } from "./db/index.js";
 import type { Storage } from "./storage.js";
 import { appUrl, siteUrl } from "./url.js";
+import { requestLog } from "./serverlog.js";
 import { signFileUrls } from "./signing.js";
 import { NO_AI, robotsTxt, siteProtection } from "./protection.js";
 import { accountRoutes } from "./routes/account.js";
@@ -37,6 +38,8 @@ import { assistantAdminRoutes, assistantRequestRoutes, assistantRoutes, type Dis
 
 export function createApp(db: DB, storage: Storage, opts: { serveClient?: boolean } = {}) {
   const app = new Hono<AppEnv>();
+
+  app.use("*", requestLog);
 
   app.onError((err, c) => {
     if (err instanceof HTTPException) return c.json({ error: err.message }, err.status);

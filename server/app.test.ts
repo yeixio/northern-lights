@@ -2024,7 +2024,12 @@ describe("big uploads", () => {
     const key = up.data[0].url.slice("/files/".length);
     const waiting = await fetch(base + up.data[0].url, { headers: { cookie: admin.cookie(), range: "bytes=0-9" } });
     assert.equal(waiting.headers.get("cache-control"), "no-store", "nothing keeps the original while it is replaced");
+    const status = async () => (await (await fetch(base + up.data[0].url + "?status=1", { headers: { cookie: admin.cookie() } })).json()) as { state: string; percent?: number };
+    const before = await status();
+    assert.ok(["waiting", "converting"].includes(before.state), JSON.stringify(before));
+    if (before.state === "converting") assert.ok(before.percent! >= 0 && before.percent! < 100);
     await videosIdle();
+    assert.deepEqual(await status(), { state: "done" });
     const row = await db.selectFrom("files").select(["mime", "size", "web_video"]).where("key", "=", key).executeTakeFirstOrThrow();
     assert.deepEqual([row.mime, row.web_video], ["video/mp4", DONE]);
     const res = await fetch(base + up.data[0].url, { headers: { cookie: admin.cookie() } });

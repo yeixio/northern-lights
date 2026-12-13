@@ -9,7 +9,7 @@ import { NO_AI, photoProtection, siteProtection } from "../protection.js";
 import { queuePoison } from "../poison.js";
 import { validFileSignature } from "../signing.js";
 import { readMultipart, type SpooledFile } from "../multipart.js";
-import { queueVideo, WAITING } from "../videos.js";
+import { DONE, queueVideo, videoStatus, WAITING } from "../videos.js";
 import type { Storage } from "../storage.js";
 
 const ALLOWED = /^(image\/(jpeg|png|gif|webp|avif|heic|heif)|video\/(mp4|webm|quicktime))$/;
@@ -182,6 +182,10 @@ export const fileRoutes = (storage: Storage) => new Hono<AppEnv>()
     // Members see every file; the app uses signed links (server/signing.ts).
     const member = c.get("user") !== null || (await validFileSignature(db, key, c.req.query("exp"), c.req.query("sig")));
     if (!member && !(await isPublicFile(db, key))) return c.notFound();
+    // ?status=1: whether a video is still being made ready for the web (the bar on its post).
+    if (c.req.query("status") !== undefined) {
+      return c.json(await videoStatus(meta.mime.startsWith("video/") ? meta.web_video : DONE, key), 200, { "Cache-Control": "no-store" });
+    }
     // A video waiting to be converted is replaced under the same address, so nothing may keep the old one.
     const replacing = meta.mime.startsWith("video/") && meta.web_video === WAITING;
     const headers: Record<string, string> = {

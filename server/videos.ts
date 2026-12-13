@@ -39,6 +39,22 @@ export function hasFfmpeg() {
   return ffmpeg;
 }
 
+/** How far the video being converted is, 0 to 100. */
+const progress = new Map<string, number>();
+
+/**
+ * Where a video is, for the "getting it ready" bar on its post: waiting its
+ * turn (with how many are ahead), converting (percent), or done (also when
+ * it couldn't be converted, or can't be here, since the original plays).
+ */
+export async function videoStatus(webVideo: number, key: string) {
+  if (webVideo !== WAITING || !config.videos.optimize || !(await hasFfmpeg())) return { state: "done" as const };
+  const percent = progress.get(key);
+  if (percent !== undefined) return { state: "converting" as const, percent };
+  const ahead = queue.indexOf(key);
+  return { state: "waiting" as const, ahead: ahead < 0 ? 0 : ahead + (running ? 1 : 0) };
+}
+
 const queue: string[] = [];
 const queued = new Set<string>();
 let ctx: { db: DB; storage: Storage } | null = null;
@@ -80,10 +96,19 @@ async function drain() {
   }
 }
 
-/** Runs ffmpeg; rejects with the end of what it printed. */
-function run(args: string[], timeoutMs: number) {
+/** Runs ffmpeg; rejects with the end of what it printed. onTime gets how many seconds of video are done. */
+function run(args: string[], timeoutMs: number, onTime?: (seconds: number) => void) {
   return new Promise<void>((resolve, reject) => {
-    const p = spawn(config.videos.ffmpeg, args, { stdio: ["ignore", "ignore", "pipe"] });
+    const p = spawn(config.videos.ffmpeg, ["-progress", "pipe:1", "-nostats", ...args], { stdio: ["ignore", "pipe", "pipe"] });
+    let partial = "";
+    p.stdout.on("data", (d: Buffer) => {
+      const lines = (partial + d.toString()).split("\n");
+      partial = lines.pop() ?? "";
+      for (const line of lines) {
+        const m = /^out_time_us=(\d+)/.exec(line);
+        if (m) onTime?.(Number(m[1]) / 1e6);
+      }
+    });
     try {
       if (p.pid) os.setPriority(p.pid, 10); // behind the site itself
     } catch {
@@ -122,15 +147,22 @@ export function webArgs(input: string, output: string, hdr: boolean) {
   ];
 }
 
-/** Whether the video is HDR (HLG or PQ), which needs its colours mapped down. */
-function isHdr(file: string) {
-  return new Promise<boolean>((resolve) => {
-    const probe = config.videos.ffmpeg.replace(/ffmpeg(\.exe)?$/, "ffprobe$1");
-    const p = spawn(probe, ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=color_transfer", "-of", "csv=p=0", file], { stdio: ["ignore", "pipe", "ignore"] });
+/** How long the video is, and whether it is HDR (HLG or PQ), which needs its colours mapped down. */
+function probe(file: string) {
+  return new Promise<{ hdr: boolean; seconds: number }>((resolve) => {
+    const ffprobe = config.videos.ffmpeg.replace(/ffmpeg(\.exe)?$/, "ffprobe$1");
+    const p = spawn(ffprobe, ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=color_transfer:format=duration", "-of", "json", file], { stdio: ["ignore", "pipe", "ignore"] });
     let out = "";
     p.stdout.on("data", (d: Buffer) => (out += d.toString()));
-    p.on("error", () => resolve(false));
-    p.on("exit", () => resolve(/arib-std-b67|smpte2084/.test(out)));
+    p.on("error", () => resolve({ hdr: false, seconds: 0 }));
+    p.on("exit", () => {
+      try {
+        const j = JSON.parse(out) as { streams?: { color_transfer?: string }[]; format?: { duration?: string } };
+        resolve({ hdr: /arib-std-b67|smpte2084/.test(j.streams?.[0]?.color_transfer ?? ""), seconds: Number(j.format?.duration) || 0 });
+      } catch {
+        resolve({ hdr: false, seconds: 0 });
+      }
+    });
   });
 }
 
@@ -148,13 +180,17 @@ async function convert(db: DB, storage: Storage, key: string) {
     if (!original) return;
     await pipeline(Readable.fromWeb(original as import("node:stream/web").ReadableStream), fs.createWriteStream(input));
     const timeout = config.videos.timeoutMinutes * 60_000;
-    const hdr = await isHdr(input);
+    const { hdr, seconds } = await probe(input);
+    progress.set(key, 0);
+    const onTime = (done: number) => {
+      if (seconds > 0) progress.set(key, Math.min(99, Math.round((done / seconds) * 100)));
+    };
     try {
-      await run(webArgs(input, output, hdr), timeout);
+      await run(webArgs(input, output, hdr), timeout, onTime);
     } catch (err) {
       if (!hdr) throw err;
       // This ffmpeg may lack zscale; colours will be a little flat, but it plays.
-      await run(webArgs(input, output, false), timeout);
+      await run(webArgs(input, output, false), timeout, onTime);
     }
     const size = (await fs.promises.stat(output)).size;
     // Deleted while it was being converted: don't bring it back.
@@ -163,6 +199,7 @@ async function convert(db: DB, storage: Storage, key: string) {
     await db.updateTable("files").set({ mime: "video/mp4", size, web_video: DONE }).where("key", "=", key).execute();
     console.log(`[videos] ${key} is ready for the web: ${mb(row.size)} → ${mb(size)} in ${Math.round((Date.now() - started) / 1000)} s${hdr ? " (HDR mapped to SDR)" : ""}`);
   } finally {
+    progress.delete(key);
     await Promise.all([input, output].map((f) => fs.promises.rm(f, { force: true })));
   }
 }

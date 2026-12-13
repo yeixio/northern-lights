@@ -22,6 +22,7 @@ import { callService, queueAllPoison } from "../poison.js";
 import { findMark, photoMark } from "../hiddenmark.js";
 import { dropAllProtected } from "./files.js";
 import { memoryNow, readServerLog } from "../serverlog.js";
+import { cardInput, cardVersion, renderCard, shareCardSchema } from "../card.js";
 
 const text = (max: number) => z.string().trim().max(max).nullable().optional();
 
@@ -85,6 +86,38 @@ export const adminRoutes = (storage: Storage) => new Hono<AppEnv>()
     if (show_credit !== undefined) set.show_credit = show_credit ? 1 : 0;
     await c.get("db").updateTable("site_settings").set(set).where("id", "=", 1).execute();
     return c.json({ ok: true });
+  })
+
+  // The share card: a picture and link preview for posting on other feeds (server/card.ts).
+  .get("/share-card", async (c) => {
+    const db = c.get("db");
+    const host = new URL(siteUrl(c)).host;
+    const input = await cardInput(db, host);
+    const s = await db.selectFrom("site_settings").select(["share_card", "signup_mode", "hero_image_url"]).executeTakeFirstOrThrow();
+    return c.json({
+      card: input.card,
+      site_name: input.siteName,
+      tagline: input.tagline,
+      home_photo: s.hero_image_url,
+      saved: s.share_card !== null,
+      version: cardVersion(input),
+      site_url: siteUrl(c),
+      signup_mode: s.signup_mode,
+    });
+  })
+
+  .put("/share-card", async (c) => {
+    const card = shareCardSchema.parse(await c.req.json());
+    if (card.photo === "custom" && !card.image_url) throw new HTTPException(400, { message: "Choose a photo for the card" });
+    await c.get("db").updateTable("site_settings").set({ share_card: JSON.stringify(card), updated_at: now() }).where("id", "=", 1).execute();
+    return c.json({ ok: true, version: cardVersion(await cardInput(c.get("db"), new URL(siteUrl(c)).host)) });
+  })
+
+  // The card as it would look with these settings, before they are saved.
+  .post("/share-card/preview", async (c) => {
+    const card = shareCardSchema.parse(await c.req.json());
+    const png = await renderCard(storage, await cardInput(c.get("db"), new URL(siteUrl(c)).host, card));
+    return c.body(new Uint8Array(png), 200, { "content-type": "image/png", "cache-control": "no-store" });
   })
 
   // Watermark and "no AI training" settings for photos (server/protection.ts).

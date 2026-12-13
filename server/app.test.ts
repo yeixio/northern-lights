@@ -2950,3 +2950,97 @@ describe("post-quantum encryption check", () => {
     assert.equal(r.data.status, "no_https");
   });
 });
+
+const { default: sharpLib } = await import("sharp");
+describe("share card", () => {
+  const sharp = sharpLib;
+  const size = async (bytes: ArrayBuffer) => {
+    const m = await sharp(Buffer.from(bytes)).metadata();
+    return [m.format, m.width, m.height];
+  };
+  // The pages that preview as the card are only there when the server also serves the website.
+  const clientDir = fs.mkdtempSync(path.join(os.tmpdir(), "nl-client-"));
+  fs.writeFileSync(path.join(clientDir, "index.html"), `<html><head><title>x</title><link rel="icon" href="/favicon.svg" /></head><body></body></html>`);
+  const savedDir = config.clientDir;
+  (config as { clientDir: string }).clientDir = clientDir;
+  const site = createApp(db, storage, { serveClient: true });
+  (config as { clientDir: string }).clientDir = savedDir;
+  const html = async (url: string) => (await site.request(url)).text();
+  after(() => fs.rmSync(clientDir, { recursive: true, force: true }));
+
+  test("only admins see and change the card's settings", async () => {
+    // Earlier tests have signed the friend out by now, so this checks a visitor.
+    assert.equal((await anon.get("/api/admin/share-card")).status, 401);
+    assert.equal((await anon.put("/api/admin/share-card", {})).status, 401);
+    assert.equal((await anon.post("/api/admin/share-card/preview", {})).status, 401);
+    const r = await admin.get("/api/admin/share-card");
+    assert.equal(r.status, 200);
+    assert.equal(r.data.saved, false);
+    assert.equal(r.data.card.photo, "home");
+  });
+
+  test("anyone can fetch the picture, 1200 by 630", async () => {
+    const res = await site.request("/card.png");
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get("content-type"), "image/png");
+    assert.deepEqual(await size(await res.arrayBuffer()), ["png", 1200, 630]);
+  });
+
+  test("admins preview a card before saving it, with their own photo", async () => {
+    const photo = await sharp({ create: { width: 1600, height: 1200, channels: 3, background: "#336699" } }).jpeg().toBuffer();
+    const form = new FormData();
+    form.append("file", new File([new Uint8Array(photo)], "lake.jpg", { type: "image/jpeg" }));
+    const url = (await admin.post("/api/uploads", form)).data[0].url as string;
+
+    const card = { headline: "I've moved. Find me here", message: "Photos & news", photo: "custom", image_url: url, button: "Join me", use_for_home: true };
+    const preview = await admin.post("/api/admin/share-card/preview", card);
+    assert.equal(preview.status, 200);
+    assert.deepEqual(await size(preview.data), ["png", 1200, 630]);
+
+    assert.equal((await admin.put("/api/admin/share-card", { ...card, image_url: null })).status, 400);
+    assert.equal((await admin.put("/api/admin/share-card", { ...card, image_url: "https://evil.example/x.jpg" })).status, 400);
+    const before = (await admin.get("/api/admin/share-card")).data.version;
+    const saved = await admin.put("/api/admin/share-card", card);
+    assert.equal(saved.status, 200);
+    assert.notEqual(saved.data.version, before);
+    const after = (await admin.get("/api/admin/share-card")).data;
+    assert.equal(after.saved, true);
+    assert.deepEqual(after.card, card);
+    assert.equal((await site.request("/card.png")).headers.get("etag"), `"${after.version}"`);
+  });
+
+  test("the home page previews as the card, unless that's turned off", async () => {
+    const { version, card } = (await admin.get("/api/admin/share-card")).data;
+    const page = await html("/");
+    assert.ok(page.includes(`/card.png?v=${version}"`), page);
+    assert.match(page, /og:image:width" content="1200"/);
+    assert.match(page, /og:description" content="Photos &#38; news"/);
+    await admin.put("/api/admin/share-card", { ...card, use_for_home: false });
+    assert.ok(!(await html("/")).includes("/card.png"));
+    await admin.put("/api/admin/share-card", card);
+  });
+
+  test("a shared invite link previews as an invitation; a one-person invite and a bad token don't", async () => {
+    const made = await admin.post("/api/invite-links", { label: "Facebook", message: "Come say hi", needs_approval: true });
+    const token = new URL(made.data.link).searchParams.get("token")!;
+    const page = await html(`/welcome?token=${token}`);
+    assert.match(page, /og:title" content="You&#39;re invited to join /);
+    assert.match(page, /og:description" content="Come say hi"/);
+    assert.match(page, /\/card\.png\?v=/);
+    assert.ok(!page.includes("og:url"), "the link's own address stays the one shared");
+    assert.ok(!(await html("/welcome?token=nope")).includes("/card.png"));
+    const invite = await admin.post("/api/invitations", { email: "card-person@example.com" });
+    assert.ok(!(await html(`/welcome?token=${new URL(invite.data.link).searchParams.get("token")}`)).includes("/card.png"));
+    await admin.del(`/api/invite-links/${made.data.id}`);
+    assert.ok(!(await html(`/welcome?token=${token}`)).includes("/card.png"), "a removed link no longer previews");
+  });
+
+  test("the join page previews as the card only when people can ask to join", async () => {
+    const mode = (await anon.get("/api/public/site")).data.signup_mode;
+    await admin.put("/api/admin/site", { signup_mode: "invite" });
+    assert.ok(!(await html("/join")).includes("/card.png"));
+    await admin.put("/api/admin/site", { signup_mode: "request" });
+    assert.match(await html("/join"), /og:title" content="Join /);
+    await admin.put("/api/admin/site", { signup_mode: mode });
+  });
+});

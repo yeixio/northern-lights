@@ -34,6 +34,8 @@ import { moderationAdminRoutes, moderationRoutes } from "./routes/moderation.js"
 import { notificationRoutes } from "./routes/notifications.js";
 import { publicPostById, publicPosts, publicRoutes } from "./routes/public.js";
 import { socialRoutes } from "./routes/social.js";
+import { openInviteLink, signupMode } from "./routes/auth.js";
+import { CARD_HEIGHT, CARD_WIDTH, cardInput, cardPng, cardVersion, messageOf } from "./card.js";
 import { assistantAdminRoutes, assistantRequestRoutes, assistantRoutes, type Dispatch } from "./routes/assistants.js";
 
 export function createApp(db: DB, storage: Storage, opts: { serveClient?: boolean } = {}) {
@@ -115,6 +117,15 @@ export function createApp(db: DB, storage: Storage, opts: { serveClient?: boolea
     return c.body(rssFeed(site, await publicPosts(db, 30), siteUrl(c)), 200, { "content-type": "application/rss+xml; charset=utf-8" });
   });
 
+  // The share card picture (server/card.ts). ?v= is only there so link previews fetch a new one after a change.
+  app.get("/card.png", async (c) => {
+    const { png, version } = await cardPng(storage, await cardInput(db, new URL(siteUrl(c)).host));
+    return c.body(new Uint8Array(png), 200, {
+      "content-type": "image/png", "cache-control": "public, max-age=3600", etag: `"${version}"`,
+      "content-disposition": "inline; filename=\"share-card.png\"",
+    });
+  });
+
   // With "Ask AI not to train on photos" on, AI training crawlers are turned away (server/protection.ts).
   app.get("/robots.txt", async (c) =>
     c.body(robotsTxt((await siteProtection(db)).no_ai), 200, { "content-type": "text/plain; charset=utf-8" }));
@@ -128,6 +139,36 @@ export function createApp(db: DB, storage: Storage, opts: { serveClient?: boolea
       const noAi = await aiSignal(c);
       return c.html(withSiteMeta(index, site, appUrl(c), undefined, noAi));
     };
+    /** A page that previews as the share card (server/card.ts) when its link is posted. */
+    const cardPage = (c: Context<AppEnv>, card: { title: string; description: string; url?: string }, version: string) =>
+      db.selectFrom("site_settings").select(["site_name", "tagline", "logo_url"]).executeTakeFirst().then(async (site) =>
+        c.html(withSiteMeta(index, site, appUrl(c), {
+          ...card, image: `/card.png?v=${version}`, imageSize: [CARD_WIDTH, CARD_HEIGHT], type: "website",
+        }, await aiSignal(c))));
+    const shareCard = async (c: Context<AppEnv>) => {
+      const input = await cardInput(db, new URL(siteUrl(c)).host);
+      return { input, version: cardVersion(input), saved: (await db.selectFrom("site_settings").select("share_card").executeTakeFirst())?.share_card != null };
+    };
+    // The home page previews as the share card once an admin has made one and left "use it for the home page" on.
+    const home = async (c: Context<AppEnv>) => {
+      const { input, version, saved } = await shareCard(c);
+      if (!saved || !input.card.use_for_home) return page(c);
+      return cardPage(c, { title: input.siteName, description: messageOf(input), url: `${siteUrl(c)}/` }, version);
+    };
+    // An invite link posted on a feed previews as the card, with the link's own note when it has one.
+    // Only shared links do: a one-person invitation isn't meant to be posted.
+    app.get("/welcome", async (c) => {
+      const token = c.req.query("token");
+      const link = token ? await openInviteLink(db, token) : undefined;
+      if (!link) return page(c);
+      const { input, version } = await shareCard(c);
+      return cardPage(c, { title: `You're invited to join ${input.siteName}`, description: link.message || messageOf(input) }, version);
+    });
+    app.get("/join", async (c) => {
+      const { input, version } = await shareCard(c);
+      if ((await signupMode(db)) === "invite") return page(c);
+      return cardPage(c, { title: `Join ${input.siteName}`, description: messageOf(input), url: `${siteUrl(c)}/join` }, version);
+    });
     const aiSignal = async (c: Context<AppEnv>) => {
       const noAi = (await siteProtection(db)).no_ai;
       if (noAi) c.header("X-Robots-Tag", NO_AI);
@@ -145,8 +186,8 @@ export function createApp(db: DB, storage: Storage, opts: { serveClient?: boolea
         url: `${origin}/updates/${post.id}`,
       } : undefined, noAi), post ? 200 : 404);
     });
-    app.get("/", page);
-    app.get("/index.html", page);
+    app.get("/", home);
+    app.get("/index.html", home);
     app.use("/*", serveStatic({ root: config.clientDir }));
     app.get("*", page); // single-page app fallback
   }
@@ -206,8 +247,8 @@ export function withSiteMeta(
   html: string,
   site: { site_name: string; tagline: string | null; logo_url: string | null } | undefined,
   origin: string,
-  /** For a page about one thing (a public post): its own preview text, picture and address. */
-  page?: { description: string | null; image: string | null; url: string },
+  /** For a page about one thing (a public post, the share card): its own preview text, picture and address. */
+  page?: { title?: string; description: string | null; image: string | null; url?: string; imageSize?: [number, number]; type?: string },
   /** Ask AI companies not to train on the page or its pictures (server/protection.ts). */
   noAi = false,
 ) {
@@ -215,19 +256,23 @@ export function withSiteMeta(
   const name = escape(site.site_name);
   const tags = [
     `<title>${name}</title>`,
-    `<meta property="og:title" content="${name}" />`,
+    `<meta property="og:title" content="${page?.title ? escape(page.title) : name}" />`,
     `<meta property="og:site_name" content="${name}" />`,
-    `<meta property="og:type" content="${page ? "article" : "website"}" />`,
+    `<meta property="og:type" content="${page?.type ?? (page ? "article" : "website")}" />`,
     `<link rel="alternate" type="application/rss+xml" title="${name}" href="/feed.xml" />`,
   ];
   const description = page ? page.description : site.tagline;
   if (description) {
     tags.push(`<meta name="description" content="${escape(description)}" />`, `<meta property="og:description" content="${escape(description)}" />`);
   }
-  if (page) tags.push(`<meta property="og:url" content="${escape(page.url)}" />`);
+  if (page?.url) tags.push(`<meta property="og:url" content="${escape(page.url)}" />`);
   if (noAi) tags.push(`<meta name="robots" content="${NO_AI}" />`);
   if (page?.image) {
     tags.push(`<meta property="og:image" content="${escape(origin + page.image)}" />`, `<meta name="twitter:card" content="summary_large_image" />`);
+    if (page.imageSize) {
+      tags.push(`<meta property="og:image:width" content="${page.imageSize[0]}" />`, `<meta property="og:image:height" content="${page.imageSize[1]}" />`);
+    }
+    if (page.title) tags.push(`<meta name="twitter:title" content="${escape(page.title)}" />`);
   }
   let out = html;
   if (site.logo_url) {

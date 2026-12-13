@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../../lib/api";
 import { Link } from "react-router-dom";
-import { ArrowRight, Bot, Download, LayoutTemplate, Palette, ScrollText, Settings2 } from "lucide-react";
+import { ArrowRight, Bot, Download, LayoutTemplate, Megaphone, Palette, ScrollText, Settings2 } from "lucide-react";
 import { useAuth } from "../../auth/AuthProvider";
 import { displayName, type Profile, type Report } from "../../lib/types";
 import { timeAgo } from "../../lib/format";
@@ -96,6 +96,13 @@ export default function Admin() {
           <span>
             <span className="flex items-center gap-1 font-semibold">{t("Site settings")} <ArrowRight size={16} className="transition group-hover:translate-x-0.5" /></span>
             <span className="mt-1 block text-sm text-ink-500">{t("Site name, logo, link previews, footer, and email for invitations.")}</span>
+          </span>
+        </Link>
+        <Link to="/app/admin/share" className="card group flex items-start gap-4 p-5 transition hover:border-primary-300 hover:shadow-md">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary-100 text-primary-700"><Megaphone size={20} /></span>
+          <span>
+            <span className="flex items-center gap-1 font-semibold">{t("Share card")} <ArrowRight size={16} className="transition group-hover:translate-x-0.5" /></span>
+            <span className="mt-1 block text-sm text-ink-500">{t("A picture and link to post on Facebook or elsewhere, so people can find you and join.")}</span>
           </span>
         </Link>
         <Link to="/app/admin/assistants" className="card group flex items-start gap-4 p-5 transition hover:border-primary-300 hover:shadow-md">

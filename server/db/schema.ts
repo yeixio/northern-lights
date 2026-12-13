@@ -133,6 +133,8 @@ export interface SiteSettingsTable {
   image_protection: string | null;
   /** 1 when admins may connect AI assistants, see server/assistants.ts. */
   ai_assistants: Generated<number>;
+  /** JSON share card settings, see server/card.ts. Null until an admin saves one. */
+  share_card: string | null;
   updated_at: string;
 }
 

@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """File the app's export compliance answers and attach them to a build.
 
-The app says in its Info.plist that it uses encryption
-(ITSAppUsesNonExemptEncryption, for secret chats), so Apple holds every
+The app uses non-exempt encryption (secret chats), so Apple holds every
 build, TestFlight included, until it is linked to an app encryption
-declaration. This waits for Apple to process the build, reuses the app's
+declaration. Until Apple issues a compliance code the Info.plist can't say so
+itself (uploads are refused with 90592), so this marks the build as using
+encryption when the upload left it unanswered. This waits for Apple to process the build, reuses the app's
 declaration when its answers still match packaging/appstore/encryption.json
 (or files a new one), and links the build to it.
 
@@ -106,13 +107,18 @@ def plist_code(plist: str) -> None:
         if a.get("appEncryptionDeclarationState") == "APPROVED" and a.get("codeValue"):
             approved.append((matches, a.get("uploadedDate") or "", a["codeValue"]))
     if not approved:
-        print("No approved declaration with a code; the build goes up without one.")
+        # Saying ITSAppUsesNonExemptEncryption without a code is refused (90592),
+        # so leave the key out; the encryption job answers for the build instead.
+        subprocess.run(["/usr/libexec/PlistBuddy", "-c", "Delete :ITSAppUsesNonExemptEncryption", plist], capture_output=True)
+        print("No approved declaration with a code; the build goes up without the encryption keys.")
         return
     # Prefer a declaration with today's answers, then the newest.
     matches, _, code = max(approved)
     if not matches:
         print(f"::warning title=Export compliance::Using code {code} from a declaration whose answers differ from packaging/appstore/encryption.json")
-    subprocess.run(["/usr/libexec/PlistBuddy", "-c", "Delete :ITSEncryptionExportComplianceCode", plist], capture_output=True)
+    for key in ("ITSAppUsesNonExemptEncryption", "ITSEncryptionExportComplianceCode"):
+        subprocess.run(["/usr/libexec/PlistBuddy", "-c", f"Delete :{key}", plist], capture_output=True)
+    subprocess.run(["/usr/libexec/PlistBuddy", "-c", "Add :ITSAppUsesNonExemptEncryption bool true", plist], check=True)
     subprocess.run(["/usr/libexec/PlistBuddy", "-c", f"Add :ITSEncryptionExportComplianceCode string {code}", plist], check=True)
     print(f"Set ITSEncryptionExportComplianceCode to {code} in {plist}")
 
@@ -135,9 +141,17 @@ def main() -> None:
     )
     build = submit.wait_for_build(app["id"], version, number, minutes)
     token = jwt()
-    if not (build.get("attributes") or {}).get("usesNonExemptEncryption"):
-        print("This build doesn't say it uses encryption; nothing to declare.")
+    uses = (build.get("attributes") or {}).get("usesNonExemptEncryption")
+    if uses is False:
+        print("This build says it uses no non-exempt encryption; nothing to declare.")
         return
+    if uses is None:
+        # Uploaded without the Info.plist keys (no compliance code yet): answer
+        # for the build here, as App Store Connect's own question would.
+        api(token, "PATCH", f"/v1/builds/{build['id']}", {
+            "data": {"type": "builds", "id": build["id"], "attributes": {"usesNonExemptEncryption": True}}
+        })
+        print("Marked the build as using non-exempt encryption")
     declaration = declaration_for(token, app["id"], answers())
     linked = (api(token, "GET", f"/v1/builds/{build['id']}/relationships/appEncryptionDeclaration") or {}).get("data")
     if linked and linked.get("id") == declaration:

@@ -996,6 +996,8 @@ const de: Dictionary = {
   "{0} can't be sent: this photo format isn't supported here": "{0} kann nicht gesendet werden: Dieses Fotoformat wird hier nicht unterstützt",
   "{0} can't be sent: only photos and videos can": "{0} kann nicht gesendet werden: Nur Fotos und Videos sind möglich",
   "{0} is too large": "{0} ist zu groß",
+  "The upload was cut short": "Der Upload wurde abgebrochen",
+  "Too many files at once": "Zu viele Dateien auf einmal",
   "This file is too large": "Diese Datei ist zu groß",
   "Wait until they've received the photos and videos you already sent": "Warte, bis die Fotos und Videos angekommen sind, die du schon gesendet hast",
   "File not found": "Datei nicht gefunden",

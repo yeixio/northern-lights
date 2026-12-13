@@ -5,8 +5,9 @@ import { useSitePeople } from "./people";
 import { X } from "lucide-react";
 import Avatar from "../components/Avatar";
 import ImagePicker from "../components/ImagePicker";
-import { call, withSiteAuthor, type Site } from "./sites";
+import { call, uploadEach, withSiteAuthor, type Site } from "./sites";
 import { t } from "../lib/i18n";
+import FilePreview from "../components/FilePreview";
 
 const LAST = "nl-hub-post-to";
 
@@ -52,9 +53,7 @@ export default function HubComposer({ sites, onPosted }: { sites: Site[]; onPost
     try {
       let media_urls: string[] = [];
       if (files.length) {
-        const form = new FormData();
-        files.forEach((f) => form.append("file", f));
-        media_urls = (await call<{ url: string }[]>(site, "POST", "/api/uploads", form)).map((u) => u.url);
+        media_urls = (await uploadEach(site, files)).map((u) => u.url);
       }
       await call(site, "POST", "/api/posts", { content, media_urls, ...(circleId && { circle_id: circleId }) });
       try {
@@ -91,9 +90,7 @@ export default function HubComposer({ sites, onPosted }: { sites: Site[]; onPost
         <div className="flex flex-wrap gap-2">
           {files.map((f, i) => (
             <div key={i} className="relative">
-              {f.type.startsWith("video/")
-                ? <video src={URL.createObjectURL(f)} className="h-20 w-20 rounded-lg object-cover" />
-                : <img src={URL.createObjectURL(f)} alt="" className="h-20 w-20 rounded-lg object-cover" />}
+              <FilePreview file={f} className="h-20 w-20 rounded-lg object-cover" />
               <button
                 type="button"
                 className="absolute -top-2 -right-2 rounded-full bg-black/70 p-0.5 text-white"

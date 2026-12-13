@@ -8,11 +8,14 @@ import { after, before, describe, test } from "node:test";
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "nl-test-"));
 process.env.UPLOADS_DIR = path.join(tmp, "uploads");
+process.env.UPLOAD_TMP_DIR = path.join(tmp, "spool");
 
 const { openDatabase } = await import("./db/index.js");
 const { createStorage } = await import("./storage.js");
 const { createApp, withSiteMeta } = await import("./app.js");
 const { config } = await import("./config.js");
+const { serve } = await import("@hono/node-server");
+const { onePhotoAtATime, photoQueue, photosIdle } = await import("./images.js");
 const auth = await import("./auth.js");
 // The Facebook importer runs in the browser; these tests drive it against the API.
 const { buildPlan } = await import("../src/lib/facebook.js");
@@ -1875,6 +1878,109 @@ describe("hosted sites", () => {
       config.readOnly = false;
     }
     assert.equal((await admin.post("/api/posts", { content: "Back to normal" })).status, 201);
+  });
+});
+
+describe("big uploads", () => {
+  let base = "";
+  let server: { close(): void } | undefined;
+  before(async () => {
+    await new Promise<void>((resolve) => {
+      server = serve({ fetch: app.fetch, port: 0, hostname: "127.0.0.1" }, (info) => {
+        base = `http://127.0.0.1:${info.port}`;
+        resolve();
+      });
+    });
+  });
+  after(() => server?.close());
+  const spooled = () => (fs.existsSync(config.uploadTmpDir) ? fs.readdirSync(config.uploadTmpDir) : []);
+
+  /** Sends a file from disk to the real HTTP server, so neither side holds it in memory. */
+  async function send(file: string, type: string) {
+    const form = new FormData();
+    form.append("file", new File([await fs.openAsBlob(file)], path.basename(file), { type }));
+    const res = await fetch(`${base}/api/uploads`, { method: "POST", body: form, headers: { cookie: admin.cookie() } });
+    return { status: res.status, data: await res.json() as any };
+  }
+
+  test("a big video is written to disk as it arrives, not held in memory", async () => {
+    // A 40 MB video used to take the server ~400 MB, over a small container's limit.
+    const file = path.join(tmp, "big.mp4");
+    const fd = fs.openSync(file, "w");
+    const chunk = Buffer.alloc(1024 * 1024);
+    for (let i = 0; i < 40; i++) fs.writeSync(fd, chunk.fill(i));
+    fs.closeSync(fd);
+    global.gc?.();
+    const start = process.memoryUsage().rss;
+    let peak = start;
+    const sample = setInterval(() => (peak = Math.max(peak, process.memoryUsage().rss)), 2);
+    try {
+      const up = await send(file, "video/mp4");
+      assert.equal(up.status, 201);
+      assert.equal(up.data[0].type, "video");
+      const back = await fetch(base + up.data[0].url, { headers: { cookie: admin.cookie(), range: "bytes=39845888-39845897" } });
+      assert.equal(back.status, 206);
+      assert.deepEqual(Buffer.from(await back.arrayBuffer()), Buffer.alloc(10, 38));
+    } finally {
+      clearInterval(sample);
+    }
+    const grew = (peak - start) / 1024 / 1024;
+    assert.ok(grew < 100, `the server grew by ${Math.round(grew)} MB for a 40 MB video`);
+    assert.deepEqual(spooled(), [], "nothing is left in the upload folder");
+  });
+
+  test("a video over the limit is refused, and its part on disk removed", async () => {
+    const file = path.join(tmp, "over.mp4");
+    fs.writeFileSync(file, Buffer.alloc(3 * 1024 * 1024));
+    const max = config.maxUploadBytes;
+    config.maxUploadBytes = 1024 * 1024;
+    try {
+      const up = await send(file, "video/mp4");
+      assert.equal(up.status, 413);
+      assert.match(up.data.error, /too large/);
+    } finally {
+      config.maxUploadBytes = max;
+    }
+    assert.deepEqual(spooled(), []);
+  });
+
+  test("photos are worked on one at a time, and someone waiting goes first", async () => {
+    let running = 0, most = 0;
+    const order: string[] = [];
+    const job = (name: string) => async () => {
+      most = Math.max(most, ++running);
+      await new Promise((r) => setTimeout(r, 5));
+      order.push(name);
+      running--;
+    };
+    const jobs = [1, 2, 3].map((i) => onePhotoAtATime(job(`later${i}`), "later"));
+    jobs.push(onePhotoAtATime(job("now"), "now"));
+    await Promise.all(jobs);
+    assert.equal(most, 1);
+    assert.equal(order.indexOf("now") <= 1, true, order.join());
+    assert.deepEqual(photoQueue(), { waiting: 0, working: false });
+  });
+
+  test("a big batch of photos uploaded at once all arrive, with their smaller copies", async () => {
+    const { default: sharp } = await import("sharp");
+    const files = await Promise.all(Array.from({ length: 12 }, async (_, i) => {
+      const file = path.join(tmp, `batch${i}.jpg`);
+      fs.writeFileSync(file, await sharp({ create: { width: 3000, height: 2000, channels: 3, background: { r: i * 20, g: 90, b: 160 } } }).jpeg().toBuffer());
+      return file;
+    }));
+    let most = 0;
+    const sample = setInterval(() => (most = Math.max(most, photoQueue().waiting)), 2);
+    const ups = await Promise.all(files.map((f) => send(f, "image/jpeg")));
+    await photosIdle();
+    clearInterval(sample);
+    assert.deepEqual(ups.map((u) => u.status), Array(12).fill(201));
+    assert.ok(most > 1, "the photos waited their turn");
+    for (const up of ups) {
+      const key = up.data[0].url.slice("/files/".length);
+      const row = await db.selectFrom("files").select(["size", "copies_size"]).where("key", "=", key).executeTakeFirstOrThrow();
+      assert.ok(row.copies_size > 0, "its smaller copies were made");
+    }
+    assert.deepEqual(spooled(), []);
   });
 });
 

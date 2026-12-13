@@ -6,7 +6,7 @@ import Spinner from "../../components/Spinner";
 import { sized } from "../../lib/media";
 import type { AlbumWithMedia, Media } from "../../lib/types";
 import SiteBadge from "../SiteBadge";
-import { abs, call, useSites } from "../sites";
+import { abs, call, uploadEach, useSites } from "../sites";
 import { t } from "../../lib/i18n";
 
 /** One album's photos and videos, and adding to it. /album?site=<site url>&id=<album id> */
@@ -42,9 +42,7 @@ export default function HubAlbum() {
     if (!site || files.length === 0) return;
     setBusy(true);
     await run(async () => {
-      const form = new FormData();
-      files.forEach((f) => form.append("file", f));
-      const items = await call<{ url: string; type: string }[]>(site, "POST", "/api/uploads", form);
+      const items = await uploadEach(site, files);
       await call(site, "POST", `/api/albums/${id}/media`, { items });
     });
     setBusy(false);

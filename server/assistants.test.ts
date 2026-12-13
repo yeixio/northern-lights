@@ -8,6 +8,7 @@ import { after, describe, test } from "node:test";
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "nl-ai-test-"));
 process.env.UPLOADS_DIR = path.join(tmp, "uploads");
+process.env.UPLOAD_TMP_DIR = path.join(tmp, "spool");
 
 const { openDatabase } = await import("./db/index.js");
 const { createStorage } = await import("./storage.js");

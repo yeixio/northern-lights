@@ -9,6 +9,7 @@ import MentionInput from "./MentionInput";
 import { usePeople } from "../lib/people";
 import type { Circle } from "../lib/types";
 import { t } from "../lib/i18n";
+import FilePreview from "./FilePreview";
 
 export default function PostComposer({ onPosted, circles = [], circleId = null }: {
   onPosted: () => void;
@@ -64,9 +65,7 @@ export default function PostComposer({ onPosted, circles = [], circleId = null }
         <div className="flex flex-wrap gap-2">
           {files.map((f, i) => (
             <div key={i} className="relative">
-              {f.type.startsWith("video/")
-                ? <video src={URL.createObjectURL(f)} className="h-20 w-20 rounded-lg object-cover" />
-                : <img src={URL.createObjectURL(f)} alt="" className="h-20 w-20 rounded-lg object-cover" />}
+              <FilePreview file={f} className="h-20 w-20 rounded-lg object-cover" />
               <button
                 type="button"
                 className="absolute -top-2 -right-2 rounded-full bg-black/70 p-0.5 text-white"

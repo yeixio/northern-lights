@@ -16,7 +16,7 @@ import { useSiteEvents } from "../live";
 import { useInbox } from "../inbox";
 import SiteBadge from "../SiteBadge";
 import ContentMenu, { type Request } from "../../components/ContentMenu";
-import { abs, call, useSites, withSiteAuthor, type Site } from "../sites";
+import { abs, call, uploadEach, useSites, withSiteAuthor, type Site } from "../sites";
 import { t } from "../../lib/i18n";
 import { guardScreen } from "../native";
 
@@ -95,9 +95,7 @@ export default function HubMessages() {
     if (!site) return [];
     // A site from before photos in messages would drop them silently, so say so instead.
     if (!groupSites.includes(site.url)) throw new Error(t("This site can't take photos in messages yet."));
-    const form = new FormData();
-    files.forEach((f) => form.append("file", f));
-    return (await call<{ url: string }[]>(site, "POST", "/api/uploads", form)).map((u) => u.url);
+    return (await uploadEach(site, files)).map((u) => u.url);
   }
 
   const list = (

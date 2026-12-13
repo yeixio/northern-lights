@@ -31,6 +31,12 @@ export const config = {
   inviteDays: Number(env.INVITE_DAYS ?? 14),
   maxUploadBytes: Number(env.MAX_UPLOAD_MB ?? 50) * 1024 * 1024,
   /**
+   * Uploads are written here while they arrive, instead of being held in
+   * memory, so a video can't use up the server's memory. On the data disk by
+   * default, because /tmp is often small in containers.
+   */
+  uploadTmpDir: path.resolve(env.UPLOAD_TMP_DIR ?? path.join(dataDir, "tmp")),
+  /**
    * For hosted sites (docs/hosting.md). With a setup token, only someone with
    * the setup link (/setup?token=…) can create the first admin account.
    */

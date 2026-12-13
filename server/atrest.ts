@@ -1,6 +1,7 @@
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from "node:crypto";
 import fs from "node:fs";
 import { Readable, Transform, type TransformCallback } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import type { KyselyPlugin, PluginTransformQueryArgs, PluginTransformResultArgs, QueryResult, RootOperationNode, UnknownRow } from "kysely";
 import type { ByteRange, Storage } from "./storage.js";
 
@@ -171,13 +172,17 @@ const pieceIv = (i: number) => {
   return iv;
 };
 
-export function encryptFile(dataKey: Buffer, data: Buffer) {
+function fileHeader(dataKey: Buffer, size: number) {
   const salt = randomBytes(16);
   const header = Buffer.alloc(HEADER);
   MAGIC.copy(header, 0);
   salt.copy(header, 4);
-  header.writeBigUInt64BE(BigInt(data.length), 20);
-  const key = derive(dataKey, salt, "nl-file");
+  header.writeBigUInt64BE(BigInt(size), 20);
+  return { header, key: derive(dataKey, salt, "nl-file") };
+}
+
+export function encryptFile(dataKey: Buffer, data: Buffer) {
+  const { header, key } = fileHeader(dataKey, data.length);
   const parts = [header];
   for (let i = 0, at = 0; at < data.length || i === 0; i++, at += PIECE) {
     const cipher = createCipheriv(ALG, key, pieceIv(i));
@@ -186,6 +191,42 @@ export function encryptFile(dataKey: Buffer, data: Buffer) {
     if (at + PIECE >= data.length) break;
   }
   return Buffer.concat(parts);
+}
+
+/**
+ * The same as encryptFile, as a stream, for a file of `size` bytes that is
+ * too large to hold in memory. The result is byte for byte the same layout.
+ */
+export function encryptFileStream(dataKey: Buffer, size: number) {
+  const { header, key } = fileHeader(dataKey, size);
+  let buf: Buffer<ArrayBufferLike> = Buffer.alloc(0);
+  let i = 0;
+  let seen = 0;
+  const piece = (data: Buffer) => {
+    const cipher = createCipheriv(ALG, key, pieceIv(i++));
+    cipher.setAAD(header);
+    return Buffer.concat([cipher.update(data), cipher.final(), cipher.getAuthTag()]);
+  };
+  return new Transform({
+    construct(done) {
+      this.push(header);
+      done();
+    },
+    transform(chunk: Buffer, _enc, done: TransformCallback) {
+      seen += chunk.length;
+      buf = buf.length ? Buffer.concat([buf, chunk]) : chunk;
+      while (buf.length >= PIECE) {
+        this.push(piece(buf.subarray(0, PIECE)));
+        buf = buf.subarray(PIECE);
+      }
+      done();
+    },
+    flush(done: TransformCallback) {
+      if (seen !== size) return done(new Error("The file changed while it was being encrypted"));
+      if (buf.length || i === 0) this.push(piece(buf)); // an empty file still has one (empty) piece
+      done();
+    },
+  });
 }
 
 const isEncrypted = (head: Buffer) => head.length >= HEADER && head.subarray(0, 4).equals(MAGIC);
@@ -233,6 +274,18 @@ export class EncryptedStorage implements Storage {
 
   async put(key: string, data: Buffer, mime: string) {
     await this.inner.put(key, this.vault.key ? encryptFile(this.vault.key, data) : data, mime);
+  }
+
+  async putFile(key: string, file: string, mime: string) {
+    if (!this.vault.key) return this.inner.putFile(key, file, mime);
+    const { size } = await fs.promises.stat(file);
+    const sealed = `${file}.enc`;
+    try {
+      await pipeline(fs.createReadStream(file), encryptFileStream(this.vault.key, size), fs.createWriteStream(sealed));
+      await this.inner.putFile(key, sealed, mime);
+    } finally {
+      await fs.promises.rm(sealed, { force: true });
+    }
   }
 
   async remove(key: string) {

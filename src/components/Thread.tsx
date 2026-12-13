@@ -5,6 +5,7 @@ import Avatar from "./Avatar";
 import MediaGrid from "./MediaGrid";
 import { ReportButton, type Request } from "./ContentMenu";
 import { t } from "../lib/i18n";
+import FilePreview from "./FilePreview";
 
 /** What the inbox shows under a name: the words, or a note that it was a photo. */
 export const preview = (m: Pick<ThreadMessage, "content" | "media_urls"> | null | undefined) =>
@@ -86,9 +87,7 @@ export function MessageComposer({ placeholder, upload, sendFiles, onSend }: {
         <div className="mb-2 flex flex-wrap gap-2">
           {files.map((f, i) => (
             <div key={i} className="relative">
-              {f.type.startsWith("video/")
-                ? <video src={URL.createObjectURL(f)} className="h-16 w-16 rounded-lg object-cover" />
-                : <img src={URL.createObjectURL(f)} alt="" className="h-16 w-16 rounded-lg object-cover" />}
+              <FilePreview file={f} className="h-16 w-16 rounded-lg object-cover" />
               <button type="button" className="absolute -top-2 -right-2 rounded-full bg-black/70 p-0.5 text-white" onClick={() => setFiles(files.filter((_, j) => j !== i))} aria-label={t("Remove")}>
                 <X size={14} />
               </button>

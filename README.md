@@ -287,6 +287,7 @@ All settings are environment variables (or lines in `.env`). Everything is optio
 | `MAIL_FROM` | `Northern Lights <no-reply@localhost>` | Sender for emails sent with `SMTP_URL` |
 | `STORAGE` | `local` | `local` or `s3` |
 | `MAX_UPLOAD_MB` | `50` | Largest photo or video allowed |
+| `UPLOAD_TMP_DIR` | `$DATA_DIR/tmp` | Where uploads are written while they arrive, so big videos never sit in memory |
 | `OPTIMIZE_PHOTOS` | `true` | Photos are kept the way Facebook keeps them: recompressed, turned the right way up, and without their EXIF data (where they were taken, the camera's serial number). A phone photo goes from about 4 MB to about 0.6 MB. `false` keeps every photo exactly as uploaded. To do the same for photos uploaded before, see [Shrinking older photos](#shrinking-older-photos). |
 | `PHOTO_MAX_PX` | `2560` | Photos are kept at most this many pixels wide or tall. `0` keeps their size but still recompresses them and removes their metadata. |
 | `S3_BUCKET`, `S3_REGION`, `S3_ENDPOINT`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_FORCE_PATH_STYLE` | | For `STORAGE=s3`. Works with AWS, Backblaze B2, Cloudflare R2, MinIO and others, and with Google Drive, Dropbox or OneDrive through [rclone](docs/cloud-storage.md). |

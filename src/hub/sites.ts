@@ -130,6 +130,20 @@ export async function call<T = { ok: true }>(site: Site, method: string, path: s
   }
 }
 
+/**
+ * Uploads photos and videos to a site one at a time, so a big batch never
+ * becomes one huge request.
+ */
+export async function uploadEach<T = { url: string; type: "image" | "video" }>(site: Site, files: File[]): Promise<T[]> {
+  const out: T[] = [];
+  for (const f of files) {
+    const form = new FormData();
+    form.append("file", f);
+    out.push(...(await call<T[]>(site, "POST", "/api/uploads", form)));
+  }
+  return out;
+}
+
 /** Absolute address for a link the site returned, such as /files/abc.jpg?exp=…&sig=…. */
 export const abs = (site: Site | { url: string }, url: string | null) => (url && url.startsWith("/") ? site.url + url : url);
 

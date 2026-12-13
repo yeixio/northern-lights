@@ -10,6 +10,11 @@ export interface ByteRange {
 
 export interface Storage {
   put(key: string, data: Buffer, mime: string): Promise<void>;
+  /**
+   * Stores a file that is on disk, without reading it into memory (videos).
+   * The file may be moved, so the caller shouldn't use it afterwards.
+   */
+  putFile(key: string, file: string, mime: string): Promise<void>;
   /** The whole file, or only bytes `start` to `end` (inclusive) of it. */
   get(key: string, range?: ByteRange): Promise<ReadableStream | null>;
   remove(key: string): Promise<void>;
@@ -24,6 +29,14 @@ class LocalStorage implements Storage {
   }
   async put(key: string, data: Buffer) {
     await fs.promises.writeFile(this.file(key), data);
+  }
+  async putFile(key: string, file: string) {
+    try {
+      await fs.promises.rename(file, this.file(key));
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "EXDEV") throw err;
+      await fs.promises.copyFile(file, this.file(key)); // on another disk
+    }
   }
   async get(key: string, range?: ByteRange) {
     const file = this.file(key);
@@ -53,6 +66,13 @@ class S3Storage implements Storage {
   async put(key: string, data: Buffer, mime: string) {
     const { s3, PutObjectCommand } = await this.client;
     await s3.send(new PutObjectCommand({ Bucket: this.opts.bucket, Key: this.opts.prefix + key, Body: data, ContentType: mime }));
+  }
+  async putFile(key: string, file: string, mime: string) {
+    const { s3, PutObjectCommand } = await this.client;
+    const { size } = await fs.promises.stat(file);
+    await s3.send(new PutObjectCommand({
+      Bucket: this.opts.bucket, Key: this.opts.prefix + key, Body: fs.createReadStream(file), ContentLength: size, ContentType: mime,
+    }));
   }
   async get(key: string, range?: ByteRange) {
     const { s3, GetObjectCommand } = await this.client;

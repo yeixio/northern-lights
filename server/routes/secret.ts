@@ -6,6 +6,7 @@ import { newId, now, type DB } from "../db/index.js";
 import { publish } from "../events.js";
 import { emailActivity } from "../notify.js";
 import { config } from "../config.js";
+import { spoolBody } from "../multipart.js";
 import type { Storage } from "../storage.js";
 import { siteUrl } from "../url.js";
 import { storageUsed } from "./files.js";
@@ -410,26 +411,32 @@ export const secretRoutes = (storage: Storage) => new Hono<AppEnv>()
     const declared = Number(c.req.header("content-length") ?? NaN);
     const max = config.maxUploadBytes + FILE_OVERHEAD;
     if (!(declared > 0) || declared > max) throw new HTTPException(413, { message: "This file is too large" });
-    const data = Buffer.from(await c.req.arrayBuffer());
-    if (!data.length || data.length > max) throw new HTTPException(413, { message: "This file is too large" });
-    await pruneFiles(db, storage);
-    const pending = await db.selectFrom("secret_files").select((eb) => eb.fn.sum<number | string | null>("size").as("n"))
-      .where("from_device", "=", mine.id).executeTakeFirst();
-    if (Number(pending?.n ?? 0) + data.length > MAX_PENDING_FILES) {
-      throw new HTTPException(429, { message: "Wait until they've received the photos and videos you already sent" });
-    }
-    if (config.storageQuotaBytes > 0) {
-      const waiting = await db.selectFrom("secret_files").select((eb) => eb.fn.sum<number | string | null>("size").as("n")).executeTakeFirst();
-      if ((await storageUsed(db)) + Number(waiting?.n ?? 0) + data.length > config.storageQuotaBytes) {
-        throw new HTTPException(507, { message: "This site's storage is full. Remove some photos or videos, or ask the site's admin about more space." });
+    // Written to disk as it arrives, so a sealed video doesn't sit in memory.
+    const upload = await spoolBody(c.req.raw, max);
+    try {
+      const size = upload.size;
+      if (!size) throw new HTTPException(413, { message: "This file is too large" });
+      await pruneFiles(db, storage);
+      const pending = await db.selectFrom("secret_files").select((eb) => eb.fn.sum<number | string | null>("size").as("n"))
+        .where("from_device", "=", mine.id).executeTakeFirst();
+      if (Number(pending?.n ?? 0) + size > MAX_PENDING_FILES) {
+        throw new HTTPException(429, { message: "Wait until they've received the photos and videos you already sent" });
       }
+      if (config.storageQuotaBytes > 0) {
+        const waiting = await db.selectFrom("secret_files").select((eb) => eb.fn.sum<number | string | null>("size").as("n")).executeTakeFirst();
+        if ((await storageUsed(db)) + Number(waiting?.n ?? 0) + size > config.storageQuotaBytes) {
+          throw new HTTPException(507, { message: "This site's storage is full. Remove some photos or videos, or ask the site's admin about more space." });
+        }
+      }
+      const id = newId();
+      await storage.putFile(fileKey(id), upload.path, "application/octet-stream");
+      await db.insertInto("secret_files").values({
+        id, chat_id: chat.id, from_device: mine.id, to_device: otherDevice, size, created_at: now(),
+      }).execute();
+      return c.json({ id }, 201);
+    } finally {
+      await upload.cleanup();
     }
-    const id = newId();
-    await storage.put(fileKey(id), data, "application/octet-stream");
-    await db.insertInto("secret_files").values({
-      id, chat_id: chat.id, from_device: mine.id, to_device: otherDevice, size: data.length, created_at: now(),
-    }).execute();
-    return c.json({ id }, 201);
   })
 
   /** A sealed file, for the device it was sent to (or the one that sent it). */

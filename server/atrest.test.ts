@@ -9,6 +9,7 @@ import Sqlite from "better-sqlite3";
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "nl-atrest-"));
 process.env.UPLOADS_DIR = path.join(tmp, "uploads");
+process.env.UPLOAD_TMP_DIR = path.join(tmp, "spool");
 
 const atrest = await import("./atrest.js");
 const { EncryptedStorage, PIECE, vaultOf, encryptFile } = atrest;
@@ -110,6 +111,22 @@ describe("files", () => {
     for (const n of [0, 1, PIECE, PIECE * 2]) {
       await storage.put(`n${n}`, bytes(n), "application/octet-stream");
       assert.deepEqual(await read(await storage.get(`n${n}`)), bytes(n), String(n));
+    }
+  });
+
+  test("big files are encrypted as a stream, the same way, and read back exactly", async () => {
+    const dir = fs.mkdtempSync(path.join(tmp, "stream-"));
+    for (const n of [0, 1, PIECE - 1, PIECE, PIECE * 2, PIECE * 3 + 1234]) {
+      const file = path.join(dir, `f${n}`);
+      fs.writeFileSync(file, bytes(n));
+      await storage.putFile(`s${n}`, file, "video/mp4");
+      const stored = await read(await raw.get(`s${n}`));
+      assert.equal(stored.subarray(0, 4).toString(), "NLE1");
+      assert.equal(stored.length, encryptFile(vaultOf(db).key!, bytes(n)).length, `size ${n}`);
+      assert.deepEqual(await read(await storage.get(`s${n}`)), bytes(n), String(n));
+      if (n > 10) assert.deepEqual(await read(await storage.get(`s${n}`, { start: n - 10, end: n - 1 })), bytes(n).subarray(n - 10), String(n));
+      assert.deepEqual(fs.readdirSync(dir), [`f${n}`], "nothing is left next to the file");
+      fs.rmSync(file);
     }
   });
 

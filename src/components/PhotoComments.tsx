@@ -9,16 +9,23 @@ import RichText from "./RichText";
 import type { ImportedInfo } from "../lib/types";
 import { t } from "../lib/i18n";
 
+/** How the comments are fetched and sent: to this site, or (in the phone app) to the photo's own site. */
+export type PhotoRequest = (method: "GET" | "POST" | "DELETE", path: string, body?: unknown) => Promise<unknown>;
+
+const webPhotoRequest: PhotoRequest = (method, path, body) =>
+  method === "GET" ? api.get(path) : method === "POST" ? api.post(path, body) : api.del(path);
+
 /**
  * The caption and comments beside a photo or video opened from an album,
  * including comments brought over from Facebook under the original names.
  */
-export default function PhotoComments({ mediaId, caption, info, me, onCount }: {
+export default function PhotoComments({ mediaId, caption, info, me, onCount, request = webPhotoRequest }: {
   mediaId: string;
   caption: string | null;
   info?: ImportedInfo | null;
   me: { id: string; is_admin: boolean };
   onCount?: (n: number) => void;
+  request?: PhotoRequest;
 }) {
   const [comments, setComments] = useState<MediaComment[] | null>(null);
   const [draft, setDraft] = useState("");
@@ -28,10 +35,10 @@ export default function PhotoComments({ mediaId, caption, info, me, onCount }: {
   const count = useRef(onCount);
   count.current = onCount;
   const load = useCallback(async () => {
-    const list = await api.get<MediaComment[]>(`/api/media/${mediaId}/comments`).catch(() => [] as MediaComment[]);
+    const list = await (request("GET", `/api/media/${mediaId}/comments`) as Promise<MediaComment[]>).catch(() => [] as MediaComment[]);
     setComments(list);
     count.current?.(list.length);
-  }, [mediaId]);
+  }, [mediaId, request]);
   useEffect(() => void load(), [load]);
 
   async function send(e: React.FormEvent) {
@@ -40,7 +47,7 @@ export default function PhotoComments({ mediaId, caption, info, me, onCount }: {
     setBusy(true);
     setError(null);
     try {
-      await api.post(`/api/media/${mediaId}/comments`, { content: draft });
+      await request("POST", `/api/media/${mediaId}/comments`, { content: draft });
       setDraft("");
       await load();
     } catch (err) {
@@ -51,7 +58,7 @@ export default function PhotoComments({ mediaId, caption, info, me, onCount }: {
   }
 
   async function remove(id: string) {
-    await api.del(`/api/media-comments/${id}`);
+    await request("DELETE", `/api/media-comments/${id}`);
     await load();
   }
 

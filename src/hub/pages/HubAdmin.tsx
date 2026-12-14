@@ -184,7 +184,12 @@ export default function HubAdmin() {
       <p className="text-center text-xs text-ink-500">
         {t("Posts and comments can be deleted right where they are, from the feed. Site settings, the theme, email, backups, AI assistants and password reset links are on the website under Admin.")}
       </p>
-      <a className="btn-ghost mx-auto flex w-fit" href={`${site.url}/app/admin`} target="_blank" rel="noreferrer">{t("Open Admin on the website")}</a>
+      <div className="flex flex-wrap justify-center gap-2">
+        {site.info.features.includes("share-card") && (
+          <a className="btn-ghost" href={`${site.url}/app/admin/share`} target="_blank" rel="noreferrer">{t("Make a share card on the website")}</a>
+        )}
+        <a className="btn-ghost" href={`${site.url}/app/admin`} target="_blank" rel="noreferrer">{t("Open Admin on the website")}</a>
+      </div>
     </div>
   );
 }

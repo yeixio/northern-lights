@@ -65,7 +65,7 @@ export default function Comments({ comments, me, people, request, personLink, on
               </button>
             )}
           </div>
-          <RichText text={c.content} mentions={c.mentions} personLink={personLink} />
+          <RichText text={c.content} mentions={c.mentions} personLink={personLink} media="small" />
         </div>
         <button
           className="mt-0.5 ml-3 text-xs font-medium text-ink-500 hover:text-primary-700"

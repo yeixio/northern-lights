@@ -3,7 +3,8 @@ import { HTTPException } from "hono/http-exception";
 import { sql } from "kysely";
 import { z } from "zod";
 import { preferencesSchema } from "../appearance.js";
-import { requireUser, type AppEnv } from "../auth.js";
+import { rateLimit, requireUser, type AppEnv } from "../auth.js";
+import { linkPreview } from "../linkpreview.js";
 import { newId, now, type DB } from "../db/index.js";
 import { publish } from "../events.js";
 import { authorColumns, bool, profile, withAuthor, withCommentAuthor } from "../serialize.js";
@@ -105,6 +106,15 @@ export const socialRoutes = new Hono<AppEnv>()
   .use(async (c, next) => {
     requireUser(c);
     await next();
+  })
+
+  // ---- link previews -----------------------------------------------------
+  // The title and picture a linked page gives, for the card under a post.
+  .post("/link-preview", async (c) => {
+    const user = requireUser(c);
+    const { url } = z.object({ url: z.string().url().max(2000).regex(/^https?:\/\//i) }).parse(await c.req.json());
+    rateLimit(`link-preview:${user.id}`, 600, 15 * 60_000);
+    return c.json({ preview: await linkPreview(url) });
   })
 
   // ---- posts -------------------------------------------------------------

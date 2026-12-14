@@ -5,6 +5,7 @@ import { timeAgo } from "../lib/format";
 import { displayName, type MediaComment } from "../lib/types";
 import Avatar from "./Avatar";
 import FromFacebook from "./FromFacebook";
+import RichText from "./RichText";
 import type { ImportedInfo } from "../lib/types";
 import { t } from "../lib/i18n";
 
@@ -73,7 +74,7 @@ export default function PhotoComments({ mediaId, caption, info, me, onCount }: {
                 </button>
               )}
             </div>
-            <p className="whitespace-pre-wrap break-words">{c.content}</p>
+            <RichText text={c.content} className="break-words" media="small" />
           </div>
         </div>
       ))}

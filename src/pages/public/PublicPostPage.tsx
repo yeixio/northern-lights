@@ -4,6 +4,7 @@ import { ArrowLeft, Check, Link2 } from "lucide-react";
 import { api } from "../../lib/api";
 import type { PublicPost } from "../../lib/types";
 import MediaGrid from "../../components/MediaGrid";
+import RichText from "../../components/RichText";
 import Spinner from "../../components/Spinner";
 import { locale, t } from "../../lib/i18n";
 
@@ -42,7 +43,7 @@ export default function PublicPostPage() {
         <p className="text-xs font-medium tracking-wide text-ink-500 uppercase">
           {new Date(post.created_at).toLocaleDateString(locale(), { year: "numeric", month: "long", day: "numeric" })}
         </p>
-        {post.content && <p className="text-lg leading-relaxed whitespace-pre-wrap">{post.content}</p>}
+        {post.content && <RichText text={post.content} className="text-lg leading-relaxed" media />}
         <MediaGrid urls={post.media_urls} />
         <button className="btn-secondary" onClick={() => void copy()}>
           {copied ? <><Check size={16} /> {t("Link copied")}</> : <><Link2 size={16} /> {t("Copy link")}</>}

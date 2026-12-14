@@ -57,14 +57,27 @@ export interface CardInput {
   accent: string;
 }
 
+/**
+ * The photo at the top of the home page: the header section's picture when the
+ * page has been edited, otherwise the site's original header photo.
+ */
+export function homePhoto(site: { hero_image_url: string | null; home: string | null }): string | null {
+  const sections = parseJson<{ sections?: { type?: string; image?: unknown }[] }>(site.home)?.sections;
+  if (Array.isArray(sections)) {
+    const hero = sections.find((x) => x?.type === "hero" && typeof x.image === "string" && /^\/files\/[\w.-]+$/.test(x.image));
+    if (hero) return hero.image as string;
+  }
+  return site.hero_image_url;
+}
+
 /** What the card is drawn from, read from the site's settings. */
 export async function cardInput(db: DB, host: string, override?: ShareCard): Promise<CardInput> {
   const site = await db.selectFrom("site_settings")
-    .select(["site_name", "tagline", "hero_image_url", "logo_url", "theme", "share_card"]).executeTakeFirstOrThrow();
+    .select(["site_name", "tagline", "hero_image_url", "home", "logo_url", "theme", "share_card"]).executeTakeFirstOrThrow();
   const card = override ?? parseShareCard(site.share_card);
   const theme = parseJson<{ preset?: string; primary?: string | null; accent?: string | null }>(site.theme) ?? {};
   const [primary, accent] = PRESET_COLORS[theme.preset ?? "aurora"] ?? PRESET_COLORS.aurora;
-  const photoUrl = card.photo === "none" ? null : card.photo === "custom" ? card.image_url : site.hero_image_url;
+  const photoUrl = card.photo === "none" ? null : card.photo === "custom" ? card.image_url : homePhoto(site);
   return {
     siteName: site.site_name, tagline: site.tagline, host, card, photoUrl, logoUrl: site.logo_url,
     primary: theme.primary ?? primary, accent: theme.accent ?? accent,

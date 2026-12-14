@@ -1,21 +1,52 @@
 import { Fragment, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { Mention } from "../lib/types";
-
-const URL_RE = /https?:\/\/[^\s<>"']+[^\s<>"'.,;:!?)\]]/g;
+import { URL_RE, linkedMedia } from "../lib/mediaLinks";
+import LinkedMedia from "./LinkedMedia";
+import LinkCard from "./LinkCard";
+import type { Request } from "./ContentMenu";
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /**
  * A post's or comment's words: web addresses become links, and "@Name" for
  * each member it mentions is highlighted (and linked to their profile where
- * `personLink` gives one).
+ * `personLink` gives one). With `media`, links to pictures, gifs and videos
+ * are shown in place under the words; words that are only such links are
+ * not repeated as text.
  */
-export default function RichText({ text, mentions = [], personLink, className = "" }: {
+export default function RichText({ text, mentions = [], personLink, className = "", media, previews }: {
   text: string;
   mentions?: Mention[];
   personLink?: (id: string) => string | null;
   className?: string;
+  /** Show linked media in place; "small" for comments. */
+  media?: boolean | "small";
+  /** Show a preview card for the first other link, asking the site with this. */
+  previews?: Request;
+}) {
+  const shown = media ? linkedMedia(text) : [];
+  const urls = [...text.matchAll(URL_RE)].map((m) => m[0]);
+  const card = previews && !shown.length ? urls.find((u) => /^https:\/\//i.test(u)) : undefined;
+  // Words that are only the links shown below aren't repeated as text.
+  const rest = urls.length ? text.replace(URL_RE, (u) => (u === card || shown.some((m) => m.url === u) ? "" : u)).trim() : text;
+  const onlyLinks = (shown.length > 0 || card !== undefined) && rest === "";
+  const words = onlyLinks ? null : <Words text={text} mentions={mentions} personLink={personLink} className={className} />;
+  if (!shown.length && !card) return words;
+  return (
+    <div className="space-y-2">
+      {words}
+      {shown.map((m) => <LinkedMedia key={m.url} media={m} small={media === "small"} showLink={onlyLinks} />)}
+      {card && <LinkCard url={card} request={previews!} showLink={onlyLinks} />}
+    </div>
+  );
+}
+
+function Words({ text, mentions, personLink, className }: {
+  text: string;
+  mentions: Mention[];
+  personLink?: (id: string) => string | null;
+  className: string;
 }) {
   // Longest names first, so "@Maja Lund" wins over "@Maja".
   const names = [...mentions].sort((a, b) => b.name.length - a.name.length);

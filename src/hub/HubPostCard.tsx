@@ -115,7 +115,7 @@ export default function HubPostCard({ post, onChange, openComments = false }: { 
 
       {editing
         ? <PostEditor content={post.content} isPublic={post.is_public} hasMedia={post.media_urls.length > 0} forCircle={Boolean(post.circle)} people={people} onSave={saveEdit} onCancel={() => setEditing(false)} />
-        : post.content && <RichText text={post.content} mentions={post.mentions} />}
+        : post.content && <RichText text={post.content} mentions={post.mentions} media previews={request} />}
       <FromFacebook info={post.from_facebook} />
       <MediaGrid urls={post.media_urls} pending={post.pending_media} since={post.created_at} />
 

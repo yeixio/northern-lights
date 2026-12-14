@@ -12,6 +12,7 @@ import type {
 import type { Album, PublicPost } from "../../lib/types";
 import { timeAgo } from "../../lib/format";
 import MediaGrid from "../MediaGrid";
+import RichText from "../RichText";
 import AlbumGrid from "../AlbumGrid";
 import { Buttons, EditText, ImageControls, SmartLink, useEditing, type Surface } from "./editable";
 import { t } from "../../lib/i18n";
@@ -303,7 +304,7 @@ function Updates({ s, set }: Props<UpdatesSection>) {
               <p className="text-xs font-medium tracking-wide text-ink-500 uppercase">
                 {editing ? timeAgo(p.created_at) : <Link className="hover:underline" to={`/updates/${p.id}`} title={t("Open this post on its own page")}>{timeAgo(p.created_at)}</Link>}
               </p>
-              {p.content && <p className="text-[1.05rem] leading-relaxed whitespace-pre-wrap">{p.content}</p>}
+              {p.content && <RichText text={p.content} className="text-[1.05rem] leading-relaxed" media />}
               <MediaGrid urls={p.media_urls} />
             </article>
           ))}

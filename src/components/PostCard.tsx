@@ -93,7 +93,7 @@ export default function PostCard({ post, onChange, openComments = false }: { pos
 
       {editing
         ? <PostEditor content={post.content} isPublic={post.is_public} hasMedia={post.media_urls.length > 0} forCircle={Boolean(post.circle)} people={people} onSave={saveEdit} onCancel={() => setEditing(false)} />
-        : post.content && <RichText text={post.content} mentions={post.mentions} personLink={personLink} />}
+        : post.content && <RichText text={post.content} mentions={post.mentions} personLink={personLink} media previews={webRequest} />}
       <FromFacebook info={post.from_facebook} />
       <MediaGrid urls={post.media_urls} pending={post.pending_media} since={post.created_at} />
 

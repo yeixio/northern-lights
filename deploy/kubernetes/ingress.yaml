@@ -9,6 +9,10 @@ metadata:
     # cert-manager.io/cluster-issuer: letsencrypt
     # Allow large photo and video uploads (ingress-nginx): MAX_VIDEO_MB is 500.
     nginx.ingress.kubernetes.io/proxy-body-size: "520m"
+    # Videos take a while on slow connections: give them an hour (some ingress
+    # controllers, Traefik for one, treat these as a limit on the whole upload).
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
 spec:
   # ingressClassName: nginx
   rules:

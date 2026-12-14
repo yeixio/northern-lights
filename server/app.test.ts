@@ -2090,6 +2090,28 @@ describe("big uploads", () => {
     assert.deepEqual(await spooled(), []);
   });
 
+  test("a small H.264 video that converting would make bigger keeps its own frames, without the metadata", async () => {
+    const { execFileSync } = await import("node:child_process");
+    const small = path.join(tmp, "facebook.mp4");
+    // Like a video from a Facebook export: already H.264 and squeezed hard.
+    execFileSync("ffmpeg", ["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30:duration=2",
+      "-f", "lavfi", "-i", "sine=frequency=440:duration=2", "-c:v", "libx264", "-crf", "45", "-c:a", "aac", "-b:a", "32k", "-shortest",
+      "-metadata", "location=+58.3005-134.4201/", small]);
+    const up = await send(small, "video/mp4");
+    assert.equal(up.status, 201);
+    await videosIdle();
+    const key = up.data[0].url.slice("/files/".length);
+    const row = await db.selectFrom("files").select(["mime", "size", "web_video"]).where("key", "=", key).executeTakeFirstOrThrow();
+    assert.deepEqual([row.mime, row.web_video], ["video/mp4", DONE]);
+    assert.ok(row.size <= fs.statSync(small).size, `${row.size} > ${fs.statSync(small).size}`);
+    const out = path.join(tmp, "kept.mp4");
+    fs.writeFileSync(out, Buffer.from(await (await fetch(base + up.data[0].url, { headers: { cookie: admin.cookie() } })).arrayBuffer()));
+    const probe = JSON.parse(execFileSync("ffprobe", ["-v", "error", "-show_streams", "-show_format", "-of", "json", out]).toString());
+    assert.equal(probe.streams.find((st: any) => st.codec_type === "video").codec_name, "h264");
+    assert.ok(!/58\.3005|location/i.test(JSON.stringify(probe.format.tags ?? {})));
+    assert.deepEqual(await spooled(), []);
+  });
+
   test("a video kept as it came gets its poster the first time it is asked for", async () => {
     const { execFileSync } = await import("node:child_process");
     const clip = path.join(tmp, "clip.mp4");

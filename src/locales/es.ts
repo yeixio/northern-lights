@@ -1156,6 +1156,11 @@ const es: Dictionary = {
   "{n} likes on Facebook": { one: "1 me gusta en Facebook", other: "{n} me gusta en Facebook" },
   "{n} comments": { one: "1 comentario", other: "{n} comentarios" },
   "{n} comments were added.": { one: "Se añadió 1 comentario.", other: "Se añadieron {n} comentarios." },
+  "Open where it came from": "Abrir donde se publicó",
+  "Previous": "Anterior",
+  "Next": "Siguiente",
+  "Open photo": "Abrir foto",
+  "Make a share card on the website": "Crear una tarjeta para compartir en el sitio web",
 };
 
 export default es;

@@ -1,12 +1,14 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Star, Trash2, X } from "lucide-react";
+import { ArrowLeft, MessageCircle, Star, Trash2 } from "lucide-react";
 import ImagePicker from "../../components/ImagePicker";
 import Spinner from "../../components/Spinner";
 import { sized } from "../../lib/media";
-import type { AlbumWithMedia, Media } from "../../lib/types";
+import type { AlbumWithMedia, Media, MediaComment } from "../../lib/types";
 import SiteBadge from "../SiteBadge";
-import { abs, call, uploadEach, useSites } from "../sites";
+import { abs, call, uploadEach, useSites, withSiteAuthor } from "../sites";
+import Lightbox from "../../components/Lightbox";
+import PhotoComments, { type PhotoRequest } from "../../components/PhotoComments";
 import { t } from "../../lib/i18n";
 import VideoTile from "../../components/VideoTile";
 import UploadBar from "../../components/UploadBar";
@@ -20,7 +22,7 @@ export default function HubAlbum() {
   const site = useSites().find((s) => s.url === params.get("site") && !s.signedOut);
   const id = params.get("id");
   const [album, setAlbum] = useState<AlbumWithMedia | null>(null);
-  const [open, setOpen] = useState<Media | null>(null);
+  const [openAt, setOpenAt] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<UploadProgress | null>(null);
   const [sending, setSending] = useState(false);
@@ -33,6 +35,13 @@ export default function HubAlbum() {
     setAlbum({ ...a, media: a.media.map((m) => ({ ...m, url: abs(site, m.url)! })) });
   }, [site?.url, site?.token, id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => void load().catch((err) => setError((err as Error).message)), [load]);
+
+  // A photo's comments come from its own site, with avatars loading from there too.
+  const comments = Boolean(site?.info.features.includes("photo-comments"));
+  const photoRequest = useMemo<PhotoRequest | null>(() => (site && comments ? async (method, path, body) => {
+    const res = await call<unknown>(site, method, path, body);
+    return method === "GET" ? (res as MediaComment[]).map((c) => ({ ...c, author: withSiteAuthor(site, c.author) })) : res;
+  } : null), [site?.url, site?.token, comments]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function run(fn: () => Promise<unknown>) {
     setError(null);
@@ -97,35 +106,59 @@ export default function HubAlbum() {
       {error && <p className="text-sm text-rose-600">{error}</p>}
       {album.media.length === 0 && <p className="py-8 text-center text-ink-500">{t("No photos yet. Add the first ones!")}</p>}
       <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4">
-        {album.media.map((m) => (
-          <button key={m.id} className="aspect-square overflow-hidden rounded-lg bg-ink-200" onClick={() => setOpen(m)}>
+        {album.media.map((m, i) => (
+          <button key={m.id} className="relative aspect-square overflow-hidden rounded-lg bg-ink-200" onClick={() => setOpenAt(i)}>
             {m.type === "video"
               ? <VideoTile url={m.url} className="h-full w-full object-cover" />
               : <img src={sized(m.url, 480)} alt={m.caption ?? ""} loading="lazy" className="h-full w-full object-cover" />}
+            {!!m.comment_count && (
+              <span className="pointer-events-none absolute bottom-1 left-1 flex items-center gap-1 rounded bg-black/60 px-1.5 py-0.5 text-xs text-white">
+                <MessageCircle size={12} /> {m.comment_count}
+              </span>
+            )}
           </button>
         ))}
       </div>
-      {open && (
-        <div className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-3 bg-black/90 p-4 pt-[max(1rem,env(safe-area-inset-top))]" onClick={() => setOpen(null)}>
-          <button className="absolute top-[max(1rem,env(safe-area-inset-top))] right-4 text-white" aria-label={t("Close")}><X /></button>
-          {open.type === "video"
-            ? <video src={open.url} controls autoPlay className="max-h-[75vh] max-w-full" onClick={(e) => e.stopPropagation()} />
-            : <img src={sized(open.url, 1920)} alt={open.caption ?? ""} className="max-h-[75vh] max-w-full object-contain" />}
-          {open.caption && <p className="text-center text-sm text-white">{open.caption}</p>}
-          {canEdit && (
-            <div className="flex gap-2" onClick={(e) => e.stopPropagation()}>
-              {open.type !== "video" && (
-                <button className="btn-secondary" onClick={() => void run(() => call(site, "PATCH", `/api/albums/${id}`, { cover_url: plain(open.url) })).then(() => setOpen(null))}>
-                  <Star size={16} /> {t("Use as cover")}
-                </button>
-              )}
-              <button className="btn-danger" onClick={() => void run(() => call(site, "DELETE", `/api/media/${open.id}`)).then(() => setOpen(null))}>
-                <Trash2 size={16} /> {t("Delete")}
-              </button>
-            </div>
-          )}
-        </div>
-      )}
+      {openAt !== null && album.media[openAt] && (() => {
+        const open: Media = album.media[openAt];
+        const close = () => setOpenAt(null);
+        return (
+          <Lightbox
+            items={album.media.map((m) => ({ src: m.type === "video" ? m.url : sized(m.url, 1920), type: m.type === "video" ? "video" : "image", alt: m.caption ?? "" }))}
+            index={openAt}
+            onIndex={setOpenAt}
+            onClose={close}
+            aside={(
+              <div className="space-y-3">
+                {canEdit && (
+                  <div className="flex flex-wrap gap-2">
+                    {open.type !== "video" && (
+                      <button className="btn-secondary" onClick={() => void run(() => call(site, "PATCH", `/api/albums/${id}`, { cover_url: plain(open.url) }))}>
+                        <Star size={16} /> {t("Use as cover")}
+                      </button>
+                    )}
+                    <button className="btn-danger" onClick={() => void run(() => call(site, "DELETE", `/api/media/${open.id}`)).then(close)}>
+                      <Trash2 size={16} /> {t("Delete")}
+                    </button>
+                  </div>
+                )}
+                {!photoRequest && open.caption && <p className="text-sm whitespace-pre-wrap">{open.caption}</p>}
+                {photoRequest && (
+                  <PhotoComments
+                    key={open.id}
+                    mediaId={open.id}
+                    caption={open.caption}
+                    info={open.from_facebook}
+                    me={site.user}
+                    request={photoRequest}
+                    onCount={(n) => setAlbum((a) => a && { ...a, media: a.media.map((m) => (m.id === open.id ? { ...m, comment_count: n } : m)) })}
+                  />
+                )}
+              </div>
+            )}
+          />
+        );
+      })()}
     </div>
   );
 }

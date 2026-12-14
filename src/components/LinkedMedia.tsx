@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Capacitor } from "@capacitor/core";
 import type { MediaLink } from "../lib/mediaLinks";
 import { PlayBadge } from "./VideoTile";
+import Lightbox from "./Lightbox";
 import { t } from "../lib/i18n";
 
 // In the phone apps a video site's player is opened in its own app or the
@@ -17,6 +18,7 @@ const native = Capacitor.isNativePlatform();
 export default function LinkedMedia({ media, small = false, showLink = true }: { media: MediaLink; small?: boolean; showLink?: boolean }) {
   const [failed, setFailed] = useState(false);
   const [playing, setPlaying] = useState(false);
+  const [viewing, setViewing] = useState(false);
   const box = small ? "max-h-60" : "max-h-[32rem]";
 
   if (failed) {
@@ -27,10 +29,16 @@ export default function LinkedMedia({ media, small = false, showLink = true }: {
 
   if (media.kind === "image") {
     return (
-      <a href={media.url} target="_blank" rel="noreferrer nofollow" className="block w-fit max-w-full">
-        <img src={media.src} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)}
-          className={`${box} max-w-full rounded-lg bg-ink-100 object-contain`} />
-      </a>
+      // Opens full screen here; the viewer has a button to open where it came from.
+      <>
+        <button type="button" onClick={() => setViewing(true)} className="block w-fit max-w-full" aria-label={t("Open photo")}>
+          <img src={media.src} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)}
+            className={`${box} max-w-full rounded-lg bg-ink-100 object-contain`} />
+        </button>
+        {viewing && (
+          <Lightbox items={[{ src: media.src, type: "image", link: media.url }]} index={0} onIndex={() => undefined} onClose={() => setViewing(false)} />
+        )}
+      </>
     );
   }
 

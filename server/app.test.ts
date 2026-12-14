@@ -1052,6 +1052,8 @@ describe("the Northern Lights app", () => {
     assert.equal(info.software, "northern-lights");
     assert.equal(info.api, 1);
     assert.ok(info.features.includes("pairing"));
+    // The app shows photo comments, link previews and the share card link only for sites that have them.
+    for (const f of ["photo-comments", "link-previews", "share-card"]) assert.ok(info.features.includes(f), f);
     assert.equal(typeof info.name, "string");
   });
 

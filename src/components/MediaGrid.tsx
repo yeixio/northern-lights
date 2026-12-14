@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { posterOf, sized } from "../lib/media";
+import Lightbox from "./Lightbox";
 import { t } from "../lib/i18n";
 
 const isVideo = (url: string) => /\.(mp4|webm|mov|m4v)(\?|$)/i.test(url); // signed links end in ?exp=…
@@ -92,21 +93,25 @@ const stillComing = (pending: number, since?: string) =>
   pending > 0 && (!since || Date.now() - new Date(since).getTime() < 24 * 3600_000) ? pending : 0;
 
 export default function MediaGrid({ urls, pending = 0, since }: { urls: string[]; pending?: number; since?: string }) {
+  const [open, setOpen] = useState<number | null>(null);
   const waiting = stillComing(pending, since);
   if (urls.length === 0 && waiting === 0) return null;
   const cols = urls.length + waiting === 1 ? "grid-cols-1" : "grid-cols-2";
+  // A tapped photo opens here, full screen, with the post's other photos and videos to swipe through.
+  const items = urls.map((url) => (isVideo(url) ? { src: url, type: "video" as const } : { src: sized(url, 1920), type: "image" as const }));
   return (
     <div className={`grid ${cols} gap-1 overflow-hidden rounded-lg`}>
-      {urls.map((url) =>
+      {urls.map((url, i) =>
         isVideo(url) ? (
           <Video key={url} url={url} />
         ) : (
-          <a key={url} href={sized(url, 1920)} target="_blank" rel="noreferrer">
+          <button key={url} type="button" onClick={() => setOpen(i)} className="block" aria-label={t("Open photo")}>
             <img src={sized(url, 960)} alt="" loading="lazy" className="max-h-[32rem] w-full object-cover" />
-          </a>
+          </button>
         ),
       )}
       {Array.from({ length: waiting }, (_, i) => <OnItsWay key={`pending${i}`} />)}
+      {open !== null && <Lightbox items={items} index={open} onIndex={setOpen} onClose={() => setOpen(null)} />}
     </div>
   );
 }

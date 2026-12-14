@@ -73,6 +73,8 @@ export interface Post {
   mentions?: Mention[];
   /** The circle this post is for; null or missing when it is for every member. */
   circle?: { id: string; name: string } | null;
+  /** For a post imported from Facebook: where it was, who was tagged, how many liked it there. */
+  from_facebook?: ImportedInfo | null;
   created_at: string;
   /** Later than created_at once the author has edited the words. */
   updated_at: string;
@@ -96,6 +98,19 @@ export interface Comment {
   mentions?: Mention[];
   created_at: string;
   author: Author;
+  /** Set when the comment was brought over from another site; the author's name is the original commenter's. */
+  imported_from?: "facebook" | null;
+}
+
+/** A comment on a photo or video in an album. */
+export interface MediaComment {
+  id: string;
+  media_id: string;
+  user_id: string;
+  content: string;
+  created_at: string;
+  author: Author;
+  imported_from?: "facebook" | null;
 }
 
 export interface Message {
@@ -164,6 +179,16 @@ export interface Media {
   type: string;
   caption: string | null;
   created_at: string;
+  /** Missing on sites from before photo comments. */
+  comment_count?: number;
+  from_facebook?: ImportedInfo | null;
+}
+
+/** What an imported post or photo had on Facebook that has no place of its own here. */
+export interface ImportedInfo {
+  place?: string;
+  with?: string[];
+  likes?: number;
 }
 
 export interface AlbumWithMedia extends Album {

@@ -6,14 +6,14 @@ import { preferencesSchema } from "../appearance.js";
 import { requireUser, type AppEnv } from "../auth.js";
 import { newId, now, type DB } from "../db/index.js";
 import { publish } from "../events.js";
-import { authorColumns, bool, profile, withAuthor } from "../serialize.js";
+import { authorColumns, bool, profile, withAuthor, withCommentAuthor } from "../serialize.js";
 import { fileUrlSchema as fileUrl } from "../signing.js";
 import { blockedBy } from "./moderation.js";
 import { findMentions, parseMentions, type Mention } from "../mentions.js";
 import { notify } from "../notify.js";
 import { siteUrl } from "../url.js";
 import { circlesOf, inCircle } from "./circles.js";
-import type { User } from "../db/schema.js";
+import { parseImportedInfo, type User } from "../db/schema.js";
 
 
 export function postQuery(db: DB, viewerId: string) {
@@ -23,7 +23,7 @@ export function postQuery(db: DB, viewerId: string) {
     .leftJoin("circles", "circles.id", "posts.circle_id")
     .select([
       "posts.id", "posts.user_id", "posts.content", "posts.media_urls", "posts.is_public", "posts.mentions",
-      "posts.created_at", "posts.updated_at", "posts.circle_id", "posts.pending_media", "circles.name as circle_name",
+      "posts.created_at", "posts.updated_at", "posts.circle_id", "posts.pending_media", "posts.imported_info", "circles.name as circle_name",
       ...authorColumns,
       (eb) => eb.selectFrom("reactions").select(eb.fn.countAll<number>().as("n"))
         .whereRef("reactions.post_id", "=", "posts.id").as("like_count"),
@@ -46,7 +46,7 @@ type PostRow = Awaited<ReturnType<ReturnType<typeof postQuery>["execute"]>>[numb
 export const REACTIONS = ["like", "haha", "wow", "sad", "yay", "thumbs"] as const;
 
 export const serializePost = (p: PostRow) => {
-  const { circle_id, circle_name, ...row } = withAuthor(p);
+  const { circle_id, circle_name, imported_info, ...row } = withAuthor(p);
   return {
     ...row,
     /** The circle this post is for, or null when it is for every member. */
@@ -58,6 +58,8 @@ export const serializePost = (p: PostRow) => {
     media_urls: JSON.parse(p.media_urls) as string[],
     /** Photos and videos the app is still sending; they're added to media_urls as they arrive. */
     pending_media: Number(p.pending_media),
+    /** For a post imported from Facebook: where it was, who was tagged, how many liked it there. */
+    from_facebook: parseImportedInfo(imported_info),
     is_public: bool(p.is_public),
     liked: bool(p.liked),
     like_count: Number(p.like_count),
@@ -238,12 +240,12 @@ export const socialRoutes = new Hono<AppEnv>()
     const rows = await c.get("db").selectFrom("comments")
       .innerJoin("users", "users.id", "comments.user_id")
       .select(["comments.id", "comments.post_id", "comments.user_id", "comments.content", "comments.parent_id",
-        "comments.mentions", "comments.created_at", ...authorColumns])
+        "comments.mentions", "comments.import_author", "comments.created_at", ...authorColumns])
       .where("comments.post_id", "=", c.req.param("id"))
       .where("comments.user_id", "not in", blockedBy(c.get("db"), user.id))
       .orderBy("comments.created_at")
       .execute();
-    return c.json(rows.map((r) => ({ ...withAuthor(r), mentions: parseMentions(r.mentions) })));
+    return c.json(rows.map((r) => ({ ...withCommentAuthor(r), mentions: parseMentions(r.mentions) })));
   })
 
   .post("/posts/:id/comments", async (c) => {

@@ -1,5 +1,5 @@
 import { api, ApiError } from "./api";
-import type { ImportItem, ImportPlan } from "./facebook";
+import type { ImportComment, ImportItem, ImportPlan } from "./facebook";
 import { t } from "./i18n";
 
 export interface ImportProgress {
@@ -9,6 +9,7 @@ export interface ImportProgress {
   skipped: { name: string; reason: string }[];
   albums: number;
   posts: number;
+  comments: number;
 }
 
 const BATCH = 50;
@@ -28,7 +29,7 @@ export async function runImport(
 ) {
   const all = new Map<string, ImportItem>();
   for (const a of plan.albums) for (const it of a.items) all.set(it.key, it);
-  const progress: ImportProgress = { done: 0, total: all.size, step: t("Checking what's already here…"), skipped: [], albums: 0, posts: 0 };
+  const progress: ImportProgress = { done: 0, total: all.size, step: t("Checking what's already here…"), skipped: [], albums: 0, posts: 0, comments: 0 };
   const report = () => opts.onProgress({ ...progress, skipped: [...progress.skipped] });
   report();
 
@@ -79,7 +80,7 @@ export async function runImport(
       await uploadAll(batch);
       opts.signal.throwIfAborted();
       const items = batch.filter((it) => urls.has(it.key)).map((it) => ({
-        url: urls.get(it.key), type: it.type, caption: it.caption, created_at: it.created_at ?? undefined,
+        url: urls.get(it.key), type: it.type, caption: it.caption, created_at: it.created_at ?? undefined, info: it.info,
       }));
       if (items.length === 0) continue;
       await api.post("/api/imports/albums", {
@@ -104,10 +105,49 @@ export async function runImport(
           key: p.key,
           content: p.content,
           created_at: p.created_at ?? undefined,
+          info: p.info,
           media_urls: p.items.filter((it) => urls.has(it.key)).map((it) => urls.get(it.key)),
         })),
       });
       progress.posts += added;
+      report();
+    }
+  }
+
+  // Comments last, so a photo or post imported earlier (also by an older
+  // version of this importer) gets them too. Each comment is added once.
+  type Target = { post?: string; album?: string; url?: string };
+  const pending: (ImportComment & Target)[] = [];
+  const queued = new Set<string>();
+  const queue = (list: ImportComment[] = [], target: Target) => {
+    for (const c of list) if (!queued.has(c.key)) {
+      queued.add(c.key);
+      pending.push({ ...c, ...target });
+    }
+  };
+  const albumOf = new Map<string, string>();
+  for (const a of plan.albums) for (const it of a.items) albumOf.set(it.key, a.key);
+  const onPhoto = (it: ImportItem) => (urls.has(it.key) && albumOf.has(it.key) ? { album: albumOf.get(it.key), url: urls.get(it.key) } : null);
+  for (const p of plan.posts) {
+    if (opts.posts) queue(p.comments, { post: p.key });
+    else if (p.items.length === 1 && onPhoto(p.items[0])) queue(p.comments, onPhoto(p.items[0])!); // no post here: keep them with its photo
+  }
+  for (const a of plan.albums) for (const it of a.items) {
+    const where = onPhoto(it);
+    if (where) queue(it.comments, where);
+  }
+  if (pending.length > 0) {
+    progress.step = t("Comments");
+    report();
+    for (const batch of chunks(pending, 200)) {
+      opts.signal.throwIfAborted();
+      const { added } = await api.post<{ added: number }>("/api/imports/comments", {
+        comments: batch.map((c) => ({
+          key: c.key, post: c.post, album: c.album, url: c.url,
+          author: c.author, content: c.content, created_at: c.created_at ?? undefined,
+        })),
+      });
+      progress.comments += added;
       report();
     }
   }

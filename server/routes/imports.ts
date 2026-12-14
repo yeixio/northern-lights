@@ -17,6 +17,14 @@ import { fileUrlSchema as fileUrl } from "../signing.js";
 // again and only what's missing is added.
 
 const sourceKey = z.string().min(1).max(500);
+/** Where it was, who was tagged and how many liked it on Facebook. */
+const info = z.object({
+  place: z.string().trim().max(300).optional(),
+  with: z.array(z.string().trim().min(1).max(200)).max(50).optional(),
+  likes: z.number().int().min(0).max(10_000_000).optional(),
+}).nullable().optional();
+const infoJson = (i: z.infer<typeof info>) =>
+  i && (i.place || i.with?.length || i.likes) ? JSON.stringify({ place: i.place || undefined, with: i.with?.length ? i.with : undefined, likes: i.likes || undefined }) : null;
 const date = z.iso.datetime().optional();
 
 async function findImport(db: DB, userId: string, key: string) {
@@ -103,6 +111,7 @@ export const importRoutes = (storage: Storage) => new Hono<AppEnv>()
         type: z.enum(["image", "video"]),
         caption: z.string().max(500).nullable().optional(),
         created_at: date,
+        info,
       })).max(200),
     }).parse(await c.req.json());
     await assertOwnFiles(db, user.id, body.items.map((m) => m.url));
@@ -121,17 +130,32 @@ export const importRoutes = (storage: Storage) => new Hono<AppEnv>()
       await remember(db, user.id, body.key, "album", album.id);
     }
 
-    const have = new Set((await db.selectFrom("media").select("url").where("album_id", "=", album.id).execute()).map((m) => m.url));
+    const existing = await db.selectFrom("media").select(["id", "url", "caption", "imported_info"]).where("album_id", "=", album.id).execute();
+    const have = new Map(existing.map((m) => [m.url, m]));
     const fresh: typeof body.items = [];
     for (const m of body.items) {
-      if (have.has(m.url)) continue;
-      have.add(m.url);
+      const known = have.get(m.url);
+      if (known) {
+        // Imports from before captions were read: fill in the ones still empty.
+        const caption = m.caption?.slice(0, 500);
+        const imported_info = infoJson(m.info);
+        const fill = {
+          ...(!known.caption && caption && { caption }),
+          ...(imported_info && imported_info !== known.imported_info && { imported_info }),
+        };
+        if (known.id && Object.keys(fill).length > 0) {
+          await db.updateTable("media").set(fill).where("id", "=", known.id).execute();
+          Object.assign(known, fill);
+        }
+        continue;
+      }
+      have.set(m.url, { id: "", url: m.url, caption: m.caption ?? null, imported_info: infoJson(m.info) });
       fresh.push(m);
     }
     if (fresh.length > 0) {
       await db.insertInto("media").values(fresh.map((m) => ({
         id: newId(), user_id: user.id, album_id: album.id, url: m.url, type: m.type,
-        caption: m.caption?.slice(0, 500) || null, created_at: m.created_at ?? t,
+        caption: m.caption?.slice(0, 500) || null, created_at: m.created_at ?? t, imported_info: infoJson(m.info),
       }))).execute();
     }
     const firstImage = fresh.find((m) => m.type === "image");
@@ -139,6 +163,82 @@ export const importRoutes = (storage: Storage) => new Hono<AppEnv>()
       await db.updateTable("albums").set({ cover_url: firstImage.url, updated_at: t }).where("id", "=", album.id).execute();
     }
     return c.json({ id: album.id, added: fresh.length });
+  })
+
+  /**
+   * Add comments to imported posts and album photos. Each comment has its own
+   * key, so running the import again adds only comments that aren't here yet,
+   * also to photos and posts imported before comments were.
+   * Comments by other people keep their name in `author` and belong to the
+   * importer; `author: null` is the importer's own comment.
+   */
+  .post("/imports/comments", async (c) => {
+    const user = requireUser(c);
+    const db = c.get("db");
+    const { comments } = z.object({
+      comments: z.array(z.object({
+        key: sourceKey,
+        post: sourceKey.optional(),
+        album: sourceKey.optional(),
+        url: fileUrl.optional(),
+        author: z.string().trim().max(200).nullable(),
+        content: z.string().trim().min(1).max(5000),
+        created_at: date,
+      }).refine((x) => !!x.post || (!!x.album && !!x.url), { message: "A comment needs a post, or an album and a photo" })).max(500),
+    }).parse(await c.req.json());
+
+    const posts = new Map<string, string | null>(); // post key → post id
+    const albums = new Map<string, Map<string, string> | null>(); // album key → photo URL → media id
+    async function postId(key: string) {
+      if (!posts.has(key)) {
+        const ref = await findImport(db, user.id, key);
+        const row = ref?.kind === "post"
+          ? await db.selectFrom("posts").select("id").where("id", "=", ref.ref).where("user_id", "=", user.id).executeTakeFirst()
+          : undefined;
+        posts.set(key, row?.id ?? null);
+      }
+      return posts.get(key)!;
+    }
+    async function mediaId(albumKey: string, url: string) {
+      if (!albums.has(albumKey)) {
+        const ref = await findImport(db, user.id, albumKey);
+        const owned = ref?.kind === "album"
+          ? await db.selectFrom("albums").select("id").where("id", "=", ref.ref).where("owner_id", "=", user.id).executeTakeFirst()
+          : undefined;
+        albums.set(albumKey, owned
+          ? new Map((await db.selectFrom("media").select(["id", "url"]).where("album_id", "=", owned.id).execute()).map((m) => [m.url, m.id]))
+          : null);
+      }
+      return albums.get(albumKey)?.get(url) ?? null;
+    }
+
+    let added = 0;
+    let skipped = 0;
+    for (const x of comments) {
+      const previous = await findImport(db, user.id, x.key);
+      if (previous?.kind === "comment") {
+        const still = await db.selectFrom("comments").select("id").where("id", "=", previous.ref)
+          .union(db.selectFrom("media_comments").select("id").where("id", "=", previous.ref))
+          .limit(1).executeTakeFirst();
+        if (still) continue;
+      }
+      const id = newId();
+      const values = { id, user_id: user.id, content: x.content, import_author: x.author || null, created_at: x.created_at ?? now() };
+      const post = x.post ? await postId(x.post) : null;
+      const media = !post && x.album && x.url ? await mediaId(x.album, x.url) : null;
+      if (post) {
+        await db.insertInto("comments").values({ ...values, post_id: post, parent_id: null, mentions: "[]" }).execute();
+      } else if (media) {
+        await db.insertInto("media_comments").values({ ...values, media_id: media }).execute();
+      } else {
+        skipped++; // its post or photo wasn't imported (or was deleted since)
+        continue;
+      }
+      await remember(db, user.id, x.key, "comment", id);
+      added++;
+    }
+    if (added > 0) publish({ type: "posts" });
+    return c.json({ added, skipped });
   })
 
   /** Add posts (members only, never public) with their original dates. Known keys are skipped. */
@@ -151,6 +251,7 @@ export const importRoutes = (storage: Storage) => new Hono<AppEnv>()
         content: z.string().max(10_000).default(""),
         media_urls: z.array(fileUrl).max(20).default([]),
         created_at: date,
+        info,
       })).max(100),
     }).parse(await c.req.json());
     await assertOwnFiles(db, user.id, posts.flatMap((p) => p.media_urls));
@@ -158,14 +259,23 @@ export const importRoutes = (storage: Storage) => new Hono<AppEnv>()
     let added = 0;
     for (const p of posts) {
       if (!p.content.trim() && p.media_urls.length === 0) continue;
+      const imported_info = infoJson(p.info);
       const previous = await findImport(db, user.id, p.key);
-      if (previous?.kind === "post" &&
-        await db.selectFrom("posts").select("id").where("id", "=", previous.ref).executeTakeFirst()) continue;
+      const known = previous?.kind === "post"
+        ? await db.selectFrom("posts").select(["id", "imported_info"]).where("id", "=", previous.ref).executeTakeFirst()
+        : undefined;
+      if (known) {
+        // Already here: only fill in what imports from before this was read lack.
+        if (imported_info && imported_info !== known.imported_info) {
+          await db.updateTable("posts").set({ imported_info }).where("id", "=", known.id).execute();
+        }
+        continue;
+      }
       const id = newId();
       const t = p.created_at ?? now();
       await db.insertInto("posts").values({
         id, user_id: user.id, content: p.content.trim(), media_urls: JSON.stringify(p.media_urls),
-        is_public: 0, created_at: t, updated_at: t,
+        is_public: 0, created_at: t, updated_at: t, imported_info,
       }).execute();
       await remember(db, user.id, p.key, "post", id);
       added++;

@@ -526,7 +526,7 @@ const de: Dictionary = {
   "Northern Lights app": "Northern-Lights-App",
   "Used {0}": "Verwendet {0}",
   "Sign out {0}": "{0} abmelden",
-  "Bring your Facebook photos and videos here, with their albums, captions and dates.": "Hol deine Facebook-Fotos und -Videos hierher, mit Alben, Bildunterschriften und Datum.",
+  "Bring your Facebook photos and videos here, with their albums, captions, comments and dates.": "Hol deine Facebook-Fotos und -Videos hierher, mit Alben, Bildunterschriften, Kommentaren und Datum.",
   "On Facebook, open <0>Settings → Accounts Center → Your information and permissions → Export your information</0> (called <0>Download your information</0> in some versions).": "Öffne bei Facebook <0>Einstellungen → Kontenübersicht → Deine Informationen und Berechtigungen → Deine Informationen exportieren</0> (in manchen Versionen <0>Deine Informationen herunterladen</0>).",
   "Choose <0>Photos and videos</0> (and <0>Posts</0> if you want those too), set the format to <0>JSON</0>, media quality to <0>High</0>, and the date range to <0>All time</0>.": "Wähle <0>Fotos und Videos</0> (und <0>Beiträge</0>, wenn du die auch möchtest), stelle das Format auf <0>JSON</0>, die Medienqualität auf <0>Hoch</0> und den Zeitraum auf <0>Gesamter Zeitraum</0>.",
   "When Facebook says it's ready, download the zip file. Big accounts get several; choose them all at once below.": "Wenn Facebook meldet, dass alles bereit ist, lade die zip-Datei herunter. Große Konten bekommen mehrere; wähle unten alle auf einmal aus.",
@@ -1147,6 +1147,15 @@ const de: Dictionary = {
   "Download the picture": "Bild herunterladen",
   "If you change the card after posting, Facebook may keep showing the old picture for a while.": "Wenn du die Karte nach dem Posten änderst, zeigt Facebook eine Weile vielleicht noch das alte Bild.",
   "Choose a photo for the card": "Wähle ein Foto für die Karte",
+  "on Facebook": "auf Facebook",
+  "At {0}": "In {0}",
+  "With {0}": "Mit {0}",
+  "Someone on Facebook": "Jemand auf Facebook",
+  "Comments": "Kommentare",
+  "A comment needs a post, or an album and a photo": "Ein Kommentar braucht einen Beitrag oder ein Album und ein Foto",
+  "{n} likes on Facebook": { one: "1 Like auf Facebook", other: "{n} Likes auf Facebook" },
+  "{n} comments": { one: "1 Kommentar", other: "{n} Kommentare" },
+  "{n} comments were added.": { one: "1 Kommentar wurde hinzugefügt.", other: "{n} Kommentare wurden hinzugefügt." },
 };
 
 export default de;

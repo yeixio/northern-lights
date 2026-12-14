@@ -1,7 +1,7 @@
 import { sized } from "../../lib/media";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, Star, Trash2, X } from "lucide-react";
+import { ArrowLeft, MessageCircle, Star, Trash2, X } from "lucide-react";
 import { api, errorText } from "../../lib/api";
 import { uploadFiles } from "../../lib/storage";
 import { useAuth } from "../../auth/AuthProvider";
@@ -11,6 +11,7 @@ import Spinner from "../../components/Spinner";
 import { t } from "../../lib/i18n";
 import VideoTile from "../../components/VideoTile";
 import UploadBar from "../../components/UploadBar";
+import PhotoComments from "../../components/PhotoComments";
 import type { UploadProgress } from "../../lib/upload";
 
 export default function AlbumManage() {
@@ -90,6 +91,11 @@ export default function AlbumManage() {
                 ? <VideoTile url={m.url} className="h-full w-full object-cover" />
                 : <img src={sized(m.url, 480)} alt={m.caption ?? ""} loading="lazy" className="h-full w-full object-cover" />}
             </button>
+            {!!m.comment_count && (
+              <span className="pointer-events-none absolute bottom-1 left-1 flex items-center gap-1 rounded bg-black/60 px-1.5 py-0.5 text-xs text-white">
+                <MessageCircle size={12} /> {m.comment_count}
+              </span>
+            )}
             {canEdit && (
               <div className="absolute inset-x-0 top-0 flex justify-end gap-1 p-1 opacity-0 transition group-hover:opacity-100">
                 {m.type !== "video" && (
@@ -106,11 +112,25 @@ export default function AlbumManage() {
         ))}
       </div>
       {open && (
-        <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-black/90 p-4" onClick={() => setOpen(null)}>
-          <button className="absolute top-4 right-4 text-white" aria-label={t("Close")}><X /></button>
-          {open.type === "video"
-            ? <video src={open.url} controls autoPlay className="max-h-[85vh] max-w-full" onClick={(e) => e.stopPropagation()} />
-            : <img src={sized(open.url, 1920)} alt={open.caption ?? ""} className="max-h-[85vh] max-w-full object-contain" />}
+        <div className="fixed inset-0 z-50 flex flex-col items-stretch bg-black/90 lg:flex-row" onClick={() => setOpen(null)}>
+          <div className="flex min-h-0 flex-1 items-center justify-center p-4">
+            {open.type === "video"
+              ? <video src={open.url} controls autoPlay className="max-h-[60vh] max-w-full lg:max-h-[90vh]" onClick={(e) => e.stopPropagation()} />
+              : <img src={sized(open.url, 1920)} alt={open.caption ?? ""} className="max-h-[60vh] max-w-full object-contain lg:max-h-[90vh]" />}
+          </div>
+          {user && (
+            <div className="max-h-[40vh] overflow-auto bg-white p-4 text-ink-900 lg:max-h-none lg:w-96" onClick={(e) => e.stopPropagation()}>
+              <PhotoComments
+                key={open.id}
+                mediaId={open.id}
+                caption={open.caption}
+                info={open.from_facebook}
+                me={user}
+                onCount={(n) => setAlbum((a) => a && { ...a, media: a.media.map((m) => (m.id === open.id ? { ...m, comment_count: n } : m)) })}
+              />
+            </div>
+          )}
+          <button className="absolute top-4 right-4 rounded-full bg-black/60 p-1 text-white" aria-label={t("Close")}><X /></button>
         </div>
       )}
     </div>

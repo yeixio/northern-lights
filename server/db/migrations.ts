@@ -619,6 +619,29 @@ export const migrations: Record<string, Migration> = {
       await db.schema.alterTable("site_settings").addColumn("share_card", "text").execute();
     },
   },
+  "2026_12_14_024_imported_comments": {
+    async up(db: Kysely<any>) {
+      // Comments brought over from Facebook were written by people who may not be
+      // members: they belong to the member who imported them, shown under the
+      // original commenter's name.
+      await db.schema.alterTable("comments").addColumn("import_author", "text").execute();
+      // Comments on a photo or video in an album.
+      await db.schema
+        .createTable("media_comments")
+        .addColumn("id", "text", (c) => c.primaryKey())
+        .addColumn("media_id", "text", (c) => c.notNull().references("media.id").onDelete("cascade"))
+        .addColumn("user_id", "text", (c) => c.notNull().references("users.id").onDelete("cascade"))
+        .addColumn("content", "text", (c) => c.notNull())
+        .addColumn("import_author", "text")
+        .addColumn("created_at", "text", (c) => c.notNull())
+        .execute();
+      await db.schema.createIndex("media_comments_media_idx").on("media_comments").columns(["media_id", "created_at"]).execute();
+      // What an imported post or photo had on Facebook that has no place of its own here
+      // (where it was, who was tagged, how many liked it), as JSON.
+      await db.schema.alterTable("posts").addColumn("imported_info", "text").execute();
+      await db.schema.alterTable("media").addColumn("imported_info", "text").execute();
+    },
+  },
 };
 
 export const migrationProvider: MigrationProvider = {

@@ -59,3 +59,19 @@ export function withAuthor<T extends AuthorRow>(row: T) {
     },
   };
 }
+
+/**
+ * A comment imported from another site keeps the original commenter's name
+ * (they are usually not a member here) but belongs to the member who imported
+ * it. Older apps just see that name as the author.
+ */
+export function withCommentAuthor<T extends AuthorRow & { import_author: string | null }>(row: T) {
+  const { import_author, ...rest } = row;
+  const c = withAuthor(rest);
+  if (!import_author) return { ...c, imported_from: null };
+  return {
+    ...c,
+    imported_from: "facebook" as const,
+    author: { ...c.author, email: "", first_name: import_author, last_name: "", display_name: import_author, avatar_url: null },
+  };
+}

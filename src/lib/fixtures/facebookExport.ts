@@ -84,11 +84,15 @@ export function makeZip(files: Record<string, string | Buffer>, opts: { zip64?: 
 
 const jpeg = (n: number) => Buffer.from([0xff, 0xd8, 0xff, 0xe0, n]);
 
-/** A two-part Facebook export in the 2024+ layout. */
-export function facebookExport(opts: { zip64?: boolean } = {}) {
+/**
+ * A two-part Facebook export in the 2024+ layout. With `comments`, photos,
+ * a video and a post carry comments, as in a newer export of the same account.
+ */
+export function facebookExport(opts: { zip64?: boolean; comments?: boolean } = {}) {
   const root = "facebook-mike-2026-10-20-abc";
   const media = "your_facebook_activity/posts/media";
   const json = (v: unknown) => JSON.stringify(v);
+  const said = (list: unknown[]) => (opts.comments ? { comments: list } : {});
   const part1 = makeZip({
     [`${root}/your_facebook_activity/posts/album/0.json`]: json({
       name: "CafÃ© summer", // Facebook's escaped UTF-8 for "Café summer"
@@ -99,6 +103,11 @@ export function facebookExport(opts: { zip64?: boolean } = {}) {
         {
           uri: `${media}/Summer_1234/1_n.jpg`, creation_timestamp: 1719999999, description: "Sunset ð\u009f\u008c\u0085",
           media_metadata: { photo_metadata: { exif_data: [{ taken_timestamp: 1719000000 }] } },
+          ...said([
+            { timestamp: 1719100000, comment: "Gorgeous ð\u009f\u0098\u008d", author: "Ann Lee" },
+            { timestamp: 1719100100, comment: "Thanks!", author: "Mike Smith" },
+          ]),
+          ...(opts.comments && { tags: [{ name: "Ann Lee" }], reactions: [{ reaction: "LIKE", actor: "Ann Lee" }, { reaction: "LOVE", actor: "Sam Roe" }] }),
         },
         { uri: `${media}/Summer_1234/notes.srt`, creation_timestamp: 1719000000 },
       ],
@@ -107,17 +116,25 @@ export function facebookExport(opts: { zip64?: boolean } = {}) {
       other_photos_v2: [{ uri: `${media}/Other/3_n.jpg`, creation_timestamp: 1600000000 }],
     }),
     [`${root}/your_facebook_activity/posts/your_videos.json`]: json({
-      videos_v2: [{ uri: `${media}/Videos/5.mp4`, creation_timestamp: 1610000000 }, { uri: `${media}/Videos/gone.mp4` }],
+      videos_v2: [{ uri: `${media}/Videos/5.mp4`, creation_timestamp: 1610000000, ...said([{ timestamp: 1610000100, comment: "Ha!", author: "Sam Roe" }]) }, { uri: `${media}/Videos/gone.mp4` }],
     }),
     [`${root}/your_facebook_activity/posts/your_posts__check_ins__photos_and_videos_1.json`]: json([
       {
         timestamp: 1719500000,
         data: [{ post: "At the lake" }],
-        attachments: [{ data: [{ media: { uri: `${media}/Summer_1234/1_n.jpg` } }, { media: { uri: `${media}/Posts/4_n.jpg` } }] }],
+        ...said([{ timestamp: 1719500100, data: [{ comment: { timestamp: 1719500100, comment: "Wish I was there", author: "Sam Roe" } }] }]),
+        ...(opts.comments && { tags: [{ name: "Ann Lee" }, "Sam Roe"] }),
+        attachments: [
+          { data: [{ media: { uri: `${media}/Summer_1234/1_n.jpg` } }, { media: { uri: `${media}/Posts/4_n.jpg` } }] },
+          ...(opts.comments ? [{ data: [{ place: { name: "Mendenhall Lake", coordinate: { latitude: 58.4, longitude: -134.6 } } }] }] : []),
+        ],
       },
       { timestamp: 1700000000, attachments: [{ data: [{ external_context: { url: "https://example.com/story" } }] }] },
       { timestamp: 1690000000, title: "Mike updated his status." },
     ]),
+    ...(opts.comments && {
+      [`${root}/personal_information/profile_information/profile_information.json`]: json({ profile_v2: { name: { full_name: "Mike Smith" } } }),
+    }),
     [`${root}/your_facebook_activity/messages/inbox/sam_1/message_1.json`]: json({
       participants: [{ name: "Sam" }], messages: [{ photos: [{ uri: `${media}/Other/3_n.jpg` }] }],
     }),

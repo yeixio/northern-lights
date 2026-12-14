@@ -55,9 +55,10 @@ export default function Comments({ comments, me, people, request, personLink, on
         <div className="rounded-lg bg-ink-100 px-3 py-2 text-sm">
           <div className="flex items-center gap-2">
             <span className="truncate font-semibold">{displayName(c.author)}</span>
+            {c.imported_from && <span className="shrink-0 text-xs text-ink-500">{t("on Facebook")}</span>}
             <span className="shrink-0 text-xs text-ink-500">{timeAgo(c.created_at)}</span>
             <span className="ml-auto" />
-            {me.id !== c.user_id && <ReportButton request={request} kind="comment" id={c.id} />}
+            {me.id !== c.user_id && !c.imported_from && <ReportButton request={request} kind="comment" id={c.id} />}
             {(me.id === c.user_id || me.is_admin) && (
               <button onClick={() => onDelete(c.id)} className="text-ink-400 hover:text-rose-600" aria-label={t("Delete comment")}>
                 <Trash2 size={14} />

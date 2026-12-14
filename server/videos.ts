@@ -147,23 +147,61 @@ export function webArgs(input: string, output: string, hdr: boolean) {
   ];
 }
 
-/** How long the video is, and whether it is HDR (HLG or PQ), which needs its colours mapped down. */
+/** What ffprobe says about a video: length, HDR (HLG or PQ, which needs its colours mapped down), codecs and size. */
+interface Probe {
+  hdr: boolean;
+  seconds: number;
+  video: string;
+  audio: string | null;
+  width: number;
+  height: number;
+}
+
 function probe(file: string) {
-  return new Promise<{ hdr: boolean; seconds: number }>((resolve) => {
+  const none: Probe = { hdr: false, seconds: 0, video: "", audio: null, width: 0, height: 0 };
+  return new Promise<Probe>((resolve) => {
     const ffprobe = config.videos.ffmpeg.replace(/ffmpeg(\.exe)?$/, "ffprobe$1");
-    const p = spawn(ffprobe, ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=color_transfer:format=duration", "-of", "json", file], { stdio: ["ignore", "pipe", "ignore"] });
+    const p = spawn(ffprobe, ["-v", "error", "-show_entries", "stream=codec_type,codec_name,width,height,color_transfer:format=duration", "-of", "json", file], { stdio: ["ignore", "pipe", "ignore"] });
     let out = "";
     p.stdout.on("data", (d: Buffer) => (out += d.toString()));
-    p.on("error", () => resolve({ hdr: false, seconds: 0 }));
+    p.on("error", () => resolve(none));
     p.on("exit", () => {
       try {
-        const j = JSON.parse(out) as { streams?: { color_transfer?: string }[]; format?: { duration?: string } };
-        resolve({ hdr: /arib-std-b67|smpte2084/.test(j.streams?.[0]?.color_transfer ?? ""), seconds: Number(j.format?.duration) || 0 });
+        type Stream = { codec_type?: string; codec_name?: string; width?: number; height?: number; color_transfer?: string };
+        const j = JSON.parse(out) as { streams?: Stream[]; format?: { duration?: string } };
+        const v = j.streams?.find((st) => st.codec_type === "video");
+        const a = j.streams?.find((st) => st.codec_type === "audio");
+        resolve({
+          hdr: /arib-std-b67|smpte2084/.test(v?.color_transfer ?? ""),
+          seconds: Number(j.format?.duration) || 0,
+          video: v?.codec_name ?? "",
+          audio: a?.codec_name ?? null,
+          width: v?.width ?? 0,
+          height: v?.height ?? 0,
+        });
       } catch {
-        resolve({ hdr: false, seconds: 0 });
+        resolve(none);
       }
     });
   });
+}
+
+/**
+ * Whether the video already plays everywhere as it is (H.264 with AAC or no
+ * sound, SDR, no bigger than the web size), so it only needs its metadata
+ * taken out and its index moved to the front, not a new encoding.
+ */
+export const playsAsIs = (v: Probe) =>
+  v.video === "h264" && (v.audio === null || v.audio === "aac") && !v.hdr &&
+  v.width > 0 && Math.max(v.width, v.height) <= config.videos.maxPx;
+
+/** The ffmpeg arguments that copy a video as it is into a web MP4, without its metadata. */
+export function remuxArgs(input: string, output: string) {
+  return [
+    "-hide_banner", "-nostdin", "-y", "-loglevel", "error", "-i", input,
+    "-map", "0:v:0", "-map", "0:a:0?", "-map_metadata", "-1", "-map_chapters", "-1", "-sn", "-dn",
+    "-c", "copy", "-movflags", "+faststart", "-f", "mp4", output,
+  ];
 }
 
 async function convert(db: DB, storage: Storage, key: string) {
@@ -180,7 +218,8 @@ async function convert(db: DB, storage: Storage, key: string) {
     if (!original) return;
     await pipeline(Readable.fromWeb(original as import("node:stream/web").ReadableStream), fs.createWriteStream(input));
     const timeout = config.videos.timeoutMinutes * 60_000;
-    const { hdr, seconds } = await probe(input);
+    const info = await probe(input);
+    const { hdr, seconds } = info;
     progress.set(key, 0);
     // The poster first: it takes a moment, and the post shows it while the video converts.
     const posterSize = await storePoster(storage, key, input, seconds, hdr);
@@ -195,7 +234,27 @@ async function convert(db: DB, storage: Storage, key: string) {
       // This ffmpeg may lack zscale; colours will be a little flat, but it plays.
       await run(webArgs(input, output, false), timeout, onTime);
     }
-    const size = (await fs.promises.stat(output)).size;
+    let size = (await fs.promises.stat(output)).size;
+    // Already a small, web-friendly H.264 video (Facebook's, for one): a new
+    // encoding can come out bigger. Then keep its own frames, just without
+    // the metadata.
+    let kept = false;
+    if (size >= row.size && playsAsIs(info)) {
+      const copy = `${base}.copy.mp4`;
+      try {
+        await run(remuxArgs(input, copy), timeout);
+        const copySize = (await fs.promises.stat(copy)).size;
+        if (copySize > 0 && copySize < size) {
+          await fs.promises.rename(copy, output);
+          size = copySize;
+          kept = true;
+        }
+      } catch {
+        // The conversion is still good.
+      } finally {
+        await fs.promises.rm(copy, { force: true });
+      }
+    }
     // Deleted while it was being converted: don't bring it back.
     if (!(await db.selectFrom("files").select("key").where("key", "=", key).executeTakeFirst())) {
       await storage.remove(posterKey(key)).catch(() => undefined);
@@ -203,7 +262,7 @@ async function convert(db: DB, storage: Storage, key: string) {
     }
     await storage.putFile(key, output, "video/mp4");
     await db.updateTable("files").set({ mime: "video/mp4", size, web_video: DONE }).where("key", "=", key).execute();
-    console.log(`[videos] ${key} is ready for the web: ${mb(row.size)} → ${mb(size)} in ${Math.round((Date.now() - started) / 1000)} s${hdr ? " (HDR mapped to SDR)" : ""}`);
+    console.log(`[videos] ${key} is ready for the web: ${mb(row.size)} → ${mb(size)} in ${Math.round((Date.now() - started) / 1000)} s${hdr ? " (HDR mapped to SDR)" : ""}${kept ? " (kept as it was: converting made it bigger)" : ""}`);
   } finally {
     progress.delete(key);
     await Promise.all([input, output].map((f) => fs.promises.rm(f, { force: true })));

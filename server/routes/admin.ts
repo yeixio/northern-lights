@@ -22,7 +22,7 @@ import { callService, queueAllPoison } from "../poison.js";
 import { findMark, photoMark } from "../hiddenmark.js";
 import { dropAllProtected } from "./files.js";
 import { memoryNow, readServerLog } from "../serverlog.js";
-import { cardInput, cardVersion, renderCard, shareCardSchema } from "../card.js";
+import { cardInput, cardVersion, homePhoto, renderCard, shareCardSchema } from "../card.js";
 
 const text = (max: number) => z.string().trim().max(max).nullable().optional();
 
@@ -93,12 +93,12 @@ export const adminRoutes = (storage: Storage) => new Hono<AppEnv>()
     const db = c.get("db");
     const host = new URL(siteUrl(c)).host;
     const input = await cardInput(db, host);
-    const s = await db.selectFrom("site_settings").select(["share_card", "signup_mode", "hero_image_url"]).executeTakeFirstOrThrow();
+    const s = await db.selectFrom("site_settings").select(["share_card", "signup_mode", "hero_image_url", "home"]).executeTakeFirstOrThrow();
     return c.json({
       card: input.card,
       site_name: input.siteName,
       tagline: input.tagline,
-      home_photo: s.hero_image_url,
+      home_photo: homePhoto(s),
       saved: s.share_card !== null,
       version: cardVersion(input),
       site_url: siteUrl(c),

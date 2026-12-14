@@ -526,7 +526,7 @@ const es: Dictionary = {
   "Northern Lights app": "App Northern Lights",
   "Used {0}": "Usado {0}",
   "Sign out {0}": "Cerrar sesión en {0}",
-  "Bring your Facebook photos and videos here, with their albums, captions and dates.": "Trae aquí tus fotos y vídeos de Facebook, con sus álbumes, pies de foto y fechas.",
+  "Bring your Facebook photos and videos here, with their albums, captions, comments and dates.": "Trae aquí tus fotos y vídeos de Facebook, con sus álbumes, pies de foto, comentarios y fechas.",
   "On Facebook, open <0>Settings → Accounts Center → Your information and permissions → Export your information</0> (called <0>Download your information</0> in some versions).": "En Facebook, abre <0>Configuración → Centro de cuentas → Tu información y permisos → Exportar tu información</0> (en algunas versiones se llama <0>Descargar tu información</0>).",
   "Choose <0>Photos and videos</0> (and <0>Posts</0> if you want those too), set the format to <0>JSON</0>, media quality to <0>High</0>, and the date range to <0>All time</0>.": "Elige <0>Fotos y vídeos</0> (y <0>Publicaciones</0> si también las quieres), pon el formato en <0>JSON</0>, la calidad del contenido en <0>Alta</0> y el intervalo de fechas en <0>Desde el principio</0>.",
   "When Facebook says it's ready, download the zip file. Big accounts get several; choose them all at once below.": "Cuando Facebook diga que está listo, descarga el archivo zip. Las cuentas grandes reciben varios; elígelos todos a la vez aquí abajo.",
@@ -1147,6 +1147,15 @@ const es: Dictionary = {
   "Download the picture": "Descargar la imagen",
   "If you change the card after posting, Facebook may keep showing the old picture for a while.": "Si cambias la tarjeta después de publicar, Facebook puede seguir mostrando la imagen anterior un tiempo.",
   "Choose a photo for the card": "Elige una foto para la tarjeta",
+  "on Facebook": "en Facebook",
+  "At {0}": "En {0}",
+  "With {0}": "Con {0}",
+  "Someone on Facebook": "Alguien en Facebook",
+  "Comments": "Comentarios",
+  "A comment needs a post, or an album and a photo": "Un comentario necesita una publicación, o un álbum y una foto",
+  "{n} likes on Facebook": { one: "1 me gusta en Facebook", other: "{n} me gusta en Facebook" },
+  "{n} comments": { one: "1 comentario", other: "{n} comentarios" },
+  "{n} comments were added.": { one: "Se añadió 1 comentario.", other: "Se añadieron {n} comentarios." },
 };
 
 export default es;

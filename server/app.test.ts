@@ -1828,11 +1828,11 @@ describe("Facebook import", () => {
   const realFetch = globalThis.fetch;
 
   /** Run the browser-side importer against this server, signed in as `who`. */
-  async function importAs(who: ReturnType<typeof client>) {
+  async function importAs(who: ReturnType<typeof client>, opts: { comments?: boolean } = {}) {
     globalThis.fetch = ((url: string, init: RequestInit = {}) =>
       app.request(url, { ...init, headers: { ...(init.headers as Record<string, string>), cookie: who.cookie() } })) as typeof fetch;
     try {
-      const plan = await buildPlan((await Promise.all(facebookExport().map(readZip))).flat());
+      const plan = await buildPlan((await Promise.all(facebookExport(opts).map(readZip))).flat());
       return await runImport(plan, { posts: true, signal: new AbortController().signal, onProgress: () => undefined });
     } finally {
       globalThis.fetch = realFetch;
@@ -1872,6 +1872,51 @@ describe("Facebook import", () => {
     assert.equal(await fileCount(), files);
     const titles = (await admin.get("/api/albums")).data.map((a: any) => a.title);
     assert.equal(titles.filter((t: string) => t === "Café summer").length, 1);
+  });
+
+  test("a newer export with comments adds them to what was already imported, once", async () => {
+    const files = await fileCount();
+    const result = await importAs(admin, { comments: true });
+    assert.equal(result.posts, 0);
+    assert.equal(result.comments, 4);
+    assert.equal(await fileCount(), files);
+
+    const albums = (await admin.get("/api/albums")).data;
+    const summer = (await admin.get(`/api/albums/${albums.find((a: any) => a.title === "Café summer").id}`)).data;
+    assert.equal(summer.media.length, 2);
+    assert.deepEqual(summer.media.map((m: any) => m.comment_count), [2, 0]);
+    assert.deepEqual(summer.media[0].from_facebook, { with: ["Ann Lee"], likes: 2 });
+    assert.equal(summer.media[1].from_facebook, null);
+    const said = (await admin.get(`/api/media/${summer.media[0].id}/comments`)).data;
+    assert.deepEqual(said.map((c: any) => [c.content, c.imported_from]), [["Gorgeous 😍", "facebook"], ["Thanks!", null]]);
+    assert.equal(said[0].author.display_name, "Ann Lee");
+    assert.notEqual(said[1].author.display_name, "Mike Smith"); // the importer's own, under their own name here
+    assert.equal(said[0].created_at, new Date(1719100000_000).toISOString());
+
+    const post = (await admin.get("/api/posts")).data.find((p: any) => p.content === "At the lake");
+    assert.deepEqual(post.from_facebook, { place: "Mendenhall Lake", with: ["Ann Lee", "Sam Roe"] });
+    const onPost = (await admin.get(`/api/posts/${post.id}/comments`)).data;
+    assert.deepEqual(onPost.map((c: any) => [c.author.first_name, c.content, c.imported_from]), [["Sam Roe", "Wish I was there", "facebook"]]);
+
+    const again = await importAs(admin, { comments: true });
+    assert.equal(again.comments, 0);
+    assert.equal((await admin.get(`/api/media/${summer.media[0].id}/comments`)).data.length, 2);
+    assert.equal((await admin.get(`/api/posts/${post.id}/comments`)).data.length, 1);
+  });
+
+  test("members can comment on album photos", async () => {
+    const albums = (await admin.get("/api/albums")).data;
+    const summer = (await admin.get(`/api/albums/${albums.find((a: any) => a.title === "Café summer").id}`)).data;
+    const photo = summer.media[1].id;
+    const friend = client();
+    await friend.post("/api/auth/login", { email: "friend@example.com", password: "newpassword" });
+    const r = await friend.post(`/api/media/${photo}/comments`, { content: "Lovely" });
+    assert.equal(r.status, 201);
+    const list = (await admin.get(`/api/media/${photo}/comments`)).data;
+    assert.equal(list.length, 1);
+    assert.equal(list[0].imported_from, null);
+    assert.equal((await friend.del(`/api/media-comments/${list[0].id}`)).status, 200);
+    assert.equal((await anon.get(`/api/media/${photo}/comments`)).status, 401);
   });
 
   test("deleting an album keeps photos a post still uses", async () => {

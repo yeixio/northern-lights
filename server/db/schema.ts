@@ -1,4 +1,4 @@
-import type { Generated, Insertable, Selectable, Updateable } from "kysely";
+import type { ColumnType, Generated, Insertable, Selectable, Updateable } from "kysely";
 
 // Column types are kept portable across SQLite and Postgres:
 // ids are text UUIDs, timestamps are ISO-8601 text, booleans are 0/1 integers,
@@ -151,6 +151,8 @@ export interface PostsTable {
   updated_at: string;
   /** Photos and videos still on their way from the phone app (sent in the background). */
   pending_media: Generated<number>;
+  /** JSON ImportedInfo: what an imported post had on Facebook (place, tagged people, likes). */
+  imported_info: ColumnType<string | null, string | null | undefined, string | null>;
 }
 
 export interface CirclesTable {
@@ -173,6 +175,17 @@ export interface CommentsTable {
   content: string;
   parent_id: string | null; // the comment this one answers
   mentions: string | null;
+  /** The commenter's name on the site the comment was imported from; null for comments made here. */
+  import_author: ColumnType<string | null, string | null | undefined, string | null>;
+  created_at: string;
+}
+
+export interface MediaCommentsTable {
+  id: string;
+  media_id: string;
+  user_id: string;
+  content: string;
+  import_author: string | null;
   created_at: string;
 }
 
@@ -237,6 +250,24 @@ export interface MediaTable {
   type: string;
   caption: string | null;
   created_at: string;
+  /** JSON ImportedInfo, as on posts. */
+  imported_info: ColumnType<string | null, string | null | undefined, string | null>;
+}
+
+/** What an imported post or photo had on the site it came from, shown as a line under it. */
+export interface ImportedInfo {
+  place?: string;
+  with?: string[];
+  likes?: number;
+}
+
+export function parseImportedInfo(s: string | null | undefined): ImportedInfo | null {
+  if (!s) return null;
+  try {
+    return JSON.parse(s) as ImportedInfo;
+  } catch {
+    return null;
+  }
 }
 
 export interface FilesTable {
@@ -260,8 +291,8 @@ export interface FilesTable {
 export interface ImportsTable {
   user_id: string;
   source_key: string; // e.g. "fb:file:123_456_n.jpg:20481"
-  kind: "file" | "album" | "post";
-  ref: string; // file key, album id or post id
+  kind: "file" | "album" | "post" | "comment";
+  ref: string; // file key, album id, post id or comment id
   created_at: string;
 }
 
@@ -370,6 +401,7 @@ export interface Database {
   messages: MessagesTable;
   albums: AlbumsTable;
   media: MediaTable;
+  media_comments: MediaCommentsTable;
   files: FilesTable;
   imports: ImportsTable;
   blocks: BlocksTable;

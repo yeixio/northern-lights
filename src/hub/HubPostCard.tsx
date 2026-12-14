@@ -6,6 +6,7 @@ import Avatar from "../components/Avatar";
 import Comments from "../components/Comments";
 import ContentMenu, { type Request } from "../components/ContentMenu";
 import MediaGrid from "../components/MediaGrid";
+import FromFacebook from "../components/FromFacebook";
 import PostEditor from "../components/PostEditor";
 import ReactionBar from "../components/ReactionBar";
 import RichText from "../components/RichText";
@@ -115,6 +116,7 @@ export default function HubPostCard({ post, onChange, openComments = false }: { 
       {editing
         ? <PostEditor content={post.content} isPublic={post.is_public} hasMedia={post.media_urls.length > 0} forCircle={Boolean(post.circle)} people={people} onSave={saveEdit} onCancel={() => setEditing(false)} />
         : post.content && <RichText text={post.content} mentions={post.mentions} />}
+      <FromFacebook info={post.from_facebook} />
       <MediaGrid urls={post.media_urls} pending={post.pending_media} since={post.created_at} />
 
       <div className="flex gap-4 border-t border-ink-100 pt-2 text-sm text-ink-600">

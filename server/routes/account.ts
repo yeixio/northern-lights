@@ -106,6 +106,7 @@ export const accountRoutes = (storage: Storage) => new Hono<AppEnv>()
       db.selectFrom("files").select(["key", "mime", "size", "created_at"]).where("owner_id", "=", user.id).orderBy("created_at").execute(),
       db.selectFrom("invitations").select(["email", "message", "created_at", "accepted_at"]).where("invited_by", "=", user.id).execute(),
     ]);
+    const photoComments = await db.selectFrom("media_comments").selectAll().where("user_id", "=", user.id).orderBy("created_at").execute();
     const groupMessages = await db.selectFrom("chat_group_messages").innerJoin("chat_groups", "chat_groups.id", "chat_group_messages.group_id")
       .select(["chat_groups.title as group", "chat_group_messages.content", "chat_group_messages.media_urls", "chat_group_messages.created_at"])
       .where("chat_group_messages.sender_id", "=", user.id).orderBy("chat_group_messages.created_at").execute();
@@ -120,6 +121,7 @@ export const accountRoutes = (storage: Storage) => new Hono<AppEnv>()
       group_messages: groupMessages.map((m) => ({ ...m, media_urls: JSON.parse(m.media_urls ?? "[]") as string[] })),
       albums: albums.map((a) => ({ ...a, is_public: Boolean(a.is_public) })),
       photos_and_videos_in_albums: media,
+      comments_on_photos: photoComments,
       files: files.map((f) => ({ ...f, url: `/files/${f.key}` })),
       invitations_sent: invitations,
       notifications,

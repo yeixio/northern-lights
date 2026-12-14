@@ -33,7 +33,7 @@ interface Source {
 export const SOURCES: Record<string, Source> = {
   facebook: {
     name: "Facebook",
-    intro: t("Bring your Facebook photos and videos here, with their albums, captions and dates."),
+    intro: t("Bring your Facebook photos and videos here, with their albums, captions, comments and dates."),
     steps: (
       <>
         <li>{rich("On Facebook, open <0>Settings → Accounts Center → Your information and permissions → Export your information</0> (called <0>Download your information</0> in some versions).", [bold])}</li>
@@ -99,7 +99,7 @@ function Import({ source }: { source: Source }) {
   async function start(plan: ImportPlan) {
     abort.current = new AbortController();
     setState({ step: "importing", plan, progress: null });
-    let last: ImportProgress = { done: 0, total: 0, step: "", skipped: [], albums: 0, posts: 0 };
+    let last: ImportProgress = { done: 0, total: 0, step: "", skipped: [], albums: 0, posts: 0, comments: 0 };
     try {
       last = await runImport(plan, {
         posts: withPosts,
@@ -156,6 +156,7 @@ function Import({ source }: { source: Source }) {
               state.plan.videos > 0 && tn(state.plan.videos, "1 video", "{n} videos"),
               tn(state.plan.albums.length, "1 album", "{n} albums"),
               state.plan.posts.length > 0 && tn(state.plan.posts.length, "1 post", "{n} posts"),
+              !!state.plan.comments && tn(state.plan.comments, "1 comment", "{n} comments"),
             ].filter(Boolean).map((part, i) => <span key={i}>{i > 0 && ", "}<b>{part}</b></span>)}.
           </p>
           {state.plan.missing > 0 && (
@@ -202,6 +203,7 @@ function Import({ source }: { source: Source }) {
               tn(state.progress.albums, "1 album", "{n} albums"),
             ])}
             {state.progress.posts > 0 && <> {tn(state.progress.posts, "1 post was added to the feed.", "{n} posts were added to the feed.")}</>}
+            {state.progress.comments > 0 && <> {tn(state.progress.comments, "1 comment was added.", "{n} comments were added.")}</>}
           </p>
           {state.progress.skipped.length > 0 && (
             <details>

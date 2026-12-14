@@ -3,8 +3,9 @@ import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import { requireUser, type AppEnv } from "../auth.js";
 import { newId, now, type DB } from "../db/index.js";
-import type { User } from "../db/schema.js";
-import { album } from "../serialize.js";
+import { parseImportedInfo, type User } from "../db/schema.js";
+import { album, authorColumns, withCommentAuthor } from "../serialize.js";
+import { blockedBy } from "./moderation.js";
 import type { Storage } from "../storage.js";
 import { fileKey } from "./files.js";
 import { removeVariants } from "../images.js";
@@ -49,8 +50,16 @@ export const albumRoutes = (storage: Storage) => new Hono<AppEnv>()
     const db = c.get("db");
     const a = await db.selectFrom("albums").selectAll().where("id", "=", c.req.param("id")).executeTakeFirst();
     if (!a) throw new HTTPException(404, { message: "Album not found" });
-    const items = await db.selectFrom("media").selectAll().where("album_id", "=", a.id).orderBy("created_at").execute();
-    return c.json({ ...album(a), media: items });
+    const items = await db.selectFrom("media").selectAll()
+      .select((eb) => eb.selectFrom("media_comments").select(eb.fn.countAll<number>().as("n"))
+        .whereRef("media_comments.media_id", "=", "media.id").as("comment_count"))
+      .where("album_id", "=", a.id).orderBy("created_at").execute();
+    return c.json({
+      ...album(a),
+      media: items.map(({ imported_info, ...m }) => ({
+        ...m, comment_count: Number(m.comment_count ?? 0), from_facebook: parseImportedInfo(imported_info),
+      })),
+    });
   })
 
   .patch("/albums/:id", async (c) => {
@@ -102,6 +111,42 @@ export const albumRoutes = (storage: Storage) => new Hono<AppEnv>()
     return c.json({ ok: true }, 201);
   })
 
+  // ---- comments on a photo or video in an album ---------------------------
+  .get("/media/:id/comments", async (c) => {
+    const user = requireUser(c);
+    const db = c.get("db");
+    await findMedia(db, c.req.param("id"));
+    const rows = await db.selectFrom("media_comments")
+      .innerJoin("users", "users.id", "media_comments.user_id")
+      .select(["media_comments.id", "media_comments.media_id", "media_comments.user_id", "media_comments.content",
+        "media_comments.import_author", "media_comments.created_at", ...authorColumns])
+      .where("media_comments.media_id", "=", c.req.param("id"))
+      .where("media_comments.user_id", "not in", blockedBy(db, user.id))
+      .orderBy("media_comments.created_at")
+      .execute();
+    return c.json(rows.map(withCommentAuthor));
+  })
+
+  .post("/media/:id/comments", async (c) => {
+    const user = requireUser(c);
+    const db = c.get("db");
+    const m = await findMedia(db, c.req.param("id"));
+    const { content } = z.object({ content: z.string().trim().min(1).max(5000) }).parse(await c.req.json());
+    const id = newId();
+    await db.insertInto("media_comments").values({ id, media_id: m.id, user_id: user.id, content, created_at: now() }).execute();
+    return c.json({ ok: true, id }, 201);
+  })
+
+  .delete("/media-comments/:id", async (c) => {
+    const user = requireUser(c);
+    const db = c.get("db");
+    const comment = await db.selectFrom("media_comments").selectAll().where("id", "=", c.req.param("id")).executeTakeFirst();
+    if (!comment) throw new HTTPException(404, { message: "Comment not found" });
+    if (comment.user_id !== user.id && !user.is_admin) throw new HTTPException(403, { message: "Not your comment" });
+    await db.deleteFrom("media_comments").where("id", "=", comment.id).execute();
+    return c.json({ ok: true });
+  })
+
   .delete("/media/:id", async (c) => {
     const user = requireUser(c);
     const db = c.get("db");
@@ -118,6 +163,12 @@ export const albumRoutes = (storage: Storage) => new Hono<AppEnv>()
     await removeFile(db, storage, m.url);
     return c.json({ ok: true });
   });
+
+async function findMedia(db: DB, id: string) {
+  const m = await db.selectFrom("media").select(["id", "album_id"]).where("id", "=", id).executeTakeFirst();
+  if (!m) throw new HTTPException(404, { message: "Photo not found" });
+  return m;
+}
 
 async function removeFile(db: DB, storage: Storage, url: string) {
   const key = fileKey(url);

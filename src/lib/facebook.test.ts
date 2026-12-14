@@ -69,4 +69,27 @@ describe("Facebook export", () => {
     const entries = await readZip(makeZip({ "x/index.html": "<html></html>" }));
     await assert.rejects(buildPlan(entries), /JSON/);
   });
+
+  test("reads comments on photos, videos and posts, telling the member's own apart", async () => {
+    const plan = await buildPlan((await Promise.all(facebookExport({ comments: true }).map(readZip))).flat());
+    const sunset = plan.albums[0].items[0];
+    assert.deepEqual(sunset.comments?.map((c) => [c.author, c.content, c.created_at]), [
+      ["Ann Lee", "Gorgeous 😍", new Date(1719100000_000).toISOString()],
+      [null, "Thanks!", new Date(1719100100_000).toISOString()], // Mike's own
+    ]);
+    assert.deepEqual(plan.albums[3].items[0].comments?.map((c) => c.content), ["Ha!"]);
+    assert.deepEqual(plan.posts.find((p) => p.content === "At the lake")?.comments?.map((c) => [c.author, c.content]), [["Sam Roe", "Wish I was there"]]);
+    assert.equal(plan.comments, 4);
+    assert.deepEqual(sunset.info, { with: ["Ann Lee"], likes: 2 });
+    assert.deepEqual(plan.posts.find((p) => p.content === "At the lake")?.info, { place: "Mendenhall Lake", with: ["Ann Lee", "Sam Roe"] });
+
+    // The same comment has the same key in every export, so re-runs can skip it.
+    const again = await buildPlan((await Promise.all(facebookExport({ comments: true }).map(readZip))).flat());
+    assert.deepEqual(again.albums[0].items[0].comments?.map((c) => c.key), sunset.comments?.map((c) => c.key));
+    assert.equal(new Set(sunset.comments?.map((c) => c.key)).size, 2);
+
+    const without = await buildPlan((await Promise.all(facebookExport().map(readZip))).flat());
+    assert.equal(without.comments, 0);
+    assert.equal(without.albums[0].items[0].info, undefined);
+  });
 });

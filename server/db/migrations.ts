@@ -613,6 +613,12 @@ export const migrations: Record<string, Migration> = {
       await db.schema.alterTable("posts").addColumn("pending_media", "integer", (c) => c.notNull().defaultTo(0)).execute();
     },
   },
+  "2026_12_13_023_share_card": {
+    async up(db: Kysely<any>) {
+      // The picture and words of the card a site owner posts on other feeds (server/card.ts), as JSON.
+      await db.schema.alterTable("site_settings").addColumn("share_card", "text").execute();
+    },
+  },
 };
 
 export const migrationProvider: MigrationProvider = {

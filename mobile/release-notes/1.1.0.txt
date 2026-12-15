@@ -1,0 +1,1 @@
+Photos now open right in the app: swipe through them and pinch or double tap to zoom. Comment on album photos and see their places and tags. Linked gifs, pictures and videos play in your feed, and other links show a preview card. Videos show a preview image and upload progress, and uploads keep going after you close the app. Site admins can find their share card in the app.

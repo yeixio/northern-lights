@@ -5,10 +5,14 @@ import { t } from "../lib/i18n";
 
 /**
  * Uploads that go on with the app closed. The phone sends them itself
- * (mobile/ios/App/App/BackgroundUpload.swift, mobile/android/.../
- * BackgroundUploadPlugin.java and UploadWorker.java), and the site files each
+ * (mobile/ios/App/App/BackgroundUpload.swift), and the site files each
  * one into its post or album when it arrives (POST /api/uploads?post= or
  * ?album=), so nothing needs the app afterwards.
+ *
+ * iPhone only for now. The Android version (a WorkManager job running as a
+ * dataSync foreground service, still in git history) needs
+ * Google Play's foreground service declaration first. Without the plugin,
+ * Android uses the in-app upload.
  */
 interface BackgroundUploadPlugin {
   begin(options: { name: string; type: string }): Promise<{ id: string }>;

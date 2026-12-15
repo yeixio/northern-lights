@@ -3,5 +3,5 @@
   "appDescription": "Private social app for family and community sites. Uses HTTPS and opt-in end-to-end encrypted chats. Only standard algorithms (X25519, ML-KEM-768, Ed25519, AES-256-GCM, SHA-2, HKDF) from open-source libraries and Web Crypto; no proprietary cryptography.",
   "containsProprietaryCryptography": false,
   "containsThirdPartyCryptography": true,
-  "availableOnFrenchStore": true
+  "availableOnFrenchStore": false
 }

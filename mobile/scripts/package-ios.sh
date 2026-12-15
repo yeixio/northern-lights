@@ -55,7 +55,8 @@ npm ci
 npm run build:hub
 npx cap sync ios
 python3 mobile/scripts/set-signing.py mobile/ios/App/App.xcodeproj "$BUNDLE_ID" "$PROFILE_NAME" "$TEAM_ID"
-# Once Apple approves the encryption declaration, uploads need its code.
+# Export compliance in Info.plist: exempt (not in France), or the approved
+# declaration's code once there is one (declare-encryption.py).
 if [ "${UPLOAD_APPSTORE:-}" = 1 ]; then
   python3 mobile/scripts/declare-encryption.py --plist-code mobile/ios/App/App/Info.plist
 fi

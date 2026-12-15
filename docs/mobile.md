@@ -64,22 +64,24 @@ It then tags `main` as `app-vX.Y.Z` and:
   `PLAY_RELEASE_TRACK` can send releases to another track (such as `beta`).
   The bundle is also attached to the run.
 
-The app uses non-exempt encryption (secret chats), so Apple holds each build,
-TestFlight included, until it has export compliance answers. After every
-upload, `mobile/scripts/declare-encryption.py` marks the build as using
-encryption, files the answers in `packaging/appstore/encryption.json`
-(standard algorithms only, from open-source libraries, no proprietary
-cryptography, not sold in France) the first time, and links each new build to
-that declaration. Changing an answer there files a new declaration. A
-declaration for France waits on French paperwork and leaves builds Missing
-Compliance until Apple approves it, so the app isn't offered in France yet;
-to add France, file the French declaration in App Store Connect first.
+The app uses encryption (HTTPS and secret chats), so Apple wants export
+compliance answers for each build. They live in
+`packaging/appstore/encryption.json`: standard algorithms only, from
+open-source libraries, no proprietary cryptography, not sold in France.
+Apple files no declaration for those answers (it needs one only for
+proprietary cryptography or for the French store), so before archiving
+`package-ios.sh` runs `declare-encryption.py --plist-code`, which sets
+`ITSAppUsesNonExemptEncryption` to false, and after the upload the
+encryption job checks the build says so. The US mass-market exemption this
+relies on still needs the yearly BIS self-classification report (due
+February 1).
 
-`Info.plist` leaves out `ITSAppUsesNonExemptEncryption`: App Store Connect
-refuses an upload that sets it without the export compliance code Apple
-issues once it approves a declaration (error 90592). Before archiving,
-`package-ios.sh` looks for that code and, when there is one, writes both
-`ITSAppUsesNonExemptEncryption` and `ITSEncryptionExportComplianceCode`.
+To sell in France, set `availableOnFrenchStore` to true and file the French
+documents in App Store Connect: the scripts then file a declaration, link
+each build to it and, once Apple approves it and issues a code, write
+`ITSAppUsesNonExemptEncryption` and `ITSEncryptionExportComplianceCode` into
+`Info.plist` (an upload that says true without the code is refused, error
+90592). Until then builds stay Missing Compliance.
 
 A version with a suffix, such as `1.2.0-beta.1`, is a pre-release: it goes to
 TestFlight and Play's internal testing track only and isn't submitted.

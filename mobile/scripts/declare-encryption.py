@@ -61,6 +61,18 @@ def answers() -> dict:
     return {k: data[k] for k in FIELDS}
 
 
+def needs_declaration(wanted: dict) -> bool:
+    """Whether Apple wants a declaration for these answers. Standard algorithms
+    from third-party libraries need one only for the French store: Apple refuses
+    to file any other (409, "Cannot create appEncryptionDeclarations unless
+    either containsProprietaryCryptography is True or
+    containsThirdPartyCryptography and availableOnFrenchStore are both True"),
+    and App Store Connect's own questions then mark the build exempt."""
+    return bool(wanted["containsProprietaryCryptography"]) or (
+        bool(wanted["containsThirdPartyCryptography"]) and bool(wanted["availableOnFrenchStore"])
+    )
+
+
 def declarations(token: str, app_id: str) -> list:
     """The app's iOS encryption declarations (apps have no such relationship path)."""
     query = urllib.parse.urlencode({"filter[app]": app_id, "filter[platform]": "IOS", "limit": "200"})
@@ -89,12 +101,20 @@ def plist_code(plist: str) -> None:
     for name in ("ASC_API_KEY_ID", "ASC_API_ISSUER_ID", "ASC_API_KEY"):
         if not os.environ.get(name):
             raise SystemExit(f"Set {name} to look up the export compliance code")
+    wanted = answers()
+    if not needs_declaration(wanted):
+        # No declaration to wait for: say so in the build, as App Store
+        # Connect's answers would, and it is ready for review at once.
+        for key in ("ITSAppUsesNonExemptEncryption", "ITSEncryptionExportComplianceCode"):
+            subprocess.run(["/usr/libexec/PlistBuddy", "-c", f"Delete :{key}", plist], capture_output=True)
+        subprocess.run(["/usr/libexec/PlistBuddy", "-c", "Add :ITSAppUsesNonExemptEncryption bool false", plist], check=True)
+        print("encryption.json needs no declaration (standard algorithms, not in France); set ITSAppUsesNonExemptEncryption to false")
+        return
     bundle_id = os.environ.get("APPSTORE_BUNDLE_ID") or "com.yeix.northernlights"
     token = jwt()
     app = meta_push.app_with_bundle_id(
         api(token, "GET", "/v1/apps?" + urllib.parse.urlencode({"filter[bundleId]": bundle_id})), bundle_id
     )
-    wanted = answers()
     approved = []
     for d in declarations(token, app["id"]):
         a = d.get("attributes") or {}
@@ -145,6 +165,17 @@ def main() -> None:
     if uses is False:
         print("This build says it uses no non-exempt encryption; nothing to declare.")
         return
+    if not needs_declaration(answers()):
+        if uses is None:
+            api(token, "PATCH", f"/v1/builds/{build['id']}", {
+                "data": {"type": "builds", "id": build["id"], "attributes": {"usesNonExemptEncryption": False}}
+            })
+            print("Marked the build as exempt (standard algorithms, not in France); no declaration needed")
+            return
+        raise SystemExit(
+            "This build says it uses non-exempt encryption, but encryption.json needs no declaration. "
+            "Upload a new build, which package-ios.sh marks exempt."
+        )
     if uses is None:
         # Uploaded without the Info.plist keys (no compliance code yet): answer
         # for the build here, as App Store Connect's own question would.

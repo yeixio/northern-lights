@@ -69,8 +69,11 @@ TestFlight included, until it has export compliance answers. After every
 upload, `mobile/scripts/declare-encryption.py` marks the build as using
 encryption, files the answers in `packaging/appstore/encryption.json`
 (standard algorithms only, from open-source libraries, no proprietary
-cryptography, sold in France) the first time, and links each new build to
-that declaration. Changing an answer there files a new declaration.
+cryptography, not sold in France) the first time, and links each new build to
+that declaration. Changing an answer there files a new declaration. A
+declaration for France waits on French paperwork and leaves builds Missing
+Compliance until Apple approves it, so the app isn't offered in France yet;
+to add France, file the French declaration in App Store Connect first.
 
 `Info.plist` leaves out `ITSAppUsesNonExemptEncryption`: App Store Connect
 refuses an upload that sets it without the export compliance code Apple

@@ -1906,6 +1906,16 @@ describe("Facebook import", () => {
     assert.equal((await admin.get(`/api/posts/${post.id}/comments`)).data.length, 1);
   });
 
+  test("a photo in a post finds its album caption and comments", async () => {
+    const post = (await admin.get("/api/posts")).data.find((p: any) => p.content === "At the lake");
+    const m = (await admin.get(`/api/media/for-file?url=${encodeURIComponent(post.media_urls[0])}`)).data;
+    assert.equal(m.caption, "Sunset 🌅");
+    assert.equal(m.comment_count, 2);
+    assert.deepEqual(m.from_facebook, { with: ["Ann Lee"], likes: 2 });
+    assert.equal((await admin.get("/api/media/for-file?url=%2Ffiles%2Fnope.jpg")).status, 404);
+    assert.equal((await anon.get(`/api/media/for-file?url=${encodeURIComponent(post.media_urls[0])}`)).status, 401);
+  });
+
   test("members can comment on album photos", async () => {
     const albums = (await admin.get("/api/albums")).data;
     const summer = (await admin.get(`/api/albums/${albums.find((a: any) => a.title === "Café summer").id}`)).data;
@@ -1919,6 +1929,41 @@ describe("Facebook import", () => {
     assert.equal(list[0].imported_from, null);
     assert.equal((await friend.del(`/api/media-comments/${list[0].id}`)).status, 200);
     assert.equal((await anon.get(`/api/media/${photo}/comments`)).status, 401);
+  });
+
+  test("a later run takes away stickers and timeline posts an older import brought in", async () => {
+    // What the importer used to do with them: a sticker and a photo as files, in an album, and posts.
+    async function oldFile(key: string, name: string, type: string) {
+      const form = new FormData();
+      form.append("key", key);
+      form.append("file", new File([new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 9])], name, { type }));
+      return (await admin.post("/api/imports/files", form)).data.url as string;
+    }
+    const sticker = await oldFile("fb:file:4323.webp:16", "4323.jpg", "image/jpeg");
+    const photo = await oldFile("fb:file:9_n.jpg:5", "9_n.jpg", "image/jpeg");
+    await admin.post("/api/imports/albums", {
+      key: "fb:album:posts", title: "Photos from Facebook posts",
+      items: [{ url: sticker, type: "image" }, { url: photo, type: "image" }],
+    });
+    const r = await admin.post("/api/imports/posts", { posts: [
+      { key: "fb:post:1636658942::4323.webp", content: "", media_urls: [sticker] },
+      { key: "fb:post:1650000000:Happy Birthday Cuz:9_n.jpg", content: "Happy Birthday Cuz", media_urls: [photo] },
+    ] });
+    assert.equal(r.data.added, 2);
+    const files = await fileCount();
+
+    const result = await importAs(admin);
+    assert.equal(result.removed, 4);
+    assert.equal(Number(await fileCount()), Number(files) - 2);
+    const posts = (await admin.get("/api/posts")).data;
+    assert.ok(!posts.some((p: any) => p.content === "Happy Birthday Cuz" || p.media_urls.includes(sticker)));
+    assert.equal((await admin.get(sticker)).status, 404);
+    const albums = (await admin.get("/api/albums")).data;
+    const fromPosts = (await admin.get(`/api/albums/${albums.find((a: any) => a.title === "Photos from Facebook posts").id}`)).data;
+    assert.ok(!fromPosts.media.some((m: any) => m.url === sticker || m.url === photo));
+    assert.ok(fromPosts.media.length > 0);
+
+    assert.equal((await importAs(admin)).removed, 0);
   });
 
   test("deleting an album keeps photos a post still uses", async () => {

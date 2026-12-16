@@ -1161,6 +1161,7 @@ const de: Dictionary = {
   "Next": "Weiter",
   "Open photo": "Foto öffnen",
   "Make a share card on the website": "Auf der Website eine Teilen-Karte erstellen",
+  "{n} stickers and posts from other people's timelines that an earlier import brought in were taken away.": { one: "1 Sticker oder Beitrag von der Chronik einer anderen Person, den ein früherer Import mitgebracht hatte, wurde entfernt.", other: "{n} Sticker und Beiträge von den Chroniken anderer Personen, die ein früherer Import mitgebracht hatte, wurden entfernt." },
 };
 
 export default de;

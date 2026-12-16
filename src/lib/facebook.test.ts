@@ -70,6 +70,20 @@ describe("Facebook export", () => {
     await assert.rejects(buildPlan(entries), /JSON/);
   });
 
+  test("leaves out stickers and posts on other people's timelines, and lists them for removal", async () => {
+    const plan = await buildPlan((await Promise.all(facebookExport().map(readZip))).flat());
+    const all = plan.albums.flatMap((a) => a.items.map((i) => i.name));
+    assert.ok(!all.includes("4323.webp"));
+    assert.ok(!all.includes("9_n.jpg"));
+    assert.ok(!plan.posts.some((p) => p.content.includes("Happy Birthday")));
+    assert.deepEqual(plan.remove?.sort(), [
+      "fb:file:4323.webp:16",
+      "fb:file:9_n.jpg:5",
+      "fb:post:1636658942::4323.webp",
+      "fb:post:1650000000:Happy Birthday Cuz:9_n.jpg",
+    ]);
+  });
+
   test("reads comments on photos, videos and posts, telling the member's own apart", async () => {
     const plan = await buildPlan((await Promise.all(facebookExport({ comments: true }).map(readZip))).flat());
     const sunset = plan.albums[0].items[0];

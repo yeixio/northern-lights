@@ -10,6 +10,8 @@ export interface ImportProgress {
   albums: number;
   posts: number;
   comments: number;
+  /** Stickers and posts from other people's timelines that an earlier import brought in, taken away again. */
+  removed: number;
 }
 
 const BATCH = 50;
@@ -29,9 +31,17 @@ export async function runImport(
 ) {
   const all = new Map<string, ImportItem>();
   for (const a of plan.albums) for (const it of a.items) all.set(it.key, it);
-  const progress: ImportProgress = { done: 0, total: all.size, step: t("Checking what's already here…"), skipped: [], albums: 0, posts: 0, comments: 0 };
+  const progress: ImportProgress = { done: 0, total: all.size, step: t("Checking what's already here…"), skipped: [], albums: 0, posts: 0, comments: 0, removed: 0 };
   const report = () => opts.onProgress({ ...progress, skipped: [...progress.skipped] });
   report();
+
+  // Take away what earlier versions of the importer shouldn't have brought in.
+  for (const keys of chunks(plan.remove ?? [], 500)) {
+    opts.signal.throwIfAborted();
+    const { removed } = await api.post<{ removed: number }>("/api/imports/forget", { keys });
+    progress.removed += removed;
+    report();
+  }
 
   const urls = new Map<string, string>();
   for (const keys of chunks([...all.keys()], 1000)) {

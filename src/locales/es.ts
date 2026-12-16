@@ -1161,6 +1161,7 @@ const es: Dictionary = {
   "Next": "Siguiente",
   "Open photo": "Abrir foto",
   "Make a share card on the website": "Crear una tarjeta para compartir en el sitio web",
+  "{n} stickers and posts from other people's timelines that an earlier import brought in were taken away.": { one: "Se quitó 1 sticker o publicación en la biografía de otra persona que había traído una importación anterior.", other: "Se quitaron {n} stickers y publicaciones en biografías de otras personas que había traído una importación anterior." },
 };
 
 export default es;

@@ -99,7 +99,7 @@ function Import({ source }: { source: Source }) {
   async function start(plan: ImportPlan) {
     abort.current = new AbortController();
     setState({ step: "importing", plan, progress: null });
-    let last: ImportProgress = { done: 0, total: 0, step: "", skipped: [], albums: 0, posts: 0, comments: 0 };
+    let last: ImportProgress = { done: 0, total: 0, step: "", skipped: [], albums: 0, posts: 0, comments: 0, removed: 0 };
     try {
       last = await runImport(plan, {
         posts: withPosts,
@@ -204,6 +204,7 @@ function Import({ source }: { source: Source }) {
             ])}
             {state.progress.posts > 0 && <> {tn(state.progress.posts, "1 post was added to the feed.", "{n} posts were added to the feed.")}</>}
             {state.progress.comments > 0 && <> {tn(state.progress.comments, "1 comment was added.", "{n} comments were added.")}</>}
+            {state.progress.removed > 0 && <> {tn(state.progress.removed, "1 sticker or post from someone else's timeline that an earlier import brought in was taken away.", "{n} stickers and posts from other people's timelines that an earlier import brought in were taken away.")}</>}
           </p>
           {state.progress.skipped.length > 0 && (
             <details>

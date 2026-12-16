@@ -69,6 +69,11 @@ export interface ImportPlan {
   missing: number;
   /** Files we can't import, such as unusual formats. */
   unsupported: number;
+  /**
+   * Keys of things earlier versions of the importer brought in that don't
+   * belong here (such as stickers), for the next run to take away again.
+   */
+  remove?: string[];
 }
 
 export const MIME: Record<string, string> = {
@@ -205,6 +210,10 @@ export const isObject = (v: unknown): v is Record<string, unknown> => typeof v =
 const FILES = {
   album: /(^|\/)album\/[^/]+\.json$/,
   posts: /(^|\/)your_posts[^/]*\.json$/,
+  /** Stickers sent in posts and comments (Facebook avatar stickers and the like): not the member's photos. */
+  /** "… wrote on Ann's profile.", "… shared a link to Ann's timeline.": posts on someone else's page. */
+  elsewhere: /\b(?:on|to) .+['’]s (?:timeline|profile|wall)\.?$/i,
+  sticker: /(^|\/)stickers_used\//,
   loosePhotos: /(^|\/)your_uncategori[sz]ed_photos[^/]*\.json$/,
   profile: /(^|\/)profile_information\.json$/,
   videos: /(^|\/)your_videos[^/]*\.json$/,
@@ -221,13 +230,30 @@ export async function buildPlan(entries: ArchiveEntry[]): Promise<ImportPlan> {
 
   const index = new FileIndex(entries);
   const plan: ImportPlan = { albums: [], posts: [], photos: 0, videos: 0, comments: 0, missing: 0, unsupported: 0 };
+  const remove = new Set<string>();
+  const dropped = new Set<string>(); // files of posts left out; taken away unless something else still has them
   const items = new Map<string, ImportItem>(); // by key, so a photo is only imported once
   const placed = new Set<string>(); // keys already in some album
   const missing = new Set<string>();
   const unsupported = new Set<string>();
 
+  /** The key a file had, as earlier imports remember it. */
+  const fileKeyOf = (entry: ArchiveEntry) => `fb:file:${basename(entry.path)}:${entry.size}`;
+
+  /** The name a file had in a post's key in earlier imports, or "" when they skipped it. */
+  const importedName = (m: FbMedia) => {
+    if (!m.uri || /^https?:/.test(m.uri) || !MIME[m.uri.split(".").pop()!.toLowerCase()]) return "";
+    const entry = index.find(m.uri);
+    return entry ? basename(entry.path) : "";
+  };
+
   function item(m: FbMedia): ImportItem | null {
     if (!m.uri || /^https?:/.test(m.uri)) return null;
+    if (FILES.sticker.test(m.uri)) {
+      const entry = index.find(m.uri);
+      if (entry) remove.add(fileKeyOf(entry));
+      return null;
+    }
     const ext = m.uri.split(".").pop()!.toLowerCase();
     const mime = MIME[ext];
     if (!mime) {
@@ -239,7 +265,7 @@ export async function buildPlan(entries: ArchiveEntry[]): Promise<ImportPlan> {
       missing.add(m.uri);
       return null;
     }
-    const key = `fb:file:${basename(entry.path)}:${entry.size}`;
+    const key = fileKeyOf(entry);
     const known = items.get(key);
     if (known) {
       addComments((known.comments ??= []), readComments(m.comments, me));
@@ -332,14 +358,29 @@ export async function buildPlan(entries: ArchiveEntry[]): Promise<ImportPlan> {
           place ||= placeName(d?.place);
         }
       }
-      postMedia.push(...media);
       const text = (Array.isArray(p.data) ? p.data : []).map((d: any) => (typeof d?.post === "string" ? fixText(d.post) : ""))
         .filter(Boolean).join("\n\n").trim();
       const content = [text, link].filter(Boolean).join("\n\n");
+      // The key earlier imports gave this post, from the files they took from it (stickers too),
+      // so a post keeps its key and isn't imported twice.
+      const key = `fb:post:${p.timestamp ?? ""}:${content.slice(0, 80)}:${media.map(importedName).filter(Boolean).slice(0, 20).join(",").slice(0, 200)}`;
+      if (FILES.elsewhere.test(typeof p.title === "string" ? fixText(p.title) : "")) {
+        // Written on someone else's timeline or profile: not one of the member's own posts.
+        remove.add(key);
+        for (const m of media) {
+          const entry = m.uri && !/^https?:/.test(m.uri) ? index.find(m.uri) : undefined;
+          if (entry) dropped.add(fileKeyOf(entry));
+        }
+        continue;
+      }
+      postMedia.push(...media);
       const postItems = media.map(item).filter((x): x is ImportItem => !!x).slice(0, 20);
-      if (!content && postItems.length === 0) continue;
+      if (!content && postItems.length === 0) {
+        if (media.some((m) => m.uri && FILES.sticker.test(m.uri))) remove.add(key); // a sticker on its own, which earlier imports made a post of
+        continue;
+      }
       plan.posts.push({
-        key: `fb:post:${p.timestamp ?? ""}:${content.slice(0, 80)}:${postItems.map((x) => x.name).join(",").slice(0, 200)}`,
+        key,
         content: content.slice(0, 10_000),
         created_at: toDate(p.timestamp),
         items: postItems,
@@ -363,6 +404,8 @@ export async function buildPlan(entries: ArchiveEntry[]): Promise<ImportPlan> {
   }
   for (const p of plan.posts) for (const c of p.comments ?? []) comments.add(c.key);
   plan.comments = comments.size;
+  for (const k of dropped) if (!items.has(k)) remove.add(k);
+  plan.remove = [...remove];
   plan.posts.sort((a, b) => (a.created_at ?? "").localeCompare(b.created_at ?? ""));
   return plan;
 }

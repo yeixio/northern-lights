@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { posterOf, sized } from "../lib/media";
 import Lightbox from "./Lightbox";
 import { t } from "../lib/i18n";
+import PhotoAside from "./PhotoAside";
 
 const isVideo = (url: string) => /\.(mp4|webm|mov|m4v)(\?|$)/i.test(url); // signed links end in ?exp=…
 
@@ -92,7 +93,13 @@ function OnItsWay() {
 const stillComing = (pending: number, since?: string) =>
   pending > 0 && (!since || Date.now() - new Date(since).getTime() < 24 * 3600_000) ? pending : 0;
 
-export default function MediaGrid({ urls, pending = 0, since }: { urls: string[]; pending?: number; since?: string }) {
+export default function MediaGrid({ urls, pending = 0, since, me }: {
+  urls: string[];
+  pending?: number;
+  since?: string;
+  /** Who is looking, on this site: an opened photo then shows its album caption and comments beside it. */
+  me?: { id: string; is_admin: boolean } | null;
+}) {
   const [open, setOpen] = useState<number | null>(null);
   const waiting = stillComing(pending, since);
   if (urls.length === 0 && waiting === 0) return null;
@@ -111,7 +118,12 @@ export default function MediaGrid({ urls, pending = 0, since }: { urls: string[]
         ),
       )}
       {Array.from({ length: waiting }, (_, i) => <OnItsWay key={`pending${i}`} />)}
-      {open !== null && <Lightbox items={items} index={open} onIndex={setOpen} onClose={() => setOpen(null)} />}
+      {open !== null && (
+        <Lightbox
+          items={items} index={open} onIndex={setOpen} onClose={() => setOpen(null)}
+          aside={me && items[open]?.type === "image" ? <PhotoAside key={urls[open]} url={urls[open]} me={me} /> : undefined}
+        />
+      )}
     </div>
   );
 }

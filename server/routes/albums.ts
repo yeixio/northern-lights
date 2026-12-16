@@ -111,6 +111,26 @@ export const albumRoutes = (storage: Storage) => new Hono<AppEnv>()
     return c.json({ ok: true }, 201);
   })
 
+  /**
+   * The album photo for a file, so a photo in a post can show the caption and
+   * comments it has in its album (photos imported from Facebook are in both).
+   */
+  .get("/media/for-file", async (c) => {
+    const user = requireUser(c);
+    const url = fileUrl.parse(c.req.query("url") ?? "");
+    const db = c.get("db");
+    const m = await db.selectFrom("media").selectAll()
+      .select((eb) => eb.selectFrom("media_comments").select(eb.fn.countAll<number>().as("n"))
+        .whereRef("media_comments.media_id", "=", "media.id")
+        .where("media_comments.user_id", "not in", blockedBy(db, user.id)).as("comment_count"))
+      .where("url", "=", url)
+      .orderBy("comment_count", "desc").orderBy("created_at")
+      .executeTakeFirst();
+    if (!m) throw new HTTPException(404, { message: "Photo not found" });
+    const { imported_info, ...rest } = m;
+    return c.json({ ...rest, comment_count: Number(m.comment_count ?? 0), from_facebook: parseImportedInfo(imported_info) });
+  })
+
   // ---- comments on a photo or video in an album ---------------------------
   .get("/media/:id/comments", async (c) => {
     const user = requireUser(c);

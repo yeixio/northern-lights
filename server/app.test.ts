@@ -1906,6 +1906,16 @@ describe("Facebook import", () => {
     assert.equal((await admin.get(`/api/posts/${post.id}/comments`)).data.length, 1);
   });
 
+  test("a photo in a post finds its album caption and comments", async () => {
+    const post = (await admin.get("/api/posts")).data.find((p: any) => p.content === "At the lake");
+    const m = (await admin.get(`/api/media/for-file?url=${encodeURIComponent(post.media_urls[0])}`)).data;
+    assert.equal(m.caption, "Sunset 🌅");
+    assert.equal(m.comment_count, 2);
+    assert.deepEqual(m.from_facebook, { with: ["Ann Lee"], likes: 2 });
+    assert.equal((await admin.get("/api/media/for-file?url=%2Ffiles%2Fnope.jpg")).status, 404);
+    assert.equal((await anon.get(`/api/media/for-file?url=${encodeURIComponent(post.media_urls[0])}`)).status, 401);
+  });
+
   test("members can comment on album photos", async () => {
     const albums = (await admin.get("/api/albums")).data;
     const summer = (await admin.get(`/api/albums/${albums.find((a: any) => a.title === "Café summer").id}`)).data;

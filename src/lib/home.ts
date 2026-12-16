@@ -83,12 +83,66 @@ export interface CtaSection extends Base {
   buttons: LinkButton[];
 }
 
+/** The top of a professional page: cover, portrait, name and headline, like a LinkedIn profile. */
+export interface ProfileSection extends Base {
+  type: "profile";
+  name: string;
+  headline: string;
+  location: string;
+  photo: string | null;
+  cover: string | null;
+  buttons: LinkButton[];
+}
+export interface TimelineItem {
+  title: string;
+  org: string;
+  place: string;
+  /** Free text, like "2019 – now". */
+  dates: string;
+  body: string;
+}
+/** Jobs, schooling, volunteering or anything else that happened in order. */
+export interface TimelineSection extends Base {
+  type: "timeline";
+  heading: string;
+  kind: "work" | "school" | "award";
+  items: TimelineItem[];
+}
+export interface SkillsSection extends Base {
+  type: "skills";
+  heading: string;
+  intro: string;
+  items: { title: string }[];
+}
+export interface ContactSection extends Base {
+  type: "contact";
+  heading: string;
+  body: string;
+  email: string;
+  phone: string;
+  /** Other places to find you: a LinkedIn or GitHub profile, a portfolio. */
+  items: { label: string; href: string }[];
+  /** A button to the site's contact form, when it has one. */
+  form?: boolean;
+}
+
 export type Section =
-  | HeroSection | TextSection | SplitSection | CardsSection | ImageSection | GallerySection | UpdatesSection | CtaSection;
+  | HeroSection | TextSection | SplitSection | CardsSection | ImageSection | GallerySection | UpdatesSection | CtaSection
+  | ProfileSection | TimelineSection | SkillsSection | ContactSection;
 export type SectionType = Section["type"];
 
 export interface HomePage {
   sections: Section[];
+}
+
+/** Which of the two public pages: the personal home page or the professional one. */
+export type PageKind = "personal" | "professional";
+
+/** The professional page. Visitors only get it once `enabled` is on. */
+export interface ProfessionalPage extends HomePage {
+  enabled: boolean;
+  /** The page the site opens on. */
+  landing: PageKind;
 }
 
 export const SECTION_INFO: Record<SectionType, { name: string; blurb: string }> = {
@@ -100,6 +154,10 @@ export const SECTION_INFO: Record<SectionType, { name: string; blurb: string }> 
   gallery: { name: t("Albums"), blurb: t("Your public photo albums") },
   updates: { name: t("Updates"), blurb: t("Your latest public posts") },
   cta: { name: t("Call to action"), blurb: t("A banner with buttons") },
+  profile: { name: t("Profile"), blurb: t("Your photo, name and headline") },
+  timeline: { name: t("Experience"), blurb: t("Jobs, schools or awards, in order") },
+  skills: { name: t("Skills"), blurb: t("What you're good at, as tags") },
+  contact: { name: t("Contact details"), blurb: t("Email, phone and links") },
 };
 
 export const newId = () => Math.random().toString(36).slice(2, 10);
@@ -129,7 +187,38 @@ export function newSection(type: SectionType): Section {
       return { id, type, heading: t("Latest updates"), limit: 5, width: "narrow" };
     case "cta":
       return { id, type, heading: t("Come say hello"), body: "", bg: "bold", buttons: [{ label: t("Get in touch"), href: "/login", style: "primary" }] };
+    case "profile":
+      return { id, type, name: t("Your name"), headline: t("What you do"), location: "", photo: null, cover: null, buttons: [] };
+    case "timeline":
+      return { id, type, heading: t("Experience"), kind: "work", width: "narrow", items: [newTimelineItem()] };
+    case "skills":
+      return { id, type, heading: t("Skills"), intro: "", width: "narrow", items: [{ title: t("A skill") }] };
+    case "contact":
+      return { id, type, heading: t("Get in touch"), body: "", email: "", phone: "", items: [], form: true, width: "narrow" };
   }
+}
+
+export const newTimelineItem = (): TimelineItem => ({ title: t("Role or degree"), org: t("Company or school"), place: "", dates: "", body: "" });
+
+/** The starter professional page, until an admin saves their own. */
+export function starterProfessional(s: SiteSettings | null, name?: string | null): Section[] {
+  return [
+    {
+      id: "profile", type: "profile", name: name || s?.site_name || t("Your name"), headline: t("Your role, and what you're known for"),
+      location: "", photo: null, cover: null, buttons: [{ label: t("Get in touch"), href: "#contact", style: "primary" }],
+    },
+    { id: "about", type: "text", heading: t("About"), body: t("A few sentences about your work, what you care about, and what you're looking for."), width: "narrow" },
+    {
+      id: "experience", type: "timeline", heading: t("Experience"), kind: "work", width: "narrow",
+      items: [{ title: t("Your current role"), org: t("Company"), place: "", dates: t("2021 – now"), body: t("What you do there and what you're proud of.") }],
+    },
+    {
+      id: "education", type: "timeline", heading: t("Education"), kind: "school", width: "narrow", bg: "muted",
+      items: [{ title: t("Degree or course"), org: t("School"), place: "", dates: "", body: "" }],
+    },
+    { id: "skills", type: "skills", heading: t("Skills"), intro: "", width: "narrow", items: [{ title: t("A skill") }, { title: t("Another skill") }] },
+    { id: "contact", type: "contact", heading: t("Get in touch"), body: "", email: s?.contact_email ?? "", phone: "", items: [], form: true, width: "narrow" },
+  ];
 }
 
 /**
@@ -174,8 +263,8 @@ export function starterSections(s: SiteSettings | null): Section[] {
   ];
 }
 
-/** Only web addresses, email links and paths on this site are followed. */
+/** Only web addresses, email and phone links and paths on this site are followed. */
 export function safeHref(href: string | undefined) {
   if (!href) return "#";
-  return /^(https?:\/\/|mailto:|\/|#)/i.test(href.trim()) ? href.trim() : "#";
+  return /^(https?:\/\/|mailto:|tel:|\/|#)/i.test(href.trim()) ? href.trim() : "#";
 }

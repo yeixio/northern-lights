@@ -26,7 +26,11 @@ export const preferencesSchema = z.object({
   lang: z.string().regex(/^[a-z]{2}$/).nullable().optional(),
 });
 
-export const SECTION_TYPES = ["hero", "text", "split", "cards", "image", "gallery", "updates", "cta"] as const;
+export const SECTION_TYPES = [
+  "hero", "text", "split", "cards", "image", "gallery", "updates", "cta",
+  // Made for the professional page, but usable on either.
+  "profile", "timeline", "skills", "contact",
+] as const;
 
 const unsafeLink = /^\s*(javascript|data|vbscript):/i;
 const text = z.string().max(20_000).refine((s) => !unsafeLink.test(s), "Links must be web addresses or site paths");
@@ -40,11 +44,21 @@ const item = z.record(z.string().max(40), value);
 const section = z.object({
   id: z.string().min(1).max(40),
   type: z.enum(SECTION_TYPES),
-}).catchall(z.union([value, z.array(item).max(24)]));
+}).catchall(z.union([value, z.array(item).max(60)]));
 
 export const homeSchema = z.object({
   sections: z.array(section).max(40),
 });
+
+/**
+ * The professional page: a second public page, like a résumé, that visitors
+ * can switch to from the personal one. `landing` is the one the site opens on.
+ */
+export const professionalSchema = homeSchema.extend({
+  enabled: z.boolean(),
+  landing: z.enum(["personal", "professional"]),
+});
+export type Professional = z.infer<typeof professionalSchema>;
 
 export function parseJson<T>(text: string | null | undefined): T | null {
   if (!text) return null;

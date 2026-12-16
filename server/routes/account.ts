@@ -16,10 +16,10 @@ import { removeVariants } from "../images.js";
 /** The address a deleted account is left with when its posts are kept. */
 export const DELETED_EMAIL = /^deleted-[\w-]+@deleted\.invalid$/;
 
-/** True when a file is part of the site's public page (logo, header, home page), whoever uploaded it. */
+/** True when a file is part of the site's public page (logo, header, home or professional page), whoever uploaded it. */
 async function usedBySite(db: DB, url: string) {
   const row = await db.selectFrom("site_settings").select("id")
-    .where((eb) => eb.or([eb("hero_image_url", "=", url), eb("logo_url", "=", url), eb("home", "like", `%"${url}"%`)]))
+    .where((eb) => eb.or([eb("hero_image_url", "=", url), eb("logo_url", "=", url), eb("home", "like", `%"${url}"%`), eb("professional", "like", `%"${url}"%`)]))
     .executeTakeFirst();
   return Boolean(row);
 }

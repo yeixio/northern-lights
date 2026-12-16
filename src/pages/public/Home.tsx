@@ -1,27 +1,49 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
-import { Images, LayoutTemplate, Palette, PenLine, Plus, RotateCcw, Settings2, Sparkles, UserPlus, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Link, Navigate, useSearchParams } from "react-router-dom";
+import { EyeOff, FileUp, Images, LayoutTemplate, Palette, PenLine, Plus, RotateCcw, Settings2, Sparkles, UserPlus, X } from "lucide-react";
 import { api, errorText } from "../../lib/api";
 import { useAuth } from "../../auth/AuthProvider";
 import { useSite } from "../../lib/site";
-import { newId, newSection, SECTION_INFO, starterSections, type Section, type SectionType } from "../../lib/home";
+import {
+  newId, newSection, SECTION_INFO, starterProfessional, starterSections,
+  type PageKind, type ProfessionalPage, type Section, type SectionType,
+} from "../../lib/home";
 import type { SiteTheme } from "../../lib/theme";
 import type { Album, PublicPost } from "../../lib/types";
 import { EditingContext } from "../../components/home/editable";
 import { HomeDataContext, SectionView } from "../../components/home/sections";
 import { AddSectionDialog, InsertPoint, SectionFrame, SectionSettings } from "../../components/home/editor";
 import ThemePanel from "../../components/ThemePanel";
-import { Drawer } from "../../components/ui";
+import { Drawer, Field, Segmented, Toggle } from "../../components/ui";
+import LinkedInImport from "../../components/home/LinkedInImport";
 import { t } from "../../lib/i18n";
 
-type Panel = { kind: "theme" } | { kind: "section"; id: string } | null;
+type Panel = { kind: "theme" } | { kind: "page" } | { kind: "linkedin" } | { kind: "section"; id: string } | null;
+type PageMeta = Pick<ProfessionalPage, "enabled" | "landing">;
 
+/** The site's front page: the personal home page, or the professional page when an admin chose to open on it. */
 export default function Home() {
+  const { settings } = useSite();
+  const kind = settings?.professional?.landing === "professional" ? "professional" : "personal";
+  return <SectionPage key={kind} kind={kind} />;
+}
+
+/**
+ * One of the two public pages, edited in place by admins. The personal page is
+ * the site's home page; the professional one is like a résumé or LinkedIn
+ * profile, and visitors only see it once an admin turns it on.
+ */
+export function SectionPage({ kind }: { kind: PageKind }) {
   const { settings, theme, reload, previewTheme } = useSite();
-  const { user, needsSetup, setupNeedsLink } = useAuth();
+  const { user, loading: authLoading, needsSetup, setupNeedsLink } = useAuth();
   const [params, setParams] = useSearchParams();
   const [albums, setAlbums] = useState<Album[] | null>(null);
   const [posts, setPosts] = useState<PublicPost[] | null>(null);
+  const pro = kind === "professional";
+  const isAdmin = Boolean(user?.is_admin);
+  // Admins get the professional page also while it is hidden from visitors.
+  const [adminPro, setAdminPro] = useState<ProfessionalPage | null | undefined>(undefined);
+  const [meta, setMeta] = useState<PageMeta | null>(null);
 
   // While editing, `draft` holds the unsaved sections (and maybe theme).
   const [draft, setDraft] = useState<Section[] | null>(null);
@@ -34,31 +56,48 @@ export default function Home() {
   const draftRef = useRef(draft);
   draftRef.current = draft;
 
-  const isAdmin = Boolean(user?.is_admin);
+  // The starter professional page is about the admin making it.
+  const ownName = user && (user.display_name || [user.first_name, user.last_name].filter(Boolean).join(" "));
   const editing = draft !== null;
-  const saved = settings?.home?.sections ?? starterSections(settings);
+  const proPage = isAdmin ? adminPro : settings?.professional;
+  const savedMeta: PageMeta = { enabled: proPage?.enabled ?? false, landing: proPage?.landing ?? "personal" };
+  const saved = useMemo(
+    () => pro ? proPage?.sections ?? starterProfessional(settings, ownName) : settings?.home?.sections ?? starterSections(settings),
+    [pro, proPage, settings, ownName],
+  );
   const sections = draft ?? saved.filter((s) => !s.hidden);
+  const loading = pro && (authLoading || (isAdmin && adminPro === undefined));
 
   useEffect(() => {
     api.get<Album[]>("/api/public/albums").then(setAlbums).catch(() => setAlbums([]));
     api.get<PublicPost[]>("/api/public/posts").then(setPosts).catch(() => setPosts([]));
   }, []);
 
-  const startEditing = useCallback((openTheme = false) => {
+  const loadAdminPro = useCallback(async () => {
+    setAdminPro(await api.get<ProfessionalPage | null>("/api/admin/professional").catch(() => null));
+  }, []);
+  useEffect(() => {
+    if (pro && isAdmin) void loadAdminPro();
+  }, [pro, isAdmin, loadAdminPro]);
+
+  const startEditing = useCallback((open: Panel = null) => {
     setDraft(structuredClone(saved));
+    setMeta(savedMeta);
     setThemeDraft(null);
     setDirty(false);
     setError(null);
-    setPanel(openTheme ? { kind: "theme" } : null);
-  }, [saved]);
+    setPanel(open);
+  }, [saved, savedMeta.enabled, savedMeta.landing]);
 
-  // /?edit or /?edit=theme (linked from the admin page) opens the editor.
+  // ?edit or ?edit=theme (linked from the admin page) opens the editor.
+  const handledEdit = useRef(false);
   useEffect(() => {
     const edit = params.get("edit");
-    if (edit === null || !isAdmin || !settings) return;
-    startEditing(edit === "theme");
+    if (edit === null || !isAdmin || !settings || loading || handledEdit.current) return;
+    handledEdit.current = true;
+    startEditing(edit === "theme" ? { kind: "theme" } : pro && !proPage ? { kind: "page" } : null);
     setParams({}, { replace: true });
-  }, [params, isAdmin, settings, startEditing, setParams]);
+  }, [params, isAdmin, settings, loading, pro, proPage, startEditing, setParams]);
 
   useEffect(() => {
     if (!dirty) return;
@@ -84,8 +123,14 @@ export default function Home() {
     setDirty(true);
   }
 
+  function setPageMeta(patch: Partial<PageMeta>) {
+    setMeta((m) => (m ? { ...m, ...patch } : m));
+    setDirty(true);
+  }
+
   function stopEditing() {
     if (dirty && !confirm(t("Discard your changes?"))) return;
+    setMeta(null);
     setDraft(null);
     setThemeDraft(null);
     previewTheme(null);
@@ -100,9 +145,12 @@ export default function Home() {
     setSaving(true);
     setError(null);
     try {
-      await api.put("/api/admin/home", { sections: draftRef.current });
+      if (pro) await api.put("/api/admin/professional", { ...meta, sections: draftRef.current });
+      else await api.put("/api/admin/home", { sections: draftRef.current });
       if (themeDraft) await api.put("/api/admin/theme", themeDraft);
       await reload();
+      if (pro) await loadAdminPro();
+      setMeta(null);
       previewTheme(null);
       setDraft(null);
       setThemeDraft(null);
@@ -117,11 +165,28 @@ export default function Home() {
 
   const panelSection = panel?.kind === "section" ? draft?.find((s) => s.id === panel.id) : undefined;
 
+  if (loading) return null;
+  // Visitors only get the professional page once an admin turns it on.
+  if (pro && !isAdmin && !settings?.professional) return settings ? <Navigate to="/" replace /> : null;
+
   return (
     <EditingContext.Provider value={editing}>
       <HomeDataContext.Provider value={{ albums, posts }}>
         {needsSetup && !setupNeedsLink && <SetupBanner />}
-        {isAdmin && !editing && !settings?.home && <GettingStarted onEdit={startEditing} />}
+        {!pro && isAdmin && !editing && !settings?.home && <GettingStarted onEdit={(theme) => startEditing(theme ? { kind: "theme" } : null)} />}
+        {pro && isAdmin && !editing && !savedMeta.enabled && (
+          <div className="border-b border-amber-200 bg-amber-50 text-amber-900">
+            <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-3 px-4 py-3 text-sm sm:px-6">
+              <EyeOff size={18} />
+              <p className="mr-auto">
+                <strong>{proPage ? t("Only admins can see this page.") : t("This is a starter professional page.")}</strong>{" "}
+                {t("Fill it in, then turn on \"Show to visitors\" in Page settings.")}
+              </p>
+              {!proPage && <button className="btn-secondary py-1.5" onClick={() => startEditing({ kind: "linkedin" })}><FileUp size={16} /> {t("Import from LinkedIn")}</button>}
+              <button className="btn-primary py-1.5" onClick={() => startEditing({ kind: "page" })}>{t("Edit page")}</button>
+            </div>
+          </div>
+        )}
 
         {editing && (
           <div className="sticky top-16 z-40 border-b border-ink-200 bg-surface/90 backdrop-blur-xl">
@@ -131,17 +196,19 @@ export default function Home() {
                   <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary-500 opacity-60" />
                   <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-primary-600" />
                 </span>
-                <span className="font-medium">{t("Editing home page")}</span>
-                <span className="hidden text-ink-500 sm:inline">{t("· click any text to change it")}</span>
+                <span className="font-medium">{pro ? t("Editing professional page") : t("Editing home page")}</span>
+                {pro && meta && !meta.enabled && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">{t("Hidden from visitors")}</span>}
+                {!pro && <span className="hidden text-ink-500 sm:inline">{t("· click any text to change it")}</span>}
               </div>
               <button className="btn-ghost" onClick={() => setAdding(draft!.length)}><Plus size={16} /> {t("Section")}</button>
+              {pro && <button className="btn-ghost" onClick={() => setPanel({ kind: "page" })}><Settings2 size={16} /> {t("Page settings")}</button>}
               <button className="btn-ghost" onClick={() => setPanel({ kind: "theme" })}><Palette size={16} /> {t("Theme")}</button>
               <button
                 className="btn-ghost"
                 title={t("Start over from the starter layout")}
-                onClick={() => confirm(t("Replace this page with the starter layout?")) && change(() => starterSections(settings))}
+                onClick={() => confirm(t("Replace this page with the starter layout?")) && change(() => pro ? starterProfessional(settings, ownName) : starterSections(settings))}
               >
-                <RotateCcw size={16} /> <span className="hidden sm:inline">{t("Starter layout")}</span>
+                <RotateCcw size={16} /> <span className={pro ? "hidden xl:inline" : "hidden sm:inline"}>{t("Starter layout")}</span>
               </button>
               <button className="btn-secondary" onClick={stopEditing}>{t("Cancel")}</button>
               <button className="btn-primary" onClick={save} disabled={saving}>{saving ? t("Saving…") : dirty ? t("Save changes") : t("Done")}</button>
@@ -171,7 +238,7 @@ export default function Home() {
         ))}
 
         {editing && <InsertPoint always onClick={() => setAdding(sections.length)} />}
-        {!editing && !user && settings?.signup_mode && settings.signup_mode !== "invite" && <JoinBand mode={settings.signup_mode} name={settings.site_name} />}
+        {!pro && !editing && !user && settings?.signup_mode && settings.signup_mode !== "invite" && <JoinBand mode={settings.signup_mode} name={settings.site_name} />}
         {!editing && sections.length === 0 && (
           <div className="px-4 py-32 text-center text-ink-500">{t("Nothing here yet.")}</div>
         )}
@@ -184,6 +251,7 @@ export default function Home() {
 
         {adding !== null && (
           <AddSectionDialog
+            kind={kind}
             onClose={() => setAdding(null)}
             onPick={(type: SectionType) => {
               const s = newSection(type);
@@ -197,6 +265,35 @@ export default function Home() {
           <Drawer title={t("Theme")} onClose={() => setPanel(null)}>
             <ThemePanel value={themeDraft ?? theme} onChange={setTheme} />
             <p className="text-xs text-ink-500">{t("Changes show on the page right away. Members can still pick their own colors for the private area.")}</p>
+          </Drawer>
+        )}
+        {panel?.kind === "page" && meta && (
+          <Drawer title={t("Page settings")} onClose={() => setPanel(null)}>
+            <Toggle
+              checked={meta.enabled}
+              onChange={(enabled) => setPageMeta({ enabled })}
+              label={t("Show to visitors")}
+              hint={t("Visitors can switch between your personal and professional pages at the top of the site.")}
+            />
+            <Field label={t("The site opens on")} hint={t("The page people see first when they visit your site's address.")}>
+              <Segmented value={meta.landing} onChange={(landing) => setPageMeta({ landing })} options={[["personal", t("Personal")], ["professional", t("Professional")]]} />
+            </Field>
+            <p className="text-xs text-ink-500">{t("Changes take effect when you save.")}</p>
+            <div className="space-y-2 border-t border-ink-200 pt-5">
+              <p className="text-sm font-medium">{t("Fill it from LinkedIn")}</p>
+              <p className="text-xs text-ink-500">{t("Bring over your headline, about, jobs, schools and skills from LinkedIn's data export.")}</p>
+              <button className="btn-secondary" onClick={() => setPanel({ kind: "linkedin" })}><FileUp size={16} /> {t("Import from LinkedIn")}</button>
+            </div>
+          </Drawer>
+        )}
+        {panel?.kind === "linkedin" && (
+          <Drawer title={t("Import from LinkedIn")} onClose={() => setPanel(null)}>
+            <LinkedInImport
+              onImport={(fill) => {
+                change((all) => fill(all));
+                setPanel(null);
+              }}
+            />
           </Drawer>
         )}
         {panelSection && (

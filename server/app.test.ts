@@ -1621,6 +1621,41 @@ describe("admin", () => {
     assert.equal((await anon.get(url)).status, 404);
   });
 
+  test("admins make a professional page; visitors see it and its photos only once it is shown", async () => {
+    const form = new FormData();
+    form.append("file", new File([new Uint8Array([0xff, 0xd8, 0xff, 0xe0])], "me.jpg", { type: "image/jpeg" }));
+    const photo = (await admin.post("/api/uploads", form)).data[0].url as string;
+
+    const page = {
+      enabled: false, landing: "personal", sections: [
+        { id: "p", type: "profile", name: "Ada Lovelace", headline: "Analyst", location: "London", photo, cover: null, buttons: [] },
+        { id: "e", type: "timeline", heading: "Experience", items: [{ title: "Analyst", org: "Engine Co.", dates: "1842 – 1843", place: "", body: "Notes." }] },
+        { id: "s", type: "skills", heading: "Skills", items: [{ title: "Mathematics" }] },
+        { id: "c", type: "contact", heading: "Contact", email: "ada@example.com", phone: "", items: [{ label: "Site", href: "https://example.com" }] },
+      ],
+    };
+    assert.equal((await friend.put("/api/admin/professional", page)).status, 403);
+    assert.equal((await friend.get("/api/admin/professional")).status, 403);
+    assert.equal((await admin.put("/api/admin/professional", { ...page, landing: "both" })).status, 400);
+    const evil = { ...page, sections: [{ id: "c", type: "contact", items: [{ label: "x", href: "javascript:alert(1)" }] }] };
+    assert.equal((await admin.put("/api/admin/professional", evil)).status, 400);
+
+    // Saved but hidden: only admins see it.
+    assert.equal((await admin.put("/api/admin/professional", page)).status, 200);
+    assert.deepEqual((await admin.get("/api/admin/professional")).data, page);
+    assert.equal((await anon.get("/api/public/site")).data.professional, null);
+    assert.equal((await anon.get(photo)).status, 404);
+
+    const shown = { ...page, enabled: true, landing: "professional" };
+    assert.equal((await admin.put("/api/admin/professional", shown)).status, 200);
+    assert.deepEqual((await anon.get("/api/public/site")).data.professional, shown);
+    assert.equal((await anon.get(photo)).status, 200);
+
+    assert.equal((await admin.del("/api/admin/professional")).status, 200);
+    assert.equal((await anon.get("/api/public/site")).data.professional, null);
+    assert.equal((await anon.get(photo)).status, 404);
+  });
+
   test("admins set a logo, footer note and credit link; the logo becomes public", async () => {
     const form = new FormData();
     form.append("file", new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], "logo.png", { type: "image/png" }));
@@ -3147,6 +3182,25 @@ describe("share card", () => {
     assert.ok(!(await html(`/welcome?token=${new URL(invite.data.link).searchParams.get("token")}`)).includes("/card.png"));
     await admin.del(`/api/invite-links/${made.data.id}`);
     assert.ok(!(await html(`/welcome?token=${token}`)).includes("/card.png"), "a removed link no longer previews");
+  });
+
+  test("the professional page previews as its profile once it is shown", async () => {
+    const profile = { id: "p", type: "profile", name: "Ada Lovelace", headline: "Analyst & writer", location: "", photo: null, cover: null, buttons: [] };
+    const page = { enabled: false, landing: "personal", sections: [profile] };
+    await admin.put("/api/admin/professional", page);
+    assert.ok(!(await html("/professional")).includes("Ada Lovelace"), "not while hidden");
+    await admin.put("/api/admin/professional", { ...page, enabled: true });
+    const shown = await html("/professional");
+    assert.match(shown, /og:title" content="Ada Lovelace · Analyst &#38; writer"/);
+    assert.match(shown, /og:type" content="profile"/);
+    // The site opens on it, unless the share card is used for the home page.
+    const { card } = (await admin.get("/api/admin/share-card")).data;
+    await admin.put("/api/admin/professional", { ...page, enabled: true, landing: "professional" });
+    assert.ok((await html("/")).includes("/card.png"));
+    await admin.put("/api/admin/share-card", { ...card, use_for_home: false });
+    assert.match(await html("/"), /og:title" content="Ada Lovelace/);
+    await admin.put("/api/admin/share-card", card);
+    await admin.del("/api/admin/professional");
   });
 
   test("the join page previews as the card only when people can ask to join", async () => {

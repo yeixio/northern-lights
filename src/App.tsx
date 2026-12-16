@@ -3,7 +3,7 @@ import { AuthProvider, useAuth } from "./auth/AuthProvider";
 import { RequireAdmin, RequireMember } from "./auth/RequireMember";
 import PublicLayout from "./components/PublicLayout";
 import AppLayout from "./components/AppLayout";
-import Home from "./pages/public/Home";
+import Home, { SectionPage } from "./pages/public/Home";
 import Gallery from "./pages/public/Gallery";
 import AlbumView from "./pages/public/AlbumView";
 import Login from "./pages/public/Login";
@@ -45,6 +45,8 @@ export default function App() {
           <Routes>
             <Route element={<PublicLayout />}>
               <Route index element={<Home />} />
+              <Route path="personal" element={<SectionPage kind="personal" />} />
+              <Route path="professional" element={<SectionPage kind="professional" />} />
               <Route path="gallery" element={<Gallery />} />
               <Route path="gallery/:id" element={<AlbumView />} />
               <Route path="updates/:id" element={<PublicPostPage />} />

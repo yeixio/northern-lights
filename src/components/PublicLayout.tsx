@@ -1,5 +1,5 @@
-import { Link, NavLink, Outlet } from "react-router-dom";
-import { ArrowRight } from "lucide-react";
+import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
+import { ArrowRight, Briefcase, Smile } from "lucide-react";
 import { useAuth } from "../auth/AuthProvider";
 import { useSite } from "../lib/site";
 import SiteLogo from "./SiteLogo";
@@ -7,6 +7,40 @@ import { t } from "../lib/i18n";
 
 const navLink = ({ isActive }: { isActive: boolean }) =>
   `rounded-lg px-3 py-2 text-sm font-medium transition ${isActive ? "text-ink-900" : "text-ink-500 hover:text-ink-900"}`;
+
+/**
+ * Personal or professional: shown on the front page once a site has a public
+ * professional page, so visitors pick which side of the owner they came for.
+ */
+function PageSwitch({ className = "" }: { className?: string }) {
+  const { settings } = useSite();
+  const { pathname } = useLocation();
+  const landing = settings?.professional?.landing ?? "personal";
+  const onPro = pathname === "/professional";
+  if (!["/", "/personal", "/professional"].includes(pathname) || (!settings?.professional && !onPro)) return null;
+  const active = onPro || (pathname === "/" && landing === "professional") ? "professional" : "personal";
+  const options = [
+    { kind: "personal", label: t("Personal"), icon: Smile, to: landing === "personal" ? "/" : "/personal" },
+    { kind: "professional", label: t("Professional"), icon: Briefcase, to: landing === "professional" ? "/" : "/professional" },
+  ] as const;
+  return (
+    <div role="tablist" aria-label={t("Which page")} className={`inline-flex rounded-full border border-ink-200 bg-ink-100/70 p-1 text-sm ${className}`}>
+      {options.map(({ kind, label, icon: Icon, to }) => (
+        <Link
+          key={kind}
+          to={to}
+          role="tab"
+          aria-selected={active === kind}
+          className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 font-medium transition ${
+            active === kind ? "bg-surface text-ink-900 shadow-sm" : "text-ink-500 hover:text-ink-900"
+          }`}
+        >
+          <Icon size={14} /> {label}
+        </Link>
+      ))}
+    </div>
+  );
+}
 
 export default function PublicLayout() {
   const { user } = useAuth();
@@ -22,6 +56,7 @@ export default function PublicLayout() {
             <SiteLogo />
             <span className="truncate">{name}</span>
           </Link>
+          <PageSwitch className="max-md:hidden" />
           <div className="flex items-center gap-1">
             <NavLink to="/" end className={(a) => `${navLink(a)} max-sm:hidden`}>{t("Home")}</NavLink>
             <NavLink to="/gallery" className={navLink}>{t("Gallery")}</NavLink>
@@ -37,6 +72,9 @@ export default function PublicLayout() {
         </nav>
       </header>
       <main className="flex-1">
+        <div className="flex justify-center empty:hidden md:hidden">
+          <PageSwitch className="my-3" />
+        </div>
         <Outlet />
       </main>
       <footer className="border-t border-ink-200 bg-surface">

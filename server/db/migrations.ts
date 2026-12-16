@@ -642,6 +642,12 @@ export const migrations: Record<string, Migration> = {
       await db.schema.alterTable("media").addColumn("imported_info", "text").execute();
     },
   },
+  "2026_12_16_025_professional_page": {
+    async up(db: Kysely<any>) {
+      // The public professional page (experience, skills, contact) beside the personal home page, as JSON.
+      await db.schema.alterTable("site_settings").addColumn("professional", "text").execute();
+    },
+  },
 };
 
 export const migrationProvider: MigrationProvider = {

@@ -1162,6 +1162,15 @@ const es: Dictionary = {
   "Open photo": "Abrir foto",
   "Make a share card on the website": "Crear una tarjeta para compartir en el sitio web",
   "{n} stickers and posts from other people's timelines that an earlier import brought in were taken away.": { one: "Se quitó 1 sticker o publicación en la biografía de otra persona que había traído una importación anterior.", other: "Se quitaron {n} stickers y publicaciones en biografías de otras personas que había traído una importación anterior." },
+  "What is Northern Lights?": "¿Qué es Northern Lights?",
+  "A private social site for a family or group: posts, photos and messages that only invited people see. No ads and no algorithm.": "Un sitio social privado para una familia o un grupo: publicaciones, fotos y mensajes que solo ven las personas invitadas. Sin anuncios y sin algoritmo.",
+  "Get your own Northern Lights": "Consigue tu propio Northern Lights",
+  "While you wait: want a site like this for your own family or group?": "Mientras esperas: ¿quieres un sitio así para tu propia familia o grupo?",
+  "Northern Lights is free and open source. Run it yourself, or have it hosted for you.": "Northern Lights es gratuito y de código abierto. Instálalo tú mismo o deja que te lo alojen.",
+  "Have it hosted": "Que te lo alojen",
+  "Host it yourself": "Alójalo tú mismo",
+  "Show \"Get your own Northern Lights\" on the join page": "Mostrar «Consigue tu propio Northern Lights» en la página para unirse",
+  "A short note under the join form, and after someone asks to join, on what Northern Lights is and how to get a site like this.": "Una nota breve bajo el formulario para unirse, y después de que alguien lo pida, sobre qué es Northern Lights y cómo tener un sitio así.",
 };
 
 export default es;

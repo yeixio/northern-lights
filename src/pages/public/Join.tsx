@@ -6,6 +6,7 @@ import { useSite } from "../../lib/site";
 import SiteLogo from "../../components/SiteLogo";
 import Spinner from "../../components/Spinner";
 import { t } from "../../lib/i18n";
+import { WhatIsNorthernLights, WhileYouWait } from "../../components/GetYourOwn";
 
 /**
  * Joining from the public page, when Site settings allow it: asking an admin
@@ -30,6 +31,7 @@ export default function Join() {
   if (!settings) return <Spinner full />;
   const mode = settings.signup_mode ?? "invite";
   const asking = mode === "request";
+  const getYourOwn = settings.show_get_your_own === true;
 
   if (mode === "invite") {
     return (
@@ -38,6 +40,7 @@ export default function Join() {
         <h1 className="text-xl font-semibold">{t("This site is invite-only")}</h1>
         <p className="mt-2 text-ink-600">{t("Ask a member to invite you.")}</p>
         <Link className="btn-secondary mt-6" to="/login">{t("Sign in")}</Link>
+        {getYourOwn && <WhatIsNorthernLights />}
       </div>
     );
   }
@@ -48,6 +51,7 @@ export default function Join() {
         <h1 className="text-xl font-semibold">{t("Thanks, {0}!", [first])}</h1>
         <p className="mt-2 text-ink-600">{t("An admin will look at your request to join. Once they approve it, sign in with the email and password you just chose.")}</p>
         <Link className="btn-secondary mt-6" to="/">{t("Back to the public page")}</Link>
+        {getYourOwn && <WhileYouWait />}
       </div>
     );
   }
@@ -99,6 +103,7 @@ export default function Join() {
         <p className="mt-4 text-center text-sm text-ink-500">
           {t("Already a member?")} <Link to="/login" className="font-medium text-primary-700 hover:underline">{t("Sign in")}</Link>
         </p>
+        {getYourOwn && <WhatIsNorthernLights />}
       </div>
     </div>
   );

@@ -27,10 +27,10 @@ export async function publicPostById(db: DB, id: string) {
 export const publicRoutes = new Hono<AppEnv>()
   .get("/site", async (c) => {
     const s = await c.get("db").selectFrom("site_settings")
-      .select(["site_name", "tagline", "about", "hero_image_url", "logo_url", "contact_email", "footer_text", "show_credit", "theme", "home", "language", "signup_mode"])
+      .select(["site_name", "tagline", "about", "hero_image_url", "logo_url", "contact_email", "footer_text", "show_credit", "show_get_your_own", "theme", "home", "language", "signup_mode"])
       .executeTakeFirstOrThrow();
     return c.json({
-      ...s, show_credit: bool(s.show_credit), theme: parseJson(s.theme), home: parseJson(s.home),
+      ...s, show_credit: bool(s.show_credit), show_get_your_own: bool(s.show_get_your_own), theme: parseJson(s.theme), home: parseJson(s.home),
       // Visitors can write to the site from a form when there is an address to send to and a way to send.
       contact_form: Boolean(s.contact_email) && (await mailEnabled(c.get("db"))),
     });

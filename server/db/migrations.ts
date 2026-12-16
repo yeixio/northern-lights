@@ -642,6 +642,15 @@ export const migrations: Record<string, Migration> = {
       await db.schema.alterTable("media").addColumn("imported_info", "text").execute();
     },
   },
+  "2026_12_16_025_get_your_own": {
+    async up(db: Kysely<any>) {
+      // A short "What is Northern Lights?" panel on the join page and its thanks
+      // screen, linking to yeix.io for people who want a site of their own. Off
+      // unless the site is hosted (NL_GET_YOUR_OWN=1) or an admin turns it on.
+      await db.schema.alterTable("site_settings")
+        .addColumn("show_get_your_own", "integer", (c) => c.notNull().defaultTo(process.env.NL_GET_YOUR_OWN === "1" ? 1 : 0)).execute();
+    },
+  },
 };
 
 export const migrationProvider: MigrationProvider = {

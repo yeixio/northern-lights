@@ -12,7 +12,7 @@ import { Field, Segmented, Toggle } from "../../components/ui";
 import { LANGUAGES, msg, t } from "../../lib/i18n";
 import { rich } from "../../lib/rich";
 
-type Details = Pick<Settings, "site_name" | "tagline" | "logo_url" | "contact_email" | "footer_text" | "show_credit" | "language"> & { signup_mode: SignupMode };
+type Details = Pick<Settings, "site_name" | "tagline" | "logo_url" | "contact_email" | "footer_text" | "show_credit" | "show_get_your_own" | "language"> & { signup_mode: SignupMode };
 
 const pick = (s: Settings): Details => ({
   site_name: s.site_name,
@@ -21,6 +21,7 @@ const pick = (s: Settings): Details => ({
   contact_email: s.contact_email,
   footer_text: s.footer_text,
   show_credit: s.show_credit,
+  show_get_your_own: s.show_get_your_own ?? false,
   language: s.language ?? null,
   signup_mode: s.signup_mode ?? "invite",
 });
@@ -158,6 +159,12 @@ export default function SiteSettings() {
                 hint={t("A small link to the project that makes this site.")}
                 checked={form.show_credit}
                 onChange={(show_credit) => set({ show_credit })}
+              />
+              <Toggle
+                label={t("Show \"Get your own Northern Lights\" on the join page")}
+                hint={t("A short note under the join form, and after someone asks to join, on what Northern Lights is and how to get a site like this.")}
+                checked={form.show_get_your_own ?? false}
+                onChange={(show_get_your_own) => set({ show_get_your_own })}
               />
             </section>
 

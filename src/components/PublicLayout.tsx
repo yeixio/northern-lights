@@ -3,6 +3,7 @@ import { ArrowRight } from "lucide-react";
 import { useAuth } from "../auth/AuthProvider";
 import { useSite } from "../lib/site";
 import SiteLogo from "./SiteLogo";
+import { getYourOwnUrl } from "./GetYourOwn";
 import { t } from "../lib/i18n";
 
 const navLink = ({ isActive }: { isActive: boolean }) =>
@@ -56,7 +57,7 @@ export default function PublicLayout() {
             <Link className="hover:text-ink-900" to={user ? "/app" : "/login"}>{t("Members")}</Link>
             {!user && mode !== "invite" && <Link className="hover:text-ink-900" to="/join">{joinLabel}</Link>}
             {settings?.show_credit !== false && (
-              <a className="text-ink-400 hover:text-ink-900" href="https://github.com/yeixio/northern-lights" target="_blank" rel="noreferrer">{t("Powered by Northern Lights")}</a>
+              <a className="text-ink-400 hover:text-ink-900" href={getYourOwnUrl("footer")} target="_blank" rel="noopener">{t("Powered by Northern Lights")}</a>
             )}
           </div>
         </div>

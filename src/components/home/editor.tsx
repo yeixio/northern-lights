@@ -1,15 +1,16 @@
 import type { ReactNode } from "react";
 import {
-  ArrowDown, ArrowUp, Copy, Eye, EyeOff, GalleryHorizontalEnd, Image, LayoutGrid, Megaphone, Newspaper, PanelTop,
-  Plus, Settings2, SquareSplitHorizontal, Trash2, Type,
+  ArrowDown, ArrowUp, Briefcase, Contact, Copy, Eye, EyeOff, GalleryHorizontalEnd, Image, LayoutGrid, Megaphone, Newspaper,
+  PanelTop, Plus, Settings2, SquareSplitHorizontal, Tags, Trash2, Type, UserRound,
 } from "lucide-react";
-import { SECTION_INFO, type Background, type Section, type SectionType, type Width } from "../../lib/home";
+import { SECTION_INFO, type Background, type PageKind, type Section, type SectionType, type Width } from "../../lib/home";
 import { Field, Modal, Segmented } from "../ui";
 import { t } from "../../lib/i18n";
 
 export const SECTION_ICONS: Record<SectionType, typeof Type> = {
   hero: PanelTop, text: Type, split: SquareSplitHorizontal, cards: LayoutGrid, image: Image,
   gallery: GalleryHorizontalEnd, updates: Newspaper, cta: Megaphone,
+  profile: UserRound, timeline: Briefcase, skills: Tags, contact: Contact,
 };
 
 /** Outline and toolbar around a section while editing. */
@@ -64,11 +65,18 @@ export function InsertPoint({ onClick, always = false }: { onClick: () => void; 
   );
 }
 
-export function AddSectionDialog({ onPick, onClose }: { onPick: (t: SectionType) => void; onClose: () => void }) {
+const PROFESSIONAL_TYPES: SectionType[] = ["profile", "timeline", "skills", "contact"];
+
+export function AddSectionDialog({ onPick, onClose, kind = "personal" }: { onPick: (t: SectionType) => void; onClose: () => void; kind?: PageKind }) {
+  const all = Object.keys(SECTION_INFO) as SectionType[];
+  // Each page lists the sections made for it first.
+  const types = kind === "professional"
+    ? [...PROFESSIONAL_TYPES, ...all.filter((x) => !PROFESSIONAL_TYPES.includes(x))]
+    : [...all.filter((x) => !PROFESSIONAL_TYPES.includes(x)), ...PROFESSIONAL_TYPES];
   return (
     <Modal title={t("Add a section")} onClose={onClose} wide>
       <div className="grid gap-3 sm:grid-cols-2">
-        {(Object.keys(SECTION_INFO) as SectionType[]).map((t) => {
+        {types.map((t) => {
           const Icon = SECTION_ICONS[t];
           return (
             <button key={t} onClick={() => onPick(t)} className="flex items-start gap-3 rounded-xl border border-ink-200 p-4 text-left transition hover:border-primary-400 hover:bg-primary-50">
@@ -102,12 +110,17 @@ export function SectionSettings({ s, set }: { s: Section; set: (patch: Partial<S
           </Field>
         </>
       )}
-      {s.type !== "hero" && (
+      {s.type === "timeline" && (
+        <Field label={t("Icon")}>
+          <Segmented value={s.kind} onChange={(kind) => set({ kind } as Partial<Section>)} options={[["work", t("Work")], ["school", t("School")], ["award", t("Award")]]} />
+        </Field>
+      )}
+      {s.type !== "hero" && s.type !== "profile" && (
         <Field label={t("Background")}>
           <Segmented value={s.bg ?? "plain"} onChange={(bg) => set({ bg })} options={bgs} />
         </Field>
       )}
-      {s.type !== "hero" && (
+      {s.type !== "hero" && s.type !== "profile" && (
         <Field label={t("Width")}>
           <Segmented value={s.width ?? "normal"} onChange={(width) => set({ width })} options={widths} />
         </Field>

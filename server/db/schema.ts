@@ -123,6 +123,8 @@ export interface SiteSettingsTable {
   language: string | null;
   theme: string | null; // JSON, see server/appearance.ts
   home: string | null; // JSON home page sections
+  /** JSON: the public professional page, see professionalSchema in server/appearance.ts. */
+  professional: string | null;
   logo_url: string | null;
   footer_text: string | null;
   show_credit: number;

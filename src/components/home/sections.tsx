@@ -2,13 +2,17 @@ import { sized } from "../../lib/media";
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import {
-  ArrowRight, BookOpen, Calendar, Camera, Coffee, Gift, Globe, Heart, Home, ImageIcon, Lock, Mail, MapPin, Mountain,
-  Music, Newspaper, Plus, Sparkles, Star, Sun, Trash2, Users, type LucideIcon,
+  ArrowDown, ArrowRight, ArrowUp, Award, BookOpen, Briefcase, Calendar, Camera, Coffee, Gift, Globe, GraduationCap, Heart, Home,
+  ImageIcon, Link2, Lock, Mail, MapPin, MessageSquare, Mountain, Music, Newspaper, Phone, Plus, Sparkles, Star, Sun, Trash2,
+  Users, X, type LucideIcon,
 } from "lucide-react";
-import type {
-  Background, CardsSection, CtaSection, GallerySection, HeroSection, ImageSection, Section, SplitSection, TextSection,
-  UpdatesSection, Width,
+import {
+  newTimelineItem, safeHref,
+  type Background, type CardsSection, type ContactSection, type CtaSection, type GallerySection, type HeroSection,
+  type ImageSection, type ProfileSection, type Section, type SkillsSection, type SplitSection, type TextSection,
+  type TimelineSection, type UpdatesSection, type Width,
 } from "../../lib/home";
+import { useSite } from "../../lib/site";
 import type { Album, PublicPost } from "../../lib/types";
 import { timeAgo } from "../../lib/format";
 import MediaGrid from "../MediaGrid";
@@ -332,6 +336,211 @@ function Cta({ s, set }: Props<CtaSection>) {
   );
 }
 
+/** Cover, portrait, name, headline and place, on a card like a LinkedIn profile. */
+function Profile({ s, set }: Props<ProfileSection>) {
+  const editing = useEditing();
+  return (
+    <section className="px-4 pt-6 pb-4 sm:px-6 sm:pt-10">
+      <div className="mx-auto max-w-5xl overflow-hidden rounded-3xl border border-ink-200 bg-surface text-ink-900 shadow-sm">
+        <div className={`relative h-36 sm:h-52 ${s.cover ? "bg-black" : "aurora"}`}>
+          {s.cover ? <img src={sized(s.cover, 1920)} alt="" className="h-full w-full object-cover" /> : <Stars />}
+          <ImageControls value={s.cover} onChange={(cover) => set({ cover })} label={t("cover")} className="absolute right-4 bottom-4" />
+        </div>
+        <div className="px-6 pb-8 sm:px-10">
+          <div className="relative -mt-16 mb-4 w-fit sm:-mt-20">
+            {s.photo ? (
+              <img src={sized(s.photo, 480)} alt={s.name} className="h-32 w-32 rounded-full object-cover ring-4 ring-surface sm:h-40 sm:w-40" />
+            ) : (
+              <div className="flex h-32 w-32 items-center justify-center rounded-full bg-primary-100 text-4xl font-semibold text-primary-700 ring-4 ring-surface sm:h-40 sm:w-40">
+                {initials(s.name)}
+              </div>
+            )}
+            <ImageControls value={s.photo} onChange={(photo) => set({ photo })} label={t("photo")} className="absolute -bottom-2 left-0" />
+          </div>
+          <EditText as="h1" value={s.name} onChange={(name) => set({ name })} placeholder={t("Your name")} className="text-3xl font-semibold tracking-tight sm:text-4xl" />
+          <EditText value={s.headline} onChange={(headline) => set({ headline })} placeholder={t("Your headline")} multiline className="mt-2 max-w-3xl text-lg text-ink-700" />
+          {(s.location || editing) && (
+            <div className="mt-3 flex items-center gap-1.5 text-sm text-ink-500">
+              <MapPin size={15} className="shrink-0" />
+              <EditText as="span" value={s.location} onChange={(location) => set({ location })} placeholder={t("City, country")} />
+            </div>
+          )}
+          <Buttons buttons={s.buttons} onChange={(buttons) => set({ buttons })} className="mt-6" />
+        </div>
+      </div>
+    </section>
+  );
+}
+
+const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("") || "?";
+
+const TIMELINE_ICONS: Record<TimelineSection["kind"], LucideIcon> = { work: Briefcase, school: GraduationCap, award: Award };
+
+/** Small up, down and remove buttons for one entry of a list, while editing. */
+function ItemTools({ index, count, onMove, onRemove, label }: { index: number; count: number; onMove: (to: number) => void; onRemove: () => void; label: string }) {
+  const tool = "flex h-7 w-7 items-center justify-center rounded-md text-ink-500 hover:bg-ink-100 hover:text-ink-900 disabled:opacity-30";
+  return (
+    <div className="flex shrink-0 items-start gap-0.5">
+      <button type="button" className={tool} title={t("Move up")} disabled={index === 0} onClick={() => onMove(index - 1)}><ArrowUp size={14} /></button>
+      <button type="button" className={tool} title={t("Move down")} disabled={index === count - 1} onClick={() => onMove(index + 1)}><ArrowDown size={14} /></button>
+      <button type="button" className={`${tool} hover:text-rose-600`} title={label} aria-label={label} onClick={onRemove}><Trash2 size={14} /></button>
+    </div>
+  );
+}
+
+function moved<T>(list: T[], from: number, to: number) {
+  const next = [...list];
+  next.splice(to, 0, ...next.splice(from, 1));
+  return next;
+}
+
+function AddItem({ onClick, children }: { onClick: () => void; children: ReactNode }) {
+  return (
+    <button type="button" onClick={onClick}
+      className="inline-flex items-center gap-1.5 rounded-lg border-2 border-dashed border-current/25 px-3 py-2 text-sm font-medium opacity-70 hover:opacity-100">
+      <Plus size={14} /> {children}
+    </button>
+  );
+}
+
+/** Jobs, schools or awards, newest first, along a line. */
+function Timeline({ s, set }: Props<TimelineSection>) {
+  const editing = useEditing();
+  const Icon = TIMELINE_ICONS[s.kind] ?? Briefcase;
+  const setItem = (i: number, patch: Partial<TimelineSection["items"][number]>) =>
+    set({ items: s.items.map((it, j) => (j === i ? { ...it, ...patch } : it)) });
+  if (!editing && s.items.length === 0) return null;
+  return (
+    <Shell s={{ ...s, align: "left" }}>
+      <EditText as="h2" value={s.heading} onChange={(heading) => set({ heading })} placeholder={t("Heading")} className={`${headingCls} mb-10`} />
+      <ol className="relative space-y-8">
+        {s.items.map((it, i) => (
+          <li key={i} className="relative flex gap-4 sm:gap-5">
+            {i < s.items.length - 1 && <span aria-hidden className="absolute top-12 bottom-[-2rem] left-[1.375rem] w-px bg-current/15" />}
+            <span className={`relative flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${s.bg === "bold" ? "bg-white/15" : "bg-primary-100 text-primary-700"}`}>
+              <Icon size={20} />
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-start gap-2">
+                <div className="min-w-0 flex-1">
+                  <EditText as="h3" value={it.title} onChange={(title) => setItem(i, { title })} placeholder={t("Role or degree")} className="text-lg font-semibold" />
+                  <div className="flex flex-wrap items-baseline gap-x-2 opacity-80">
+                    <EditText as="span" value={it.org} onChange={(org) => setItem(i, { org })} placeholder={t("Company or school")} className="font-medium" />
+                    {(it.place || editing) && <span aria-hidden className="opacity-50">·</span>}
+                    <EditText as="span" value={it.place} onChange={(place) => setItem(i, { place })} placeholder={t("Place")} />
+                  </div>
+                  <EditText value={it.dates} onChange={(dates) => setItem(i, { dates })} placeholder={t("2019 – now")} className="mt-0.5 text-sm opacity-60" />
+                </div>
+                {editing && (
+                  <ItemTools index={i} count={s.items.length} label={t("Remove")} onMove={(to) => set({ items: moved(s.items, i, to) })}
+                    onRemove={() => set({ items: s.items.filter((_, j) => j !== i) })} />
+                )}
+              </div>
+              <EditText value={it.body} onChange={(body) => setItem(i, { body })} placeholder={t("What you did, learned or achieved (optional)")} multiline className="mt-3 leading-relaxed opacity-80" />
+            </div>
+          </li>
+        ))}
+      </ol>
+      {editing && s.items.length < 60 && (
+        <div className="mt-8"><AddItem onClick={() => set({ items: [...s.items, newTimelineItem()] })}>{t("Add entry")}</AddItem></div>
+      )}
+    </Shell>
+  );
+}
+
+function Skills({ s, set }: Props<SkillsSection>) {
+  const editing = useEditing();
+  if (!editing && s.items.length === 0) return null;
+  const chip = s.bg === "bold" ? "bg-white/15" : "bg-primary-50 text-primary-800 ring-1 ring-primary-200";
+  return (
+    <Shell s={{ ...s, align: "left" }}>
+      <EditText as="h2" value={s.heading} onChange={(heading) => set({ heading })} placeholder={t("Heading")} className={headingCls} />
+      <EditText value={s.intro} onChange={(intro) => set({ intro })} placeholder={t("An optional introduction")} multiline className={`mt-4 ${bodyCls}`} />
+      <ul className="mt-8 flex flex-wrap gap-2.5">
+        {s.items.map((it, i) => (
+          <li key={i} className={`inline-flex items-center gap-1 rounded-full px-4 py-1.5 text-sm font-medium ${chip}`}>
+            <EditText as="span" value={it.title} placeholder={t("Skill")}
+              onChange={(title) => set({ items: s.items.map((x, j) => (j === i ? { title } : x)) })} />
+            {editing && (
+              <button type="button" className="-mr-2 rounded-full p-1 opacity-60 hover:opacity-100" aria-label={t("Remove")}
+                onClick={() => set({ items: s.items.filter((_, j) => j !== i) })}>
+                <X size={12} />
+              </button>
+            )}
+          </li>
+        ))}
+        {editing && s.items.length < 60 && (
+          <li><AddItem onClick={() => set({ items: [...s.items, { title: t("New skill") }] })}>{t("Add skill")}</AddItem></li>
+        )}
+      </ul>
+    </Shell>
+  );
+}
+
+/** Where to reach you: email, phone, links elsewhere and the site's contact form. */
+function Contact({ s, set }: Props<ContactSection>) {
+  const editing = useEditing();
+  const { settings } = useSite();
+  const row = "flex items-center gap-3 rounded-xl border border-current/15 px-4 py-3 transition hover:border-current/40";
+  const icon = `flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${s.bg === "bold" ? "bg-white/15" : "bg-primary-100 text-primary-700"}`;
+  const form = s.form !== false && settings?.contact_form;
+  const setItem = (i: number, patch: Partial<ContactSection["items"][number]>) =>
+    set({ items: s.items.map((it, j) => (j === i ? { ...it, ...patch } : it)) });
+  return (
+    <div id="contact" className="scroll-mt-20">
+      <Shell s={{ ...s, align: "left" }}>
+        <EditText as="h2" value={s.heading} onChange={(heading) => set({ heading })} placeholder={t("Heading")} className={headingCls} />
+        <EditText value={s.body} onChange={(body) => set({ body })} placeholder={t("A short invitation")} multiline className={`mt-4 ${bodyCls}`} />
+        {editing ? (
+          <div className="mt-8 space-y-3 text-sm">
+            <label className="flex items-center gap-3"><span className={icon}><Mail size={16} /></span>
+              <input className="input" type="email" placeholder={t("Email address (optional)")} value={s.email} onChange={(e) => set({ email: e.target.value })} />
+            </label>
+            <label className="flex items-center gap-3"><span className={icon}><Phone size={16} /></span>
+              <input className="input" type="tel" placeholder={t("Phone number (optional)")} value={s.phone} onChange={(e) => set({ phone: e.target.value })} />
+            </label>
+            {s.items.map((it, i) => (
+              <div key={i} className="flex items-center gap-3">
+                <span className={icon}><Link2 size={16} /></span>
+                <input className="input w-40 shrink-0" placeholder={t("LinkedIn")} value={it.label} onChange={(e) => setItem(i, { label: e.target.value })} />
+                <input className="input font-mono" placeholder="https://…" value={it.href} onChange={(e) => setItem(i, { href: e.target.value })} />
+                <button type="button" className="btn-ghost px-2 text-rose-600" aria-label={t("Remove")} onClick={() => set({ items: s.items.filter((_, j) => j !== i) })}><Trash2 size={16} /></button>
+              </div>
+            ))}
+            {s.items.length < 12 && <AddItem onClick={() => set({ items: [...s.items, { label: "", href: "" }] })}>{t("Add link")}</AddItem>}
+            <label className="flex items-center gap-2 pt-2">
+              <input type="checkbox" className="accent-primary-600" checked={s.form !== false} onChange={(e) => set({ form: e.target.checked })} />
+              {t("Show a \"Send a message\" button")}
+              {!settings?.contact_form && <span className="opacity-60">{t("(needs a contact email and email set up in Site settings)")}</span>}
+            </label>
+          </div>
+        ) : (
+          <div className="mt-8 grid gap-3 sm:grid-cols-2">
+            {s.email && <a className={row} href={`mailto:${s.email}`}><span className={icon}><Mail size={16} /></span><span className="truncate">{s.email}</span></a>}
+            {s.phone && <a className={row} href={`tel:${s.phone.replace(/[^\d+]/g, "")}`}><span className={icon}><Phone size={16} /></span>{s.phone}</a>}
+            {s.items.filter((it) => it.href).map((it, i) => (
+              <a key={i} className={row} href={safeHref(it.href)} target="_blank" rel="noreferrer me">
+                <span className={icon}><Globe size={16} /></span>
+                <span className="min-w-0"><span className="block font-medium">{it.label || hostOf(it.href)}</span>{it.label && <span className="block truncate text-xs opacity-60">{hostOf(it.href)}</span>}</span>
+              </a>
+            ))}
+            {form && <Link className={row} to="/contact"><span className={icon}><MessageSquare size={16} /></span>{t("Send a message")}</Link>}
+          </div>
+        )}
+      </Shell>
+    </div>
+  );
+}
+
+function hostOf(href: string) {
+  try {
+    const u = new URL(href);
+    return (u.host + u.pathname).replace(/^www\./, "").replace(/\/$/, "");
+  } catch {
+    return href;
+  }
+}
+
 export function SectionView({ s, set }: { s: Section; set: (patch: Partial<Section>) => void }) {
   switch (s.type) {
     case "hero": return <Hero s={s} set={set} />;
@@ -342,5 +551,9 @@ export function SectionView({ s, set }: { s: Section; set: (patch: Partial<Secti
     case "gallery": return <Gallery s={s} set={set} />;
     case "updates": return <Updates s={s} set={set} />;
     case "cta": return <Cta s={s} set={set} />;
+    case "profile": return <Profile s={s} set={set} />;
+    case "timeline": return <Timeline s={s} set={set} />;
+    case "skills": return <Skills s={s} set={set} />;
+    case "contact": return <Contact s={s} set={set} />;
   }
 }

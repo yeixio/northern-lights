@@ -642,6 +642,27 @@ export const migrations: Record<string, Migration> = {
       await db.schema.alterTable("media").addColumn("imported_info", "text").execute();
     },
   },
+  "2026_12_16_025_proxa": {
+    async up(db: Kysely<any>) {
+      // Proxa links (server/routes/proxa.ts): one-time codes, and "out now" for a circle.
+      await db.schema
+        .createTable("proxa_codes")
+        .addColumn("code_hash", "text", (c) => c.primaryKey())
+        .addColumn("user_id", "text", (c) => c.notNull().references("users.id").onDelete("cascade"))
+        .addColumn("expires_at", "text", (c) => c.notNull())
+        .addColumn("created_at", "text", (c) => c.notNull())
+        .execute();
+      await db.schema
+        .createTable("outings")
+        .addColumn("user_id", "text", (c) => c.primaryKey().references("users.id").onDelete("cascade"))
+        .addColumn("circle_id", "text", (c) => c.notNull().references("circles.id").onDelete("cascade"))
+        .addColumn("until", "text", (c) => c.notNull())
+        .addColumn("venue", "text")
+        .addColumn("notified", "text", (c) => c.notNull())
+        .addColumn("created_at", "text", (c) => c.notNull())
+        .execute();
+    },
+  },
 };
 
 export const migrationProvider: MigrationProvider = {

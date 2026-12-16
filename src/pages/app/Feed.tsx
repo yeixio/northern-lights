@@ -2,6 +2,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { X } from "lucide-react";
 import { useCircles } from "../../lib/circles";
 import Memories from "../../components/Memories";
+import OutNow from "../../components/OutNow";
 import SearchBox from "../../components/SearchBox";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../../lib/api";
@@ -85,6 +86,7 @@ export default function Feed() {
         </div>
       )}
       <PostComposer onPosted={reload} circles={circles} circleId={circle?.id ?? null} />
+      {!circleId && <OutNow />}
       {!circleId && <Memories />}
       {!posts && <Spinner full />}
       {posts?.length === 0 && <p className="py-12 text-center text-ink-500">{circleId ? t("Nothing posted to this circle yet.") : t("No posts yet. Say hello!")}</p>}

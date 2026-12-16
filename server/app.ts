@@ -26,6 +26,7 @@ import { messageRoutes } from "./routes/messages.js";
 import { secretRoutes } from "./routes/secret.js";
 import { groupRoutes } from "./routes/groups.js";
 import { eventRoutes } from "./routes/events.js";
+import { proxaRoutes } from "./routes/proxa.js";
 import { circleRoutes } from "./routes/circles.js";
 import { twoStepRoutes } from "./routes/twostep.js";
 import { memoryRoutes } from "./routes/memories.js";
@@ -96,6 +97,7 @@ export function createApp(db: DB, storage: Storage, opts: { serveClient?: boolea
     .route("/", groupRoutes)
     .route("/", eventRoutes)
     .route("/", circleRoutes)
+    .route("/", proxaRoutes)
     .route("/", twoStepRoutes)
     .route("/", memoryRoutes)
     .route("/", searchRoutes)

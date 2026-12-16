@@ -13,6 +13,7 @@ import { circlesOf } from "./circles.js";
 import { passTwoStep } from "./twostep.js";
 import { alertSignIn } from "../devices.js";
 import { blockedBy } from "./moderation.js";
+import { endOuting } from "./proxa.js";
 import { acceptInvite, acceptSchema, checkLogin, loginSchema } from "./auth.js";
 
 // Routes for the Northern Lights app, which adds several sites and shows them
@@ -21,7 +22,7 @@ import { acceptInvite, acceptSchema, checkLogin, loginSchema } from "./auth.js";
 
 /** Bump when the app-facing API changes in a way the app has to know about. */
 export const APP_API_VERSION = 1;
-const FEATURES = ["device-tokens", "pairing", "signed-files", "summary", "feed-cursor", "moderation", "account-deletion", "notifications", "conversations", "reactions", "replies", "mentions", "group-chats", "message-photos", "invite-links", "events", "birthdays", "search", "circles", "two-step", "memories", "secret-chats", "admin", "background-uploads", "photo-comments", "link-previews", "share-card"];
+const FEATURES = ["device-tokens", "pairing", "signed-files", "summary", "feed-cursor", "moderation", "account-deletion", "notifications", "conversations", "reactions", "replies", "mentions", "group-chats", "message-photos", "invite-links", "events", "birthdays", "search", "circles", "two-step", "memories", "secret-chats", "admin", "background-uploads", "photo-comments", "link-previews", "share-card", "proxa"];
 const PAIRING_MINUTES = 5;
 
 const deviceName = z.string().trim().min(1).max(100).default("Northern Lights app");
@@ -56,8 +57,8 @@ async function signedIn(c: Context<AppEnv>, userId: string, name: string) {
 }
 
 async function devices(db: DB, userId: string, current: string | null) {
-  const rows = await db.selectFrom("sessions").select(["id", "device_name", "created_at", "last_used_at"])
-    .where("user_id", "=", userId).where("kind", "=", "device").where("expires_at", ">", now())
+  const rows = await db.selectFrom("sessions").select(["id", "kind", "device_name", "created_at", "last_used_at"])
+    .where("user_id", "=", userId).where("kind", "in", ["device", "proxa"]).where("expires_at", ">", now())
     .orderBy("last_used_at", "desc").execute();
   return rows.map((r) => ({ ...r, current: r.id === current }));
 }
@@ -156,9 +157,13 @@ export const appRoutes = new Hono<AppEnv>()
 
   .delete("/me/devices/:id", async (c) => {
     const user = requireUser(c);
-    const res = await c.get("db").deleteFrom("sessions")
-      .where("id", "=", c.req.param("id")).where("user_id", "=", user.id).where("kind", "=", "device")
+    const db = c.get("db");
+    const row = await db.selectFrom("sessions").select("kind")
+      .where("id", "=", c.req.param("id")).where("user_id", "=", user.id).where("kind", "in", ["device", "proxa"])
       .executeTakeFirst();
-    if (!Number(res.numDeletedRows)) throw new HTTPException(404, { message: "Device not found" });
+    if (!row) throw new HTTPException(404, { message: "Device not found" });
+    await db.deleteFrom("sessions").where("id", "=", c.req.param("id")).execute();
+    // Unlinking Proxa also ends an outing it started.
+    if (row.kind === "proxa") await endOuting(db, user.id);
     return c.json({ ok: true });
   });

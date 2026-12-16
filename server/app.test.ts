@@ -106,7 +106,7 @@ let friendId = "";
 
 before(async () => {
   // Start from an empty database when reusing a Postgres test db.
-  for (const t of ["secret_envelopes", "secret_chats", "e2e_prekeys", "e2e_devices", "circles", "reminders_sent", "events", "invite_links", "chat_groups", "notifications", "reports", "hidden_posts", "blocks", "imports", "media", "albums", "messages", "reactions", "comments", "posts", "files",
+  for (const t of ["outings", "proxa_codes", "secret_envelopes", "secret_chats", "e2e_prekeys", "e2e_devices", "circles", "reminders_sent", "events", "invite_links", "chat_groups", "notifications", "reports", "hidden_posts", "blocks", "imports", "media", "albums", "messages", "reactions", "comments", "posts", "files",
     "password_resets", "invitations", "pairing_codes", "sessions", "users"] as const) {
     await db.deleteFrom(t).execute();
   }
@@ -2440,6 +2440,130 @@ describe("circles", () => {
     // The last person leaving ends it.
     assert.equal((await inside.del(`/api/circles/${id}/members/${insideId}`)).status, 200);
     assert.equal(await db.selectFrom("circles").select("id").where("id", "=", id).executeTakeFirst(), undefined);
+  });
+});
+
+describe("Proxa: out now for a circle", () => {
+  // The admin links Proxa and tells a circle with `pal` in it; `other` is on the site but not in the circle.
+  const pal = client();
+  const other = client();
+  let palId = "", otherId = "", circle = "", token = "";
+
+  async function join(c: ReturnType<typeof client>, email: string, first: string) {
+    const invite = new URL((await admin.post("/api/invitations", { email })).data.link).searchParams.get("token");
+    assert.equal((await c.post("/api/auth/invitations/accept", { token: invite, password: "proxa-pass-1", first_name: first, last_name: "Proxa" })).status, 200);
+    return (await c.get("/api/auth/session")).data.user.id as string;
+  }
+  const proxa = (method: string, url: string, body?: unknown, bearer = token) =>
+    app.request(url, {
+      method,
+      headers: { authorization: `Bearer ${bearer}`, ...(body ? { "content-type": "application/json" } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    }).then(async (r) => ({ status: r.status, data: await r.json() as any }));
+
+  before(async () => {
+    palId = await join(pal, "pal@example.com", "Pat");
+    otherId = await join(other, "other@example.com", "Oli");
+    circle = (await admin.post("/api/circles", { name: "Night owls", member_ids: [palId] })).data.id;
+  });
+  after(async () => {
+    await db.deleteFrom("outings").execute();
+    await db.deleteFrom("circles").execute();
+    await db.deleteFrom("notifications").execute();
+    await db.deleteFrom("users").where("id", "in", [palId, otherId]).execute();
+  });
+
+  test("linking gives Proxa a token that can do nothing else", async () => {
+    assert.equal((await anon.post("/api/proxa/linking")).status, 401);
+    const made = await admin.post("/api/proxa/linking");
+    assert.equal(made.status, 201);
+    const link = new URL(made.data.link);
+    assert.equal(link.protocol, "proxa:");
+    const code = link.searchParams.get("code") as string;
+    assert.ok(link.searchParams.get("site"));
+    // The code is not a Northern Lights app pairing code.
+    assert.equal((await anon.post("/api/app/pair", { code })).status, 400);
+    const made2 = new URL((await admin.post("/api/proxa/linking")).data.link).searchParams.get("code");
+    const paired = await anon.post("/api/proxa/pair", { code: made2, device_name: "iPhone" });
+    assert.equal(paired.status, 201);
+    token = paired.data.token;
+    assert.ok(paired.data.site.name);
+    // Each code works once.
+    assert.equal((await anon.post("/api/proxa/pair", { code: made2 })).status, 400);
+    // The Proxa token is anonymous everywhere else.
+    assert.equal((await proxa("GET", "/api/posts")).status, 401);
+    assert.equal((await proxa("GET", "/api/auth/session")).data.user ?? null, null);
+    assert.equal((await proxa("GET", "/api/me/devices")).status, 401);
+    // And a device token, or none, can't use Proxa's routes.
+    assert.equal((await proxa("GET", "/api/proxa/circles", undefined, "nope")).status, 401);
+    // It shows under Your devices, as Proxa.
+    const devices = (await admin.get("/api/me/devices")).data;
+    assert.ok(devices.some((d: any) => d.kind === "proxa" && d.device_name === "iPhone"));
+  });
+
+  test("telling a circle notifies only the people in it, and it all goes when they're back", async () => {
+    const circles = await proxa("GET", "/api/proxa/circles");
+    assert.deepEqual(circles.data, [{ id: circle, name: "Night owls", people: 1 }]);
+    assert.equal((await proxa("PUT", "/api/proxa/out", { circle_id: "someone-elses", minutes: 60 })).status, 404);
+    assert.equal((await proxa("PUT", "/api/proxa/out", { circle_id: circle, minutes: 60 * 24 })).status, 400);
+    const out = await proxa("PUT", "/api/proxa/out", { circle_id: circle, minutes: 90, venue: "Trivia at the Fox" });
+    assert.equal(out.status, 201);
+    const seen = (await pal.get("/api/out")).data;
+    assert.equal(seen.length, 1);
+    assert.equal(seen[0].venue, "Trivia at the Fox");
+    assert.equal(seen[0].circle.name, "Night owls");
+    assert.ok(Date.parse(seen[0].until) > Date.now() + 80 * 60_000);
+    assert.deepEqual((await other.get("/api/out")).data, []);
+    assert.equal((await admin.get("/api/out")).data[0].mine, true);
+    const palNotes = (await pal.get("/api/notifications")).data.items.filter((n: any) => n.kind === "out");
+    assert.equal(palNotes.length, 1);
+    assert.equal((await other.get("/api/notifications")).data.items.filter((n: any) => n.kind === "out").length, 0);
+    // Going on longer doesn't notify again.
+    assert.equal((await proxa("PUT", "/api/proxa/out", { circle_id: circle, minutes: 120 })).status, 200);
+    assert.equal((await pal.get("/api/notifications")).data.items.filter((n: any) => n.kind === "out").length, 1);
+    assert.equal((await pal.get("/api/out")).data[0].venue, null);
+    // Back: the outing and its notification are gone.
+    assert.equal((await proxa("DELETE", "/api/proxa/out")).status, 200);
+    assert.deepEqual((await pal.get("/api/out")).data, []);
+    assert.equal((await pal.get("/api/notifications")).data.items.filter((n: any) => n.kind === "out").length, 0);
+  });
+
+  test("an outing ends on its own, and is hidden from someone who blocked its member", async () => {
+    await proxa("PUT", "/api/proxa/out", { circle_id: circle, minutes: 30 });
+    await db.updateTable("outings").set({ until: new Date(Date.now() - 1000).toISOString() }).execute();
+    assert.deepEqual((await pal.get("/api/out")).data, []);
+    assert.equal(await db.selectFrom("outings").select("user_id").executeTakeFirst(), undefined);
+    assert.equal((await pal.get("/api/notifications")).data.items.filter((n: any) => n.kind === "out").length, 0);
+    // Someone who blocked them doesn't see it.
+    await proxa("PUT", "/api/proxa/out", { circle_id: circle, minutes: 30 });
+    assert.equal((await pal.get("/api/out")).data.length, 1);
+    const adminId = (await admin.get("/api/auth/session")).data.user.id;
+    await db.insertInto("blocks").values({ user_id: palId, blocked_id: adminId, created_at: new Date().toISOString() } as any).execute();
+    assert.deepEqual((await pal.get("/api/out")).data, []);
+    await db.deleteFrom("blocks").execute();
+    // Nor once they've left the circle.
+    assert.equal((await pal.del(`/api/circles/${circle}/members/${palId}`)).status, 200);
+    assert.equal((await db.selectFrom("outings").select("user_id").execute()).length, 1);
+    assert.equal((await admin.post(`/api/circles/${circle}/members`, { member_ids: [palId] })).status, 200);
+    assert.equal((await pal.get("/api/out")).data.length, 1);
+    await proxa("DELETE", "/api/proxa/out");
+  });
+
+  test("unlinking from the website ends the link and any outing", async () => {
+    await proxa("PUT", "/api/proxa/out", { circle_id: circle, minutes: 30 });
+    const device = (await admin.get("/api/me/devices")).data.find((d: any) => d.kind === "proxa");
+    assert.equal((await admin.del(`/api/me/devices/${device.id}`)).status, 200);
+    assert.deepEqual((await pal.get("/api/out")).data, []);
+    assert.equal((await proxa("GET", "/api/proxa/circles")).status, 401);
+    assert.equal((await proxa("PUT", "/api/proxa/out", { circle_id: circle, minutes: 30 })).status, 401);
+  });
+
+  test("Proxa can unlink itself", async () => {
+    const code = new URL((await admin.post("/api/proxa/linking")).data.link).searchParams.get("code");
+    token = (await anon.post("/api/proxa/pair", { code })).data.token;
+    assert.equal((await proxa("DELETE", "/api/proxa/link")).status, 200);
+    assert.equal((await proxa("GET", "/api/proxa/circles")).status, 401);
+    assert.equal((await admin.get("/api/me/devices")).data.filter((d: any) => d.kind === "proxa").length, 0);
   });
 });
 

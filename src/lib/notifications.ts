@@ -29,6 +29,7 @@ const WHAT: Record<Notification["kind"], string> = {
   birthday: msg("<0/> has a birthday today"),
   ai_request: msg("An AI assistant <0/> connected asks for your approval"),
   report: msg("<0/> sent a report for admins to review"),
+  out: msg("<0/> is out and about. Say hi!"),
 };
 
 /** "<0/> commented on your post": the sentence, with the person's name where <0/> is. Show it with rich(). */

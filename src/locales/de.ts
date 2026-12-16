@@ -1162,6 +1162,21 @@ const de: Dictionary = {
   "Open photo": "Foto öffnen",
   "Make a share card on the website": "Auf der Website eine Teilen-Karte erstellen",
   "{n} stickers and posts from other people's timelines that an earlier import brought in were taken away.": { one: "1 Sticker oder Beitrag von der Chronik einer anderen Person, den ein früherer Import mitgebracht hatte, wurde entfernt.", other: "{n} Sticker und Beiträge von den Chroniken anderer Personen, die ein früherer Import mitgebracht hatte, wurden entfernt." },
+  "Out now": "Gerade unterwegs",
+  "out until {0}": "unterwegs bis {0}",
+  "Told {0} from Proxa": "Über Proxa an {0}",
+  "<0/> is out and about. Say hi!": "<0/> ist gerade unterwegs. Sag Hallo!",
+  "Proxa": "Proxa",
+  "Proxa is Yeix's app for meeting people nearby. Link it, and when you go Live you can choose to tell one of your circles that you're out, until when, and the venue if you add one. Proxa can't see anything else here: not posts, people or messages. It ends when you're back.": "Proxa ist die App von Yeix, um Leute in der Nähe zu treffen. Verknüpfe sie, und wenn du Live gehst, kannst du einem deiner Kreise sagen, dass du unterwegs bist, bis wann, und den Ort, wenn du ihn angibst. Sonst sieht Proxa hier nichts: keine Beiträge, Personen oder Nachrichten. Es endet, wenn du zurück bist.",
+  "QR code for Proxa": "QR-Code für Proxa",
+  "Scan this with your phone's camera to open Proxa. The code works once and expires in {0}:{1}.": "Scanne das mit der Kamera deines Handys, um Proxa zu öffnen. Der Code funktioniert einmal und läuft in {0}:{1} ab.",
+  "On this phone? Open Proxa instead": "Auf diesem Handy? Öffne stattdessen Proxa",
+  "Link Proxa": "Proxa verknüpfen",
+  "Proxa on {0}": "Proxa auf {0}",
+  "a phone": "einem Handy",
+  "Link Proxa from your Northern Lights site first": "Verknüpfe Proxa zuerst auf deiner Northern-Lights-Seite",
+  "This link to Northern Lights has ended. Link Proxa again from the site.": "Diese Verknüpfung mit Northern Lights ist beendet. Verknüpfe Proxa erneut auf der Seite.",
+  "This code has expired. Show a new one on your Northern Lights site.": "Dieser Code ist abgelaufen. Lass dir auf deiner Northern-Lights-Seite einen neuen anzeigen.",
 };
 
 export default de;

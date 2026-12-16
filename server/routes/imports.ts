@@ -8,6 +8,7 @@ import { publish } from "../events.js";
 import { readMultipart } from "../multipart.js";
 import type { Storage } from "../storage.js";
 import { fileKey, maxAnyUpload, saveUpload } from "./files.js";
+import { removeFile } from "./albums.js";
 import { fileUrlSchema as fileUrl } from "../signing.js";
 
 // Importing from another site (today: a Facebook "Download Your Information"
@@ -239,6 +240,47 @@ export const importRoutes = (storage: Storage) => new Hono<AppEnv>()
     }
     if (added > 0) publish({ type: "posts" });
     return c.json({ added, skipped });
+  })
+
+  /**
+   * Take away what earlier imports brought in by mistake (Facebook stickers,
+   * posts written on other people's timelines), by the keys they were imported
+   * under. Only the member's own imported posts and album photos are touched.
+   */
+  .post("/imports/forget", async (c) => {
+    const user = requireUser(c);
+    const db = c.get("db");
+    const { keys } = z.object({ keys: z.array(sourceKey).max(1000) }).parse(await c.req.json());
+    if (keys.length === 0) return c.json({ removed: 0 });
+    const rows = await db.selectFrom("imports").selectAll()
+      .where("user_id", "=", user.id).where("source_key", "in", keys).execute();
+    // Posts first, so their files are no longer in use when the files' turn comes.
+    rows.sort((a, b) => Number(b.kind === "post") - Number(a.kind === "post"));
+    let removed = 0;
+    for (const r of rows) {
+      if (r.kind === "post") {
+        const gone = await db.deleteFrom("posts").where("id", "=", r.ref).where("user_id", "=", user.id).executeTakeFirst();
+        if (Number(gone.numDeletedRows) > 0) removed++;
+      } else if (r.kind === "file") {
+        const url = `/files/${r.ref}`;
+        const media = await db.selectFrom("media").innerJoin("albums", "albums.id", "media.album_id")
+          .select(["media.id", "media.album_id", "albums.cover_url"])
+          .where("media.url", "=", url).where("albums.owner_id", "=", user.id).execute();
+        for (const m of media) {
+          await db.deleteFrom("media").where("id", "=", m.id).execute();
+          if (m.cover_url === url) {
+            const next = await db.selectFrom("media").select("url").where("album_id", "=", m.album_id)
+              .where("type", "=", "image").orderBy("created_at").executeTakeFirst();
+            await db.updateTable("albums").set({ cover_url: next?.url ?? null, updated_at: now() }).where("id", "=", m.album_id).execute();
+          }
+        }
+        if (media.length > 0) removed++;
+        await removeFile(db, storage, url); // only if nothing else uses it
+      } else continue;
+      await db.deleteFrom("imports").where("user_id", "=", user.id).where("source_key", "=", r.source_key).execute();
+    }
+    if (removed > 0) publish({ type: "posts" });
+    return c.json({ removed });
   })
 
   /** Add posts (members only, never public) with their original dates. Known keys are skipped. */

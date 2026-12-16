@@ -170,7 +170,7 @@ async function findMedia(db: DB, id: string) {
   return m;
 }
 
-async function removeFile(db: DB, storage: Storage, url: string) {
+export async function removeFile(db: DB, storage: Storage, url: string) {
   const key = fileKey(url);
   if (!key) return;
   // An imported photo can be in an album and a post at once; keep it while anything still uses it.

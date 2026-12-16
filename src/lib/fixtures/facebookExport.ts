@@ -130,6 +130,12 @@ export function facebookExport(opts: { zip64?: boolean; comments?: boolean } = {
         ],
       },
       { timestamp: 1700000000, attachments: [{ data: [{ external_context: { url: "https://example.com/story" } }] }] },
+      // A sticker sent on its own, and a post on someone else's timeline: neither is the member's own post.
+      { timestamp: 1636658942, title: "Mike Smith shared a post.", attachments: [{ data: [{ media: { uri: `${media}/stickers_used/4323.webp`, ai_stickers: [] } }] }] },
+      {
+        timestamp: 1650000000, title: "Mike Smith wrote on Ann Lee's profile.", data: [{ post: "Happy Birthday Cuz" }],
+        attachments: [{ data: [{ media: { uri: `${media}/Mobileuploads_1/9_n.jpg` } }] }],
+      },
       { timestamp: 1690000000, title: "Mike updated his status." },
     ]),
     ...(opts.comments && {
@@ -141,6 +147,8 @@ export function facebookExport(opts: { zip64?: boolean; comments?: boolean } = {
     [`${root}/${media}/Summer_1234/1_n.jpg`]: jpeg(1),
     [`${root}/${media}/Summer_1234/2_n.jpg`]: jpeg(2),
     [`${root}/${media}/Other/3_n.jpg`]: jpeg(3),
+    [`${root}/${media}/stickers_used/4323.webp`]: Buffer.from("RIFF0000WEBPVP8 "),
+    [`${root}/${media}/Mobileuploads_1/9_n.jpg`]: jpeg(9),
   }, opts);
   // Facebook splits big exports; media can land in a different zip than the JSON.
   const part2 = makeZip({

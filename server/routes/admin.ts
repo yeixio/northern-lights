@@ -8,7 +8,7 @@ import { checkEncryption } from "../encryption.js";
 import type { Storage } from "../storage.js";
 import { clearTwoStep } from "./twostep.js";
 import { SIGNUP_MODES } from "./auth.js";
-import { homeSchema, themeSchema } from "../appearance.js";
+import { homeSchema, parseJson, professionalSchema, themeSchema } from "../appearance.js";
 import { newToken, requireAdmin, resetExpiry, type AppEnv } from "../auth.js";
 import { now, type DB } from "../db/index.js";
 import { publish } from "../events.js";
@@ -300,6 +300,25 @@ export const adminRoutes = (storage: Storage) => new Hono<AppEnv>()
   // Back to the starter layout.
   .delete("/home", async (c) => {
     await c.get("db").updateTable("site_settings").set({ home: null, updated_at: now() }).where("id", "=", 1).execute();
+    return c.json({ ok: true });
+  })
+
+  // The professional page, also while it is still hidden from visitors.
+  .get("/professional", async (c) => {
+    const s = await c.get("db").selectFrom("site_settings").select("professional").executeTakeFirstOrThrow();
+    return c.json(parseJson(s.professional));
+  })
+
+  .put("/professional", async (c) => {
+    const page = professionalSchema.parse(await c.req.json());
+    const json = JSON.stringify(page);
+    if (json.length > 200_000) throw new HTTPException(413, { message: "The professional page is too large" });
+    await c.get("db").updateTable("site_settings").set({ professional: json, updated_at: now() }).where("id", "=", 1).execute();
+    return c.json({ ok: true });
+  })
+
+  .delete("/professional", async (c) => {
+    await c.get("db").updateTable("site_settings").set({ professional: null, updated_at: now() }).where("id", "=", 1).execute();
     return c.json({ ok: true });
   })
 

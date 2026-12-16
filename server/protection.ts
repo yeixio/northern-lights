@@ -124,15 +124,18 @@ export interface PhotoProtection {
 export const poisonKey = (key: string) => `${key}.poisoned`;
 
 /**
- * The site's logo and header picture, and members' profile photos, never get
- * a watermark: it would land on the site's own branding and on faces in
- * small circles.
+ * The site's logo and header picture, members' profile photos and the
+ * portrait on a profile section never get a watermark: it would land on the
+ * site's own branding and on faces in small circles.
  */
 async function exempt(db: DB, url: string) {
   const hit = sql<number>`1`.as("hit");
   const row = await db.selectFrom("site_settings").select(hit)
     .where((eb) => eb.or([eb("hero_image_url", "=", url), eb("logo_url", "=", url)]))
     .union(db.selectFrom("users").select(hit).where("avatar_url", "=", url))
+    .union(db.selectFrom("site_settings").select(hit).where((eb) => eb.or([
+      eb("home", "like", `%"photo":"${url}"%`), eb("professional", "like", `%"photo":"${url}"%`),
+    ])))
     .limit(1).executeTakeFirst();
   return Boolean(row);
 }

@@ -1,5 +1,5 @@
 import { t } from "./i18n";
-import type { HomePage } from "./home";
+import type { HomePage, ProfessionalPage } from "./home";
 import type { Preferences, SiteTheme } from "./theme";
 
 export interface Author {
@@ -42,6 +42,8 @@ export interface SiteSettings {
   signup_mode?: SignupMode;
   theme: SiteTheme | null;
   home: HomePage | null;
+  /** The professional page, when an admin has made it public. */
+  professional?: ProfessionalPage | null;
 }
 
 /** The signed-in member, with their own appearance choices. */

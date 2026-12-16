@@ -48,6 +48,11 @@ made up, and the photos are painted in code. Run it yourself with
   and add, reorder, hide or remove sections (header, text, image and text,
   highlight cards, photo, albums, updates, call to action). A fresh site starts
   with a ready-made page and a getting-started guide for the admin.
+- A professional page beside the personal one, like a résumé or LinkedIn
+  profile: profile card, about, experience, education, skills and contact
+  details. Visitors switch between Personal and Professional at the top of the
+  site, and the admin picks which one the site opens on. It can be filled from
+  LinkedIn's data export, read in the browser.
 - Languages: English, German and Spanish. An admin picks the site's language,
   each member can pick their own, and the phone app has its own setting. See
   [Languages](#languages) for adding one.
@@ -410,6 +415,9 @@ walks through the same steps.
 - **Edit home page**: click any text on the home page to change it, use the
   toolbar on each section to move, hide, duplicate or delete it, and the
   **+ Add section** buttons to add new ones.
+- **Professional page**: the same editor for the professional page. Its
+  **Page settings** turn it on for visitors, choose which page the site opens
+  on, and import your profile from LinkedIn's "Get a copy of your data" zip.
 - **Theme**: the palette, your own colors, light or dark, the typeface and
   corner style, with a live preview.
 

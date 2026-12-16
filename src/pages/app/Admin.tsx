@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../../lib/api";
 import { Link } from "react-router-dom";
-import { ArrowRight, Bot, Download, LayoutTemplate, Megaphone, Palette, ScrollText, Settings2 } from "lucide-react";
+import { ArrowRight, Bot, Briefcase, Download, LayoutTemplate, Megaphone, Palette, ScrollText, Settings2 } from "lucide-react";
 import { useAuth } from "../../auth/AuthProvider";
 import { displayName, type Profile, type Report } from "../../lib/types";
 import { timeAgo } from "../../lib/format";
@@ -77,11 +77,18 @@ export default function Admin() {
       </div>
 
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        <Link to="/?edit" className="card group flex items-start gap-4 p-5 transition hover:border-primary-300 hover:shadow-md">
+        <Link to="/personal?edit" className="card group flex items-start gap-4 p-5 transition hover:border-primary-300 hover:shadow-md">
           <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary-100 text-primary-700"><LayoutTemplate size={20} /></span>
           <span>
             <span className="flex items-center gap-1 font-semibold">{t("Edit home page")} <ArrowRight size={16} className="transition group-hover:translate-x-0.5" /></span>
             <span className="mt-1 block text-sm text-ink-500">{t("Change text and photos, and add, remove or reorder sections, right on the page.")}</span>
+          </span>
+        </Link>
+        <Link to="/professional?edit" className="card group flex items-start gap-4 p-5 transition hover:border-primary-300 hover:shadow-md">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary-100 text-primary-700"><Briefcase size={20} /></span>
+          <span>
+            <span className="flex items-center gap-1 font-semibold">{t("Professional page")} <ArrowRight size={16} className="transition group-hover:translate-x-0.5" /></span>
+            <span className="mt-1 block text-sm text-ink-500">{t("A public résumé beside your home page: experience, skills and how to reach you. Visitors switch between the two.")}</span>
           </span>
         </Link>
         <Link to="/?edit=theme" className="card group flex items-start gap-4 p-5 transition hover:border-primary-300 hover:shadow-md">

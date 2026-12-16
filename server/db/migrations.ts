@@ -642,7 +642,13 @@ export const migrations: Record<string, Migration> = {
       await db.schema.alterTable("media").addColumn("imported_info", "text").execute();
     },
   },
-  "2026_12_16_025_get_your_own": {
+  "2026_12_16_025_professional_page": {
+    async up(db: Kysely<any>) {
+      // The public professional page (experience, skills, contact) beside the personal home page, as JSON.
+      await db.schema.alterTable("site_settings").addColumn("professional", "text").execute();
+    },
+  },
+  "2026_12_16_026_get_your_own": {
     async up(db: Kysely<any>) {
       // A short "What is Northern Lights?" panel on the join page and its thanks
       // screen, linking to yeix.io for people who want a site of their own. Off

@@ -6,7 +6,7 @@ import { sized } from "../lib/media";
 import type { Media, Post } from "../lib/types";
 import { t, tn } from "../lib/i18n";
 import VideoTile, { PlayBadge } from "./VideoTile";
-import { URL_RE, linkedMedia, mediaThumb } from "../lib/mediaLinks";
+import { linkedMedia, mediaThumb, withoutShownLinks } from "../lib/mediaLinks";
 
 interface Day {
   date: string;
@@ -68,7 +68,7 @@ export default function Memories() {
           if (src && photos.length < 4) photos.push({ src, video: m.kind === "embed" });
         }
         const words = p.content && linked.length
-          ? p.content.replace(URL_RE, (u) => (linked.some((m) => m.url === u) ? "" : u)).trim()
+          ? withoutShownLinks(p.content, linked)
           : p.content;
         return (
           <Link key={p.id} to={`/app/posts/${p.id}`} className="block rounded-lg border border-ink-200 p-3 hover:border-primary-300">

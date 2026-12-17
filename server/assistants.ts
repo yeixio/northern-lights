@@ -388,14 +388,14 @@ export const TOOLS: Tool[] = [
   // ---- settings -----------------------------------------------------------------
   {
     name: "get_site_settings", title: "Site settings", group: "settings", readOnly: true, destructive: false,
-    description: "The site's name, tagline, about text, contact email, footer, language, who can join, photo protection (watermarks, no-AI signals, poisoning), and whether email is set up. Passwords and tokens are never shown.",
+    description: "The site's name, tagline, about text, contact email, footer, language, who can join and whether members may invite, photo protection (watermarks, no-AI signals, poisoning), and whether email is set up. Passwords and tokens are never shown.",
     inputSchema: schema(),
     async run({ db, call }) {
       const s = await call("GET", "/api/public/site");
       const p = await call("GET", "/api/admin/protection");
       return {
         site_name: s.site_name, tagline: s.tagline, about: s.about, contact_email: s.contact_email, footer_text: s.footer_text,
-        language: s.language ?? "each visitor's own", show_credit: s.show_credit, show_get_your_own: s.show_get_your_own, signup_mode: s.signup_mode,
+        language: s.language ?? "each visitor's own", show_credit: s.show_credit, show_get_your_own: s.show_get_your_own, signup_mode: s.signup_mode, members_can_invite: s.members_can_invite,
         photo_protection: {
           watermark: p.watermark, hidden_watermark: p.hidden, ask_ai_not_to_train: p.no_ai,
           poisoning: { enabled: p.poison.enabled, service: p.poison.url || null, photos: p.photos, poisoned: p.poisoned },
@@ -412,6 +412,7 @@ export const TOOLS: Tool[] = [
       contact_email: str("", 320), footer_text: str("", 500), language: str("", 2), show_credit: bool("Show \"Powered by Northern Lights\"."),
       show_get_your_own: bool("Show a short \"What is Northern Lights?\" panel on the join page, linking to yeix.io for people who want their own site."),
       signup_mode: { type: "string", enum: ["invite", "request", "open"] },
+      members_can_invite: bool("Let members who aren't admins send invitations too. Off by default."),
     }),
     summary: async (_ctx, a) => `Change site settings: ${Object.entries(a).map(([k, v]) => `${k.replace(/_/g, " ")} to ${JSON.stringify(typeof v === "string" ? snippet(v, 120) : v)}`).join(", ")}`,
     async run({ call }, a) {

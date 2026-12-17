@@ -860,7 +860,6 @@ const de: Dictionary = {
   "Join": "Beitreten",
   "<0/> signed up from the public page": "<0/> hat sich über die öffentliche Seite angemeldet",
   "Invite only": "Nur mit Einladung",
-  "Only people a member invites, or who have a shared invite link, can join.": "Nur wer von einem Mitglied eingeladen wird oder einen geteilten Einladungslink hat, kann beitreten.",
   "An \"Ask to join\" button on the public page. Admins approve or decline each request on the Admin page.": "Ein Knopf „Beitritt anfragen“ auf der öffentlichen Seite. Admins bestätigen oder lehnen jede Anfrage auf der Admin-Seite ab.",
   "Anyone can join": "Alle können beitreten",
   "A \"Join\" button on the public page. New accounts are in right away, and admins are told about each one.": "Ein Knopf „Beitreten“ auf der öffentlichen Seite. Neue Konten sind sofort dabei, und Admins erfahren von jedem.",
@@ -1267,6 +1266,11 @@ const de: Dictionary = {
   "Host it yourself": "Selbst hosten",
   "Show \"Get your own Northern Lights\" on the join page": "„Hol dir dein eigenes Northern Lights“ auf der Beitrittsseite zeigen",
   "A short note under the join form, and after someone asks to join, on what Northern Lights is and how to get a site like this.": "Ein kurzer Hinweis unter dem Beitrittsformular und nach einer Beitrittsanfrage: was Northern Lights ist und wie man so eine Seite bekommt.",
+  "Only people who are invited, or who have a shared invite link, can join.": "Nur eingeladene Personen oder Personen mit einem geteilten Einladungslink können beitreten.",
+  "Members can invite people too": "Mitglieder dürfen auch einladen",
+  "When this is off, only admins can send invitations. Invitations members already sent keep working.": "Ist das aus, können nur Admins Einladungen verschicken. Einladungen, die Mitglieder schon verschickt haben, bleiben gültig.",
+  "On this site only admins send invitations. Ask an admin if there's someone you'd like to invite.": "Auf dieser Seite verschicken nur Admins Einladungen. Frag einen Admin, wenn du jemanden einladen möchtest.",
+  "Only admins can invite people to this site": "Nur Admins können Leute zu dieser Seite einladen",
 };
 
 export default de;

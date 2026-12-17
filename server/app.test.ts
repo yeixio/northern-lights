@@ -162,6 +162,26 @@ describe("setup and invites", () => {
     assert.equal((await stranger.post("/api/auth/invitations/accept", { token, password: "whatever1", first_name: "S", last_name: "S" })).status, 400);
   });
 
+  test("only admins invite, unless an admin lets members invite too", async () => {
+    assert.equal((await anon.get("/api/public/site")).data.members_can_invite, false);
+    const refused = await friend.post("/api/invitations", { email: "cousin@example.com" });
+    assert.equal(refused.status, 403);
+    assert.equal(await db.selectFrom("invitations").select("id").where("email", "=", "cousin@example.com").executeTakeFirst(), undefined);
+    assert.equal((await friend.put("/api/admin/site", { members_can_invite: true })).status, 403);
+
+    assert.equal((await admin.put("/api/admin/site", { members_can_invite: true })).status, 200);
+    assert.equal((await anon.get("/api/public/site")).data.members_can_invite, true);
+    const sent = await friend.post("/api/invitations", { email: "cousin@example.com" });
+    assert.equal(sent.status, 201);
+
+    // Turning it off again stops new invites; the one already sent still works and can be cancelled.
+    await admin.put("/api/admin/site", { members_can_invite: false });
+    assert.equal((await friend.post("/api/invitations", { email: "aunt@example.com" })).status, 403);
+    const token = new URL(sent.data.link).searchParams.get("token");
+    assert.equal((await anon.get(`/api/auth/invitations/${token}`)).data.email, "cousin@example.com");
+    const mine = (await friend.get("/api/invitations")).data.find((i: any) => i.email === "cousin@example.com");
+    assert.equal((await friend.del(`/api/invitations/${mine.id}`)).status, 200);
+  });
   test("login checks the password", async () => {
     assert.equal((await stranger.post("/api/auth/login", { email: "friend@example.com", password: "nope" })).status, 401);
     const c = client();
@@ -968,7 +988,9 @@ describe("notifications", () => {
     await admin.post("/api/notifications/read");
     assert.equal((await admin.get("/api/notifications")).data.unread, 0);
 
+    await admin.put("/api/admin/site", { members_can_invite: true });
     const inv = await friend.post("/api/invitations", { email: "newbie@example.com" });
+    await admin.put("/api/admin/site", { members_can_invite: false });
     const newbie = client();
     await newbie.post("/api/auth/invitations/accept", {
       token: new URL(inv.data.link).searchParams.get("token"), password: "newbie123", first_name: "Nia", last_name: "New",

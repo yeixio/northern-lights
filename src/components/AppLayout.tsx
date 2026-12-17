@@ -41,7 +41,7 @@ export default function AppLayout() {
     { to: "/app/messages", label: t("Messages"), icon: Mail },
     { to: "/app/albums", label: t("Albums"), icon: Images },
     { to: "/app/events", label: t("Events"), icon: CalendarDays },
-    { to: "/app/invite", label: t("Invite"), icon: UserPlus },
+    ...(profile?.is_admin || settings?.members_can_invite ? [{ to: "/app/invite", label: t("Invite"), icon: UserPlus }] : []),
     ...(profile?.is_admin ? [{ to: "/app/admin", label: t("Admin"), icon: ShieldCheck }] : []),
   ];
   const iconBtn = "flex h-9 w-9 items-center justify-center rounded-lg text-ink-500 hover:bg-ink-100 hover:text-ink-900";

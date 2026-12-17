@@ -40,6 +40,8 @@ export interface SiteSettings {
   show_get_your_own?: boolean;
   /** Who can join from the public page: only with an invite, by asking an admin, or anyone. */
   signup_mode?: SignupMode;
+  /** Members who aren't admins may send invitations too. Off by default. */
+  members_can_invite?: boolean;
   theme: SiteTheme | null;
   home: HomePage | null;
   /** The professional page, when an admin has made it public. */

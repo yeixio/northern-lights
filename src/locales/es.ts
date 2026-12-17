@@ -860,7 +860,6 @@ const es: Dictionary = {
   "Join": "Unirse",
   "<0/> signed up from the public page": "<0/> se registró desde la página pública",
   "Invite only": "Solo con invitación",
-  "Only people a member invites, or who have a shared invite link, can join.": "Solo pueden unirse las personas que invita un miembro o que tienen un enlace de invitación compartido.",
   "An \"Ask to join\" button on the public page. Admins approve or decline each request on the Admin page.": "Un botón «Pedir unirse» en la página pública. Los administradores aprueban o rechazan cada solicitud en la página de administración.",
   "Anyone can join": "Cualquiera puede unirse",
   "A \"Join\" button on the public page. New accounts are in right away, and admins are told about each one.": "Un botón «Unirse» en la página pública. Las cuentas nuevas entran de inmediato y se avisa a los administradores de cada una.",
@@ -1267,6 +1266,11 @@ const es: Dictionary = {
   "Host it yourself": "Alójalo tú mismo",
   "Show \"Get your own Northern Lights\" on the join page": "Mostrar «Consigue tu propio Northern Lights» en la página para unirse",
   "A short note under the join form, and after someone asks to join, on what Northern Lights is and how to get a site like this.": "Una nota breve bajo el formulario para unirse, y después de que alguien lo pida, sobre qué es Northern Lights y cómo tener un sitio así.",
+  "Only people who are invited, or who have a shared invite link, can join.": "Solo pueden unirse las personas invitadas o quienes tengan un enlace de invitación compartido.",
+  "Members can invite people too": "Los miembros también pueden invitar",
+  "When this is off, only admins can send invitations. Invitations members already sent keep working.": "Si está desactivado, solo los administradores pueden enviar invitaciones. Las invitaciones que los miembros ya enviaron siguen funcionando.",
+  "On this site only admins send invitations. Ask an admin if there's someone you'd like to invite.": "En este sitio solo los administradores envían invitaciones. Pide a un administrador si quieres invitar a alguien.",
+  "Only admins can invite people to this site": "Solo los administradores pueden invitar a personas a este sitio",
 };
 
 export default es;

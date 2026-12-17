@@ -12,7 +12,7 @@ import { Field, Segmented, Toggle } from "../../components/ui";
 import { LANGUAGES, msg, t } from "../../lib/i18n";
 import { rich } from "../../lib/rich";
 
-type Details = Pick<Settings, "site_name" | "tagline" | "logo_url" | "contact_email" | "footer_text" | "show_credit" | "show_get_your_own" | "language"> & { signup_mode: SignupMode };
+type Details = Pick<Settings, "site_name" | "tagline" | "logo_url" | "contact_email" | "footer_text" | "show_credit" | "show_get_your_own" | "language" | "members_can_invite"> & { signup_mode: SignupMode };
 
 const pick = (s: Settings): Details => ({
   site_name: s.site_name,
@@ -24,6 +24,7 @@ const pick = (s: Settings): Details => ({
   show_get_your_own: s.show_get_your_own ?? false,
   language: s.language ?? null,
   signup_mode: s.signup_mode ?? "invite",
+  members_can_invite: s.members_can_invite ?? false,
 });
 
 /** Name, logo, link previews, footer and email: everything that used to need a config file. */
@@ -140,7 +141,12 @@ export default function SiteSettings() {
               </label>
             </section>
 
-            <SignupSection value={form.signup_mode} onChange={(signup_mode) => set({ signup_mode })} />
+            <SignupSection
+              value={form.signup_mode}
+              onChange={(signup_mode) => set({ signup_mode })}
+              membersCanInvite={form.members_can_invite ?? false}
+              onMembersCanInvite={(members_can_invite) => set({ members_can_invite })}
+            />
 
             <section className="card space-y-5 p-6">
               <h2 className="text-lg font-semibold">{t("Footer")}</h2>
@@ -190,10 +196,12 @@ export default function SiteSettings() {
 }
 
 /** Who can join from the public page. Invitations and shared links work in every mode. */
-function SignupSection({ value, onChange }: { value: SignupMode; onChange: (v: SignupMode) => void }) {
+function SignupSection({ value, onChange, membersCanInvite, onMembersCanInvite }: {
+  value: SignupMode; onChange: (v: SignupMode) => void; membersCanInvite: boolean; onMembersCanInvite: (v: boolean) => void;
+}) {
   const { mailEnabled } = useAuth();
   const modes: { value: SignupMode; title: string; body: string }[] = [
-    { value: "invite", title: t("Invite only"), body: t("Only people a member invites, or who have a shared invite link, can join.") },
+    { value: "invite", title: t("Invite only"), body: t("Only people who are invited, or who have a shared invite link, can join.") },
     { value: "request", title: t("Ask to join"), body: t("An \"Ask to join\" button on the public page. Admins approve or decline each request on the Admin page.") },
     { value: "open", title: t("Anyone can join"), body: t("A \"Join\" button on the public page. New accounts are in right away, and admins are told about each one.") },
   ];
@@ -224,6 +232,12 @@ function SignupSection({ value, onChange }: { value: SignupMode; onChange: (v: S
             : t("Anyone who finds the site can read the members' posts once they join. Each address can sign up a few times an hour, and at most 30 people a day. Suspend or remove accounts on the Admin page.")}
         </p>
       )}
+      <Toggle
+        label={t("Members can invite people too")}
+        hint={t("When this is off, only admins can send invitations. Invitations members already sent keep working.")}
+        checked={membersCanInvite}
+        onChange={onMembersCanInvite}
+      />
     </section>
   );
 }

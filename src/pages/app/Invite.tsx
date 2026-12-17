@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Copy, Trash2 } from "lucide-react";
 import { renderSVG } from "uqr";
 import { useAuth } from "../../auth/AuthProvider";
+import { useSite } from "../../lib/site";
 import { api, errorText } from "../../lib/api";
 import type { Invitation, InviteLink } from "../../lib/types";
 import { timeAgo } from "../../lib/format";
@@ -9,6 +10,8 @@ import { locale, t, tn } from "../../lib/i18n";
 
 export default function Invite() {
   const { user } = useAuth();
+  const { settings } = useSite();
+  const canInvite = Boolean(user?.is_admin || settings?.members_can_invite);
   const [email, setEmail] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -52,12 +55,15 @@ export default function Invite() {
         <h1 className="text-2xl font-semibold">{t("Invite someone")}</h1>
         <p className="text-ink-600">{t("Only invited people can join. An invite is for one person and its link works once.")}</p>
       </div>
-      <form onSubmit={submit} className="card space-y-3 p-4">
+      {!canInvite && settings && (
+        <p className="card p-4 text-sm text-ink-600">{t("On this site only admins send invitations. Ask an admin if there's someone you'd like to invite.")}</p>
+      )}
+      {canInvite && <form onSubmit={submit} className="card space-y-3 p-4">
         <input className="input" type="email" required placeholder={t("friend@example.com")} value={email} onChange={(e) => setEmail(e.target.value)} />
         <textarea className="input" placeholder={t("Personal note (optional)")} value={message} onChange={(e) => setMessage(e.target.value)} />
         {error && <p className="text-sm text-rose-600">{error}</p>}
         <button className="btn-primary" disabled={busy}>{busy ? t("Creating…") : t("Create invite")}</button>
-      </form>
+      </form>}
 
       {created && (
         <div className="card space-y-2 border-primary-300 bg-primary-50 p-4 text-sm">

@@ -2,10 +2,15 @@ import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import { inviteExpiry, newToken, requireAdmin, requireUser, type AppEnv } from "../auth.js";
-import { newId, now } from "../db/index.js";
+import { newId, now, type DB } from "../db/index.js";
 import { sendMail } from "../mail.js";
 import { displayName } from "../names.js";
 import { appUrl } from "../url.js";
+
+export async function membersCanInvite(db: DB) {
+  const s = await db.selectFrom("site_settings").select("members_can_invite").executeTakeFirst();
+  return Boolean(s?.members_can_invite);
+}
 
 export const inviteRoutes = new Hono<AppEnv>()
   .get("/invitations", async (c) => {
@@ -18,10 +23,14 @@ export const inviteRoutes = new Hono<AppEnv>()
   })
 
   // Creates an invite link. It is emailed when SMTP is configured; the link is
-  // always returned so the inviter can also share it themselves.
+  // always returned so the inviter can also share it themselves. Only admins
+  // invite, unless an admin has let members invite too.
   .post("/invitations", async (c) => {
     const user = requireUser(c);
     const db = c.get("db");
+    if (!user.is_admin && !(await membersCanInvite(db))) {
+      throw new HTTPException(403, { message: "Only admins can invite people to this site" });
+    }
     const body = z.object({
       email: z.string().trim().toLowerCase().pipe(z.email()),
       message: z.string().trim().max(1000).optional(),

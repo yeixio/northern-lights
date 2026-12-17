@@ -80,12 +80,14 @@ export const adminRoutes = (storage: Storage) => new Hono<AppEnv>()
       show_credit: z.boolean().optional(),
       show_get_your_own: z.boolean().optional(),
       signup_mode: z.enum(SIGNUP_MODES).optional(),
+      members_can_invite: z.boolean().optional(),
     }).parse(await c.req.json());
-    const { show_credit, show_get_your_own, ...fields } = body;
+    const { show_credit, show_get_your_own, members_can_invite, ...fields } = body;
     const set: Record<string, string | number | null> = { updated_at: now() };
     for (const [key, value] of Object.entries(fields)) if (value !== undefined) set[key] = value || null;
     if (show_credit !== undefined) set.show_credit = show_credit ? 1 : 0;
     if (show_get_your_own !== undefined) set.show_get_your_own = show_get_your_own ? 1 : 0;
+    if (members_can_invite !== undefined) set.members_can_invite = members_can_invite ? 1 : 0;
     await c.get("db").updateTable("site_settings").set(set).where("id", "=", 1).execute();
     return c.json({ ok: true });
   })

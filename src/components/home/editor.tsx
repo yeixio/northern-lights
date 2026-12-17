@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import {
   ArrowDown, ArrowUp, Briefcase, Contact, Copy, Eye, EyeOff, GalleryHorizontalEnd, Image, LayoutGrid, Megaphone, Newspaper,
-  PanelTop, Plus, Settings2, SquareSplitHorizontal, Tags, Trash2, Type, UserRound,
+  PanelTop, Plus, Settings2, SquareSplitHorizontal, Tags, Trash2, Type, UserRound, Sparkles, Hash,
 } from "lucide-react";
 import { SECTION_INFO, type Background, type PageKind, type Section, type SectionType, type Width } from "../../lib/home";
 import { Field, Modal, Segmented } from "../ui";
@@ -10,7 +10,7 @@ import { t } from "../../lib/i18n";
 export const SECTION_ICONS: Record<SectionType, typeof Type> = {
   hero: PanelTop, text: Type, split: SquareSplitHorizontal, cards: LayoutGrid, image: Image,
   gallery: GalleryHorizontalEnd, updates: Newspaper, cta: Megaphone,
-  profile: UserRound, timeline: Briefcase, skills: Tags, contact: Contact,
+  profile: UserRound, timeline: Briefcase, skills: Tags, contact: Contact, featured: Sparkles, stats: Hash,
 };
 
 /** Outline and toolbar around a section while editing. */
@@ -65,7 +65,7 @@ export function InsertPoint({ onClick, always = false }: { onClick: () => void; 
   );
 }
 
-const PROFESSIONAL_TYPES: SectionType[] = ["profile", "timeline", "skills", "contact"];
+const PROFESSIONAL_TYPES: SectionType[] = ["profile", "timeline", "featured", "stats", "skills", "contact"];
 
 export function AddSectionDialog({ onPick, onClose, kind = "personal" }: { onPick: (t: SectionType) => void; onClose: () => void; kind?: PageKind }) {
   const all = Object.keys(SECTION_INFO) as SectionType[];
@@ -109,6 +109,11 @@ export function SectionSettings({ s, set }: { s: Section; set: (patch: Partial<S
             <Segmented value={s.height} onChange={(height) => set({ height } as Partial<Section>)} options={[["compact", t("Compact")], ["tall", t("Tall")], ["full", t("Full screen")]]} />
           </Field>
         </>
+      )}
+      {s.type === "profile" && (
+        <Field label={t("Résumé")} hint={t("A \"Download résumé\" button that opens a clean, printable résumé made from this page.")}>
+          <Segmented value={s.resume === false ? "off" : "on"} onChange={(v) => set({ resume: v === "on" } as Partial<Section>)} options={[["on", t("Shown")], ["off", t("Hidden")]]} />
+        </Field>
       )}
       {s.type === "timeline" && (
         <Field label={t("Icon")}>

@@ -4,7 +4,9 @@
  * imports: a Giphy or Tenor gif, a photo on another site, a YouTube video.
  *
  * Only https links are shown in place: an http picture on an https site is
- * blocked or flagged by browsers and the phone apps.
+ * blocked or flagged by browsers and the phone apps. Links to the big video
+ * and gif sites, which all serve https, are moved to https first (Facebook
+ * kept many YouTube links as http://).
  */
 export type MediaLink =
   | { kind: "image"; url: string; src: string }
@@ -17,13 +19,15 @@ export const URL_RE = /https?:\/\/[^\s<>"']+[^\s<>"'.,;:!?)\]]/g;
 const IMAGE_EXT = /\.(gif|jpe?g|png|webp|avif|bmp)$/i;
 const VIDEO_EXT = /\.(mp4|webm|m4v|mov|ogv)$/i;
 const YOUTUBE_ID = /^[\w-]{11}$/;
+const HTTPS_HOSTS = /^(?:(?:m\.|music\.)?youtube\.com|youtu\.be|(?:player\.)?vimeo\.com|(?:[\w-]+\.)?giphy\.com|(?:[\w-]+\.)?tenor\.com?|i\.imgur\.com)$/;
 
 /** What a link shows as, or null for an ordinary link. */
 export function mediaLink(url: string): MediaLink | null {
   let u: URL;
   try { u = new URL(url); } catch { return null; }
-  if (u.protocol !== "https:") return null;
   const host = u.hostname.toLowerCase().replace(/^www\./, "");
+  if (u.protocol === "http:" && HTTPS_HOSTS.test(host)) u.protocol = "https:";
+  if (u.protocol !== "https:") return null;
   const path = u.pathname;
 
   // YouTube: watch?v=, youtu.be/, shorts/, embed/, live/.
@@ -54,6 +58,13 @@ export function mediaLink(url: string): MediaLink | null {
     if (m) return { kind: "image", url, src: `https://media.giphy.com/media/${m[1]}/giphy.gif` };
   }
 
+  // A Giphy file: Facebook often kept a small preview (100.gif, 200w.webp...);
+  // giphy.gif is the gif at its own size.
+  if (/^media\d*\.giphy\.com$|^i\.giphy\.com$/.test(host)) {
+    const m = path.match(/^\/media\/(?:v1\.[^/]+\/)?([A-Za-z0-9]+)\/[\w.-]+\.(?:gif|webp)$/i);
+    if (m) return { kind: "image", url, src: `https://media.giphy.com/media/${m[1]}/giphy.gif` };
+  }
+
   // Imgur's .gifv is a page; the same name as .mp4 is the video.
   if (host === "i.imgur.com" && /\.gifv$/i.test(path)) {
     return { kind: "video", url, src: `https://i.imgur.com${path.replace(/\.gifv$/i, ".mp4")}` };
@@ -62,8 +73,8 @@ export function mediaLink(url: string): MediaLink | null {
   // Wiki pages about a file (Wikipedia, Commons) end in the file's name but are pages.
   if (/^\/wiki\//.test(path)) return null;
 
-  if (IMAGE_EXT.test(path)) return { kind: "image", url, src: url };
-  if (VIDEO_EXT.test(path)) return { kind: "video", url, src: url };
+  if (IMAGE_EXT.test(path)) return { kind: "image", url, src: u.href };
+  if (VIDEO_EXT.test(path)) return { kind: "video", url, src: u.href };
   return null;
 }
 
@@ -88,4 +99,14 @@ export function linkedMedia(text: string): MediaLink[] {
     if (m && !out.some((o) => o.src === m.src)) out.push(m);
   }
   return out;
+}
+
+/** A small still for a media link (for "On this day"), or null if it has none. */
+export function mediaThumb(m: MediaLink): string | null {
+  if (m.kind === "image") return m.src;
+  if (m.kind === "embed" && m.provider === "youtube") {
+    const id = m.src.match(/\/embed\/([\w-]{11})/)?.[1];
+    return id ? `https://i.ytimg.com/vi/${id}/hqdefault.jpg` : null;
+  }
+  return null;
 }

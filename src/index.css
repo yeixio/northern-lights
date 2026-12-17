@@ -188,3 +188,8 @@ body {
 [contenteditable]:focus {
   box-shadow: 0 0 0 2px color-mix(in oklab, var(--p) 70%, transparent);
 }
+
+/* The printable résumé (src/pages/public/Resume.tsx). */
+@page {
+  margin: 14mm 16mm;
+}

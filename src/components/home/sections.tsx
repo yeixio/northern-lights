@@ -2,13 +2,14 @@ import { sized } from "../../lib/media";
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import {
-  ArrowDown, ArrowRight, ArrowUp, Award, BookOpen, Briefcase, Calendar, Camera, Coffee, Gift, Globe, GraduationCap, Heart, Home,
+  ArrowDown, ArrowRight, ArrowUp, ArrowUpRight, Award, BookOpen, Briefcase, Calendar, Camera, Coffee, Download, Gift, Globe, GraduationCap, Heart, Home,
   ImageIcon, Link2, Lock, Mail, MapPin, MessageSquare, Mountain, Music, Newspaper, Phone, Plus, Sparkles, Star, Sun, Trash2,
   Users, X, type LucideIcon,
 } from "lucide-react";
 import {
-  newTimelineItem, safeHref,
-  type Background, type CardsSection, type ContactSection, type CtaSection, type GallerySection, type HeroSection,
+  newFeaturedItem, newTimelineItem, safeHref,
+  type Background, type CardsSection, type ContactSection, type CtaSection, type FeaturedItem, type FeaturedSection,
+  type GallerySection, type HeroSection, type StatsSection,
   type ImageSection, type ProfileSection, type Section, type SkillsSection, type SplitSection, type TextSection,
   type TimelineSection, type UpdatesSection, type Width,
 } from "../../lib/home";
@@ -339,6 +340,7 @@ function Cta({ s, set }: Props<CtaSection>) {
 /** Cover, portrait, name, headline and place, on a card like a LinkedIn profile. */
 function Profile({ s, set }: Props<ProfileSection>) {
   const editing = useEditing();
+  const { settings } = useSite();
   return (
     <section className="px-4 pt-6 pb-4 sm:px-6 sm:pt-10">
       <div className="mx-auto max-w-5xl overflow-hidden rounded-3xl border border-ink-200 bg-surface text-ink-900 shadow-sm">
@@ -365,10 +367,111 @@ function Profile({ s, set }: Props<ProfileSection>) {
               <EditText as="span" value={s.location} onChange={(location) => set({ location })} placeholder={t("City, country")} />
             </div>
           )}
-          <Buttons buttons={s.buttons} onChange={(buttons) => set({ buttons })} className="mt-6" />
+          {(s.status || editing) && (
+            <div className="mt-3 inline-flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-1 text-sm font-medium text-emerald-800 ring-1 ring-emerald-200 dark:bg-emerald-950 dark:text-emerald-200 dark:ring-emerald-800">
+              <span className="relative flex h-2 w-2">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500 opacity-60" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+              </span>
+              <EditText as="span" value={s.status} onChange={(status) => set({ status })} placeholder={t("Open to… (optional)")} />
+            </div>
+          )}
+          <div className="mt-6 flex flex-wrap items-center gap-3">
+            <Buttons buttons={s.buttons} onChange={(buttons) => set({ buttons })} />
+            {s.resume !== false && (editing || settings?.professional) && (
+              editing ? (
+                <span className="btn-secondary px-5 py-2.5 text-[0.95rem] opacity-80" title={t("Turn this off in the section's settings")}>
+                  <Download size={16} /> {t("Download résumé")}
+                </span>
+              ) : (
+                <Link to="/professional/resume" className="btn-secondary px-5 py-2.5 text-[0.95rem]"><Download size={16} /> {t("Download résumé")}</Link>
+              )
+            )}
+          </div>
         </div>
       </div>
     </section>
+  );
+}
+
+/** Picture cards for work to show off, like LinkedIn's "Featured". */
+function Featured({ s, set }: Props<FeaturedSection>) {
+  const editing = useEditing();
+  const items = editing ? s.items : s.items.filter((it) => it.title || it.image);
+  if (!editing && items.length === 0) return null;
+  const setItem = (i: number, patch: Partial<FeaturedItem>) => set({ items: s.items.map((it, j) => (j === i ? { ...it, ...patch } : it)) });
+  return (
+    <Shell s={{ ...s, align: "left" }}>
+      <EditText as="h2" value={s.heading} onChange={(heading) => set({ heading })} placeholder={t("Heading")} className={headingCls} />
+      <EditText value={s.intro} onChange={(intro) => set({ intro })} placeholder={t("An optional introduction")} multiline className={`mt-4 ${bodyCls}`} />
+      <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+        {items.map((it, i) => {
+          const body = (
+            <>
+              <div className="relative aspect-[16/9] overflow-hidden bg-ink-100">
+                {it.image
+                  ? <img src={sized(it.image, 960)} alt="" className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]" />
+                  : <ArtPanel className="h-full w-full" />}
+                <ImageControls value={it.image} onChange={(image) => setItem(i, { image })} label={t("picture")} className="absolute bottom-3 left-3" />
+              </div>
+              <div className="flex flex-1 flex-col p-5">
+                <div className="flex items-start gap-2">
+                  <EditText as="h3" value={it.title} onChange={(title) => setItem(i, { title })} placeholder={t("Title")} className="flex-1 text-lg font-semibold" />
+                  {it.href && !editing && <ArrowUpRight size={18} className="mt-1 shrink-0 text-ink-400 transition group-hover:text-primary-600" />}
+                  {editing && (
+                    <ItemTools index={i} count={s.items.length} label={t("Remove")} onMove={(to) => set({ items: moved(s.items, i, to) })}
+                      onRemove={() => set({ items: s.items.filter((_, j) => j !== i) })} />
+                  )}
+                </div>
+                <EditText value={it.body} onChange={(b) => setItem(i, { body: b })} placeholder={t("A short description")} multiline className="mt-2 leading-relaxed text-ink-600" />
+                {it.href && !editing && <span className="mt-auto pt-4 text-sm font-medium text-primary-700">{hostOf(it.href)}</span>}
+                {editing && (
+                  <input className="input mt-4 py-1 font-mono text-xs" placeholder={t("Link (optional)")} value={it.href ?? ""} onChange={(e) => setItem(i, { href: e.target.value })} />
+                )}
+              </div>
+            </>
+          );
+          const cls = "card group flex flex-col overflow-hidden text-ink-900 transition hover:-translate-y-0.5 hover:shadow-lg";
+          return it.href && !editing
+            ? <SmartLink key={i} href={it.href} className={cls}>{body}</SmartLink>
+            : <div key={i} className={cls}>{body}</div>;
+        })}
+      </div>
+      {editing && s.items.length < 12 && (
+        <div className="mt-6"><AddItem onClick={() => set({ items: [...s.items, newFeaturedItem()] })}>{t("Add card")}</AddItem></div>
+      )}
+    </Shell>
+  );
+}
+
+/** A row of big numbers. */
+function Stats({ s, set }: Props<StatsSection>) {
+  const editing = useEditing();
+  const items = editing ? s.items : s.items.filter((it) => it.value);
+  if (!editing && items.length === 0) return null;
+  return (
+    <Shell s={s}>
+      {(s.heading || editing) && (
+        <EditText as="h2" value={s.heading} onChange={(heading) => set({ heading })} placeholder={t("Heading (optional)")} className={`${headingCls} mb-10`} />
+      )}
+      <dl className={`grid gap-8 sm:grid-cols-2 ${items.length >= 4 ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}>
+        {items.map((it, i) => (
+          <div key={i} className="relative">
+            <EditText as="dt" value={it.value} onChange={(value) => set({ items: s.items.map((x, j) => (j === i ? { ...x, value } : x)) })}
+              placeholder="10+" className={`text-5xl font-semibold tracking-tight sm:text-6xl ${s.bg === "bold" ? "" : "text-primary-600"}`} />
+            <EditText as="dd" value={it.label} onChange={(label) => set({ items: s.items.map((x, j) => (j === i ? { ...x, label } : x)) })}
+              placeholder={t("What it counts")} className="mt-2 text-base opacity-75" />
+            {editing && (
+              <button type="button" className="absolute top-0 right-0 rounded-md p-1 text-ink-400 hover:text-rose-600" aria-label={t("Remove")}
+                onClick={() => set({ items: s.items.filter((_, j) => j !== i) })}><Trash2 size={14} /></button>
+            )}
+          </div>
+        ))}
+      </dl>
+      {editing && s.items.length < 8 && (
+        <div className="mt-8"><AddItem onClick={() => set({ items: [...s.items, { value: "", label: "" }] })}>{t("Add number")}</AddItem></div>
+      )}
+    </Shell>
   );
 }
 
@@ -555,5 +658,7 @@ export function SectionView({ s, set }: { s: Section; set: (patch: Partial<Secti
     case "timeline": return <Timeline s={s} set={set} />;
     case "skills": return <Skills s={s} set={set} />;
     case "contact": return <Contact s={s} set={set} />;
+    case "featured": return <Featured s={s} set={set} />;
+    case "stats": return <Stats s={s} set={set} />;
   }
 }

@@ -4,7 +4,7 @@ import { linkedMedia, mediaLink } from "./mediaLinks";
 
 test("gif and picture links from Facebook imports show as pictures", () => {
   const giphy = "https://media3.giphy.com/media/v1.Y2lkPTEyMGMw/9WXyFIDv2PyBq/100.gif";
-  assert.deepEqual(mediaLink(giphy), { kind: "image", url: giphy, src: giphy });
+  assert.deepEqual(mediaLink(giphy), { kind: "image", url: giphy, src: "https://media.giphy.com/media/9WXyFIDv2PyBq/giphy.gif" });
   const tenor = "https://media1.tenor.co/m/XEPqeIqp7dYAAAAd/blinking-eyes-white-guy.gif?c=VjFfZmFjZWJvb2tfd2ViY29tbWVudHM";
   assert.equal(mediaLink(tenor)?.kind, "image");
   assert.equal(mediaLink("https://example.com/a/photo.JPG")?.kind, "image");
@@ -20,6 +20,12 @@ test("video files and video sites", () => {
   const short = mediaLink("https://youtube.com/shorts/dQw4w9WgXcQ");
   assert.ok(short?.kind === "embed" && short.tall);
   assert.equal(yt("https://vimeo.com/76979871"), "https://player.vimeo.com/video/76979871");
+});
+
+test("Facebook's http:// video and gif links are moved to https", () => {
+  assert.equal(mediaLink("http://www.youtube.com/watch?v=k0PduP7PXx0&feature=player_embedded")?.src, "https://www.youtube-nocookie.com/embed/k0PduP7PXx0");
+  assert.equal(mediaLink("http://media1.tenor.co/m/abc/x.gif")?.src, "https://media1.tenor.co/m/abc/x.gif");
+  assert.equal(mediaLink("http://example.com/a.gif"), null);
 });
 
 test("ordinary links and http links stay links", () => {

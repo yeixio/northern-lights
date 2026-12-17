@@ -5,7 +5,8 @@ import { api } from "../lib/api";
 import { sized } from "../lib/media";
 import type { Media, Post } from "../lib/types";
 import { t, tn } from "../lib/i18n";
-import VideoTile from "./VideoTile";
+import VideoTile, { PlayBadge } from "./VideoTile";
+import { URL_RE, linkedMedia, mediaThumb } from "../lib/mediaLinks";
 
 interface Day {
   date: string;
@@ -59,14 +60,28 @@ export default function Memories() {
         <button className="btn-ghost -mr-2 px-2" onClick={hide} aria-label={t("Hide for today")} title={t("Hide for today")}><X size={16} /></button>
       </div>
       {day.posts.map((p) => {
-        const photos = p.media_urls.filter((u) => !isVideo(u)).slice(0, 4);
+        const photos = p.media_urls.filter((u) => !isVideo(u)).slice(0, 4).map((u) => ({ src: sized(u, 480), video: false }));
+        // Gifs, pictures and YouTube videos the words link to show as stills too.
+        const linked = p.content ? linkedMedia(p.content) : [];
+        for (const m of linked) {
+          const src = mediaThumb(m);
+          if (src && photos.length < 4) photos.push({ src, video: m.kind === "embed" });
+        }
+        const words = p.content && linked.length
+          ? p.content.replace(URL_RE, (u) => (linked.some((m) => m.url === u) ? "" : u)).trim()
+          : p.content;
         return (
           <Link key={p.id} to={`/app/posts/${p.id}`} className="block rounded-lg border border-ink-200 p-3 hover:border-primary-300">
             <p className="text-xs font-medium text-ink-500">{ago(p.created_at)} · {p.author.display_name || `${p.author.first_name} ${p.author.last_name}`.trim()}</p>
-            {p.content && <p className="mt-1 line-clamp-3 text-sm whitespace-pre-wrap">{p.content}</p>}
+            {words && <p className="mt-1 line-clamp-3 text-sm whitespace-pre-wrap">{words}</p>}
             {photos.length > 0 && (
               <div className="mt-2 flex gap-1.5">
-                {photos.map((u) => <img key={u} src={sized(u, 480)} alt="" loading="lazy" className="h-20 w-20 rounded-md object-cover" />)}
+                {photos.map(({ src, video }) => (
+                  <span key={src} className="relative block h-20 w-20">
+                    <img src={src} alt="" loading="lazy" referrerPolicy="no-referrer" className="h-20 w-20 rounded-md object-cover" />
+                    {video && <PlayBadge small />}
+                  </span>
+                ))}
               </div>
             )}
           </Link>

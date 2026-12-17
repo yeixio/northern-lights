@@ -31,7 +31,7 @@ export default function Join() {
   if (!settings) return <Spinner full />;
   const mode = settings.signup_mode ?? "invite";
   const asking = mode === "request";
-  const getYourOwn = settings.show_get_your_own === true;
+  const getYourOwn = settings.show_get_your_own !== false;
 
   if (mode === "invite") {
     return (

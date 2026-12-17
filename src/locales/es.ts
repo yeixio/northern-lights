@@ -1258,6 +1258,15 @@ const es: Dictionary = {
   "{n} websites": { one: "1 sitio web", other: "{n} sitios web" },
   "Fill it from LinkedIn": "Rellenarla desde LinkedIn",
   "Bring over your headline, about, jobs, schools and skills from LinkedIn's data export.": "Trae tu titular, tu descripción, trabajos, estudios y aptitudes desde la exportación de datos de LinkedIn.",
+  "What is Northern Lights?": "¿Qué es Northern Lights?",
+  "A private social site for a family or group: posts, photos and messages that only invited people see. No ads and no algorithm.": "Un sitio social privado para una familia o un grupo: publicaciones, fotos y mensajes que solo ven las personas invitadas. Sin anuncios y sin algoritmo.",
+  "Get your own Northern Lights": "Consigue tu propio Northern Lights",
+  "While you wait: want a site like this for your own family or group?": "Mientras esperas: ¿quieres un sitio así para tu propia familia o grupo?",
+  "Northern Lights is free and open source. Run it yourself, or have it hosted for you.": "Northern Lights es gratuito y de código abierto. Instálalo tú mismo o deja que te lo alojen.",
+  "Have it hosted": "Que te lo alojen",
+  "Host it yourself": "Alójalo tú mismo",
+  "Show \"Get your own Northern Lights\" on the join page": "Mostrar «Consigue tu propio Northern Lights» en la página para unirse",
+  "A short note under the join form, and after someone asks to join, on what Northern Lights is and how to get a site like this.": "Una nota breve bajo el formulario para unirse, y después de que alguien lo pida, sobre qué es Northern Lights y cómo tener un sitio así.",
 };
 
 export default es;

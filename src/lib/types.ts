@@ -36,6 +36,8 @@ export interface SiteSettings {
   language?: string | null;
   /** Show "Powered by Northern Lights" in the public footer. */
   show_credit: boolean;
+  /** Show "What is Northern Lights?" on the join page and after a join request. */
+  show_get_your_own?: boolean;
   /** Who can join from the public page: only with an invite, by asking an admin, or anyone. */
   signup_mode?: SignupMode;
   theme: SiteTheme | null;

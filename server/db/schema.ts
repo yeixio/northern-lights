@@ -147,6 +147,8 @@ export interface SiteSettingsTable {
   logo_url: string | null;
   footer_text: string | null;
   show_credit: number;
+  /** 1 shows "Get your own Northern Lights" on the join page (src/components/GetYourOwn.tsx). */
+  show_get_your_own: Generated<number>;
   mail: string | null; // JSON, see mailSettingsSchema in server/mail.ts
   /** Who can join from the public page, see SIGNUP_MODES in server/routes/auth.ts. */
   signup_mode: Generated<"invite" | "request" | "open">;

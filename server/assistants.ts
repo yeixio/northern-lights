@@ -395,7 +395,7 @@ export const TOOLS: Tool[] = [
       const p = await call("GET", "/api/admin/protection");
       return {
         site_name: s.site_name, tagline: s.tagline, about: s.about, contact_email: s.contact_email, footer_text: s.footer_text,
-        language: s.language ?? "each visitor's own", show_credit: s.show_credit, signup_mode: s.signup_mode,
+        language: s.language ?? "each visitor's own", show_credit: s.show_credit, show_get_your_own: s.show_get_your_own, signup_mode: s.signup_mode,
         photo_protection: {
           watermark: p.watermark, hidden_watermark: p.hidden, ask_ai_not_to_train: p.no_ai,
           poisoning: { enabled: p.poison.enabled, service: p.poison.url || null, photos: p.photos, poisoned: p.poisoned },
@@ -410,6 +410,7 @@ export const TOOLS: Tool[] = [
     inputSchema: schema({
       site_name: str("", 200), tagline: str("Also the description in link previews.", 500), about: str("", 20000),
       contact_email: str("", 320), footer_text: str("", 500), language: str("", 2), show_credit: bool("Show \"Powered by Northern Lights\"."),
+      show_get_your_own: bool("Show a short \"What is Northern Lights?\" panel on the join page, linking to yeix.io for people who want their own site."),
       signup_mode: { type: "string", enum: ["invite", "request", "open"] },
     }),
     summary: async (_ctx, a) => `Change site settings: ${Object.entries(a).map(([k, v]) => `${k.replace(/_/g, " ")} to ${JSON.stringify(typeof v === "string" ? snippet(v, 120) : v)}`).join(", ")}`,

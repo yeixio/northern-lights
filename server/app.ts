@@ -13,6 +13,7 @@ import { appUrl, siteUrl } from "./url.js";
 import { requestLog } from "./serverlog.js";
 import { signFileUrls } from "./signing.js";
 import { NO_AI, robotsTxt, siteProtection } from "./protection.js";
+import { parseJson, type Professional } from "./appearance.js";
 import { accountRoutes } from "./routes/account.js";
 import { adminRoutes } from "./routes/admin.js";
 import { appRoutes, instanceInfo } from "./routes/app.js";
@@ -188,7 +189,31 @@ export function createApp(db: DB, storage: Storage, opts: { serveClient?: boolea
         url: `${origin}/updates/${post.id}`,
       } : undefined, noAi), post ? 200 : 404);
     });
-    app.get("/", home);
+    // The professional page previews as its profile: name, headline and portrait.
+    const professionalPage = async (c: Context<AppEnv>, url: string) => {
+      const site = await db.selectFrom("site_settings").select(["site_name", "tagline", "logo_url", "professional"]).executeTakeFirst();
+      const pro = parseJson<Professional>(site?.professional);
+      if (!site || !pro?.enabled) return null;
+      const profile = pro.sections.find((s) => s.type === "profile" && !s.hidden);
+      const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
+      const name = str(profile?.name);
+      const headline = str(profile?.headline);
+      return c.html(withSiteMeta(index, site, appUrl(c), {
+        title: name ? (headline ? `${name} · ${headline}` : name) : site.site_name,
+        description: headline ?? site.tagline,
+        image: str(profile?.photo)?.startsWith("/files/") ? str(profile?.photo) : null,
+        url, type: "profile",
+      }, await aiSignal(c)));
+    };
+    app.get("/professional", async (c) => (await professionalPage(c, `${siteUrl(c)}/professional`)) ?? page(c));
+    app.get("/", async (c) => {
+      const landing = parseJson<Professional>((await db.selectFrom("site_settings").select("professional").executeTakeFirst())?.professional);
+      if (landing?.enabled && landing.landing === "professional") {
+        const { saved, input } = await shareCard(c);
+        if (!saved || !input.card.use_for_home) return (await professionalPage(c, `${siteUrl(c)}/`)) ?? page(c);
+      }
+      return home(c);
+    });
     app.get("/index.html", home);
     app.use("/*", serveStatic({ root: config.clientDir }));
     app.get("*", page); // single-page app fallback

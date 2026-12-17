@@ -90,8 +90,14 @@
   }
 }
 
-/* Neutrals (dark): the same scale, flipped, so text-ink-500 stays "muted". */
-:root[data-mode="dark"] {
+/*
+ * Neutrals (dark): the same scale, flipped, so text-ink-500 stays "muted".
+ * Also applies to any element marked data-mode="dark", so a panel such as the
+ * photo viewer's comments can stay dark whatever mode the page is in.
+ */
+:root[data-mode="dark"],
+[data-mode="dark"] {
+  color-scheme: dark;
   --color-surface: #121722;
   --color-ink-50: #0b0f17;
   --color-ink-100: #161c28;

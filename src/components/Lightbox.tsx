@@ -232,7 +232,7 @@ export default function Lightbox({ items, index, onIndex, onClose, aside }: {
         )}
       </div>
       {aside && (
-        <div className="max-h-[40vh] shrink-0 overflow-auto bg-white p-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-ink-900 lg:max-h-none lg:w-96">
+        <div data-mode="dark" className="max-h-[40vh] shrink-0 overflow-auto border-t border-white/10 bg-ink-50 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-ink-900 lg:max-h-none lg:w-96 lg:border-t-0 lg:border-l">
           {aside}
         </div>
       )}

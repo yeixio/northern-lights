@@ -258,7 +258,7 @@ export interface InviteInfo {
 /** Something that happened that the member may want to know about. */
 export interface Notification {
   id: string;
-  kind: "comment" | "also_commented" | "reply" | "mention" | "like" | "joined" | "join_request" | "signed_up" | "report" | "event" | "event_reminder" | "birthday" | "ai_request";
+  kind: "comment" | "also_commented" | "reply" | "mention" | "like" | "joined" | "join_request" | "signed_up" | "report" | "event" | "event_reminder" | "birthday" | "ai_request" | "out";
   post_id: string | null;
   text: string;
   read: boolean;

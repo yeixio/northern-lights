@@ -7,6 +7,7 @@ import { t } from "../../lib/i18n";
 
 interface Device {
   id: string;
+  kind?: "device" | "proxa";
   device_name: string | null;
   created_at: string;
   last_used_at: string | null;
@@ -26,6 +27,8 @@ export default function GetApp() {
   const [left, setLeft] = useState(0);
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [proxa, setProxa] = useState<{ link: string; expires_at: string } | null>(null);
+  const [proxaLeft, setProxaLeft] = useState(0);
 
   const load = () => api.get<Device[]>("/api/me/devices").then((list) => {
     setDevices(list);
@@ -61,6 +64,36 @@ export default function GetApp() {
     try {
       const code = await api.post<Omit<Pairing, "before">>("/api/app/pairing");
       setPairing({ ...code, before: devices.length });
+    } catch (err) {
+      setError(errorText(err));
+    }
+  }
+
+  // While a Proxa code is showing, count down and watch for Proxa to link.
+  useEffect(() => {
+    if (!proxa) return;
+    const before = devices.filter((d) => d.kind === "proxa").length;
+    const tick = () => {
+      const ms = Date.parse(proxa.expires_at) - Date.now();
+      setProxaLeft(Math.max(0, Math.ceil(ms / 1000)));
+      if (ms <= 0) setProxa(null);
+    };
+    tick();
+    const timer = setInterval(tick, 1000);
+    const poll = setInterval(() => void load().then((list) => {
+      if (list.filter((d) => d.kind === "proxa").length > before) setProxa(null);
+    }), 3000);
+    return () => {
+      clearInterval(timer);
+      clearInterval(poll);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [proxa]);
+
+  async function linkProxa() {
+    setError(null);
+    try {
+      setProxa(await api.post<{ link: string; expires_at: string }>("/api/proxa/linking"));
     } catch (err) {
       setError(errorText(err));
     }
@@ -106,12 +139,33 @@ export default function GetApp() {
         {error && <p className="text-sm text-rose-600">{error}</p>}
       </section>
 
+      <section className="card space-y-3 p-4">
+        <h2 className="font-semibold">{t("Proxa")}</h2>
+        <p className="text-sm text-ink-600">
+          {t("Proxa is Yeix's app for meeting people nearby. Link it, and when you go Live you can choose to tell one of your circles that you're out, until when, and the venue if you add one. Proxa can't see anything else here: not posts, people or messages. It ends when you're back.")}
+        </p>
+        {proxa ? (
+          <div className="flex flex-col items-center gap-3 text-center">
+            <div
+              className="w-56 overflow-hidden rounded-lg border border-ink-200"
+              aria-label={t("QR code for Proxa")}
+              role="img"
+              dangerouslySetInnerHTML={{ __html: renderSVG(proxa.link) }}
+            />
+            <p className="text-sm text-ink-600">{t("Scan this with your phone's camera to open Proxa. The code works once and expires in {0}:{1}.", [Math.floor(proxaLeft / 60), String(proxaLeft % 60).padStart(2, "0")])}</p>
+            <a className="text-sm font-medium text-primary-700 hover:underline" href={proxa.link}>{t("On this phone? Open Proxa instead")}</a>
+          </div>
+        ) : (
+          <button className="btn-secondary" onClick={linkProxa}>{t("Link Proxa")}</button>
+        )}
+      </section>
+
       {devices.length > 0 && (
         <section className="card divide-y divide-ink-100">
           <h2 className="p-4 font-semibold">{t("Your devices")}</h2>
           {devices.map((d) => (
             <div key={d.id} className="flex items-center justify-between gap-2 px-4 py-2 text-sm">
-              <span className="truncate">{d.device_name ?? t("Northern Lights app")}</span>
+              <span className="truncate">{d.kind === "proxa" ? t("Proxa on {0}", [d.device_name ?? t("a phone")]) : d.device_name ?? t("Northern Lights app")}</span>
               <span className="flex shrink-0 items-center gap-2">
                 <span className="text-ink-400">{t("Used {0}", [timeAgo(d.last_used_at ?? d.created_at)])}</span>
                 <button onClick={() => remove(d.id)} className="text-ink-400 hover:text-rose-600" aria-label={t("Sign out {0}", [d.device_name ?? "device"])}>

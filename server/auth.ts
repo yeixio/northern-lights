@@ -32,7 +32,7 @@ export function newToken() {
 
 export const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
 
-const addDays = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString();
+export const addDays = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString();
 
 export async function startSession(c: Context, db: DB, userId: string) {
   const { token, hash } = newToken();
@@ -141,7 +141,7 @@ export const loadUser = (db: DB): MiddlewareHandler<AppEnv> => async (c, next) =
  * (the app) and the app's sign-in routes, which never set a cookie, are let through.
  */
 export const sameOrigin: MiddlewareHandler = async (c, next) => {
-  const cookieFree = bearerToken(c) !== null || /^\/api\/app\/(login|pair|invitations\/accept)$/.test(c.req.path);
+  const cookieFree = bearerToken(c) !== null || /^\/api\/(app\/(login|pair|invitations\/accept)|proxa\/pair)$/.test(c.req.path);
   if (!cookieFree && !["GET", "HEAD", "OPTIONS"].includes(c.req.method)) {
     const origin = c.req.header("origin");
     const host = c.req.header("x-forwarded-host") ?? c.req.header("host");

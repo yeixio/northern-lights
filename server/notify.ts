@@ -28,6 +28,7 @@ const SUMMARY: Record<NotificationsTable["kind"], string> = {
   birthday: "has a birthday today",
   ai_request: "connected an AI assistant that asks for your approval",
   report: "reported something for admins to review",
+  out: "is out and about",
 };
 
 /**
@@ -68,7 +69,8 @@ export async function notify(db: DB, siteUrl: string, n: {
     text: short(n.text ?? ""), read: 0, created_at: now(),
   }).execute();
   publish({ type: "notifications", userIds: [n.userId] });
-  if (n.kind === "like" || n.kind === "report") return; // likes are too frequent for email; reports have their own
+  // Likes are too frequent for email; reports have their own; "out" ends within hours and shouldn't linger in an inbox.
+  if (n.kind === "like" || n.kind === "report" || n.kind === "out") return;
   const actor = await db.selectFrom("users").select(["first_name", "last_name", "display_name"]).where("id", "=", n.actorId).executeTakeFirst();
   if (actor) void emailActivity(db, n.userId, siteUrl, `${name(actor)} ${SUMMARY[n.kind]}`, n.postId ? `/app/posts/${n.postId}` : n.kind.startsWith("event") ? "/app/events" : "/app/notifications");
 }

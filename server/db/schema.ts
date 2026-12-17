@@ -34,7 +34,7 @@ export interface SessionsTable {
   user_id: string;
   expires_at: string;
   created_at: string;
-  kind: "browser" | "device"; // browser = nl_session cookie, device = Authorization: Bearer
+  kind: "browser" | "device" | "proxa"; // browser = nl_session cookie, device = Authorization: Bearer, proxa = Proxa's status-only link (server/routes/proxa.ts)
   device_name: string | null;
   last_used_at: string | null;
 }
@@ -44,6 +44,25 @@ export interface PairingCodesTable {
   code_hash: string;
   user_id: string;
   expires_at: string;
+  created_at: string;
+}
+
+/** One-time codes the website shows so Proxa can link to a member (server/routes/proxa.ts). */
+export interface ProxaCodesTable {
+  code_hash: string;
+  user_id: string;
+  expires_at: string;
+  created_at: string;
+}
+
+/** A member who told a circle from Proxa that they're out. One at a time; deleted when they're back or `until` passes. */
+export interface OutingsTable {
+  user_id: string;
+  circle_id: string;
+  until: string;
+  venue: string | null;
+  /** JSON array of the member ids who were notified, so their lists refresh when it ends. */
+  notified: string;
   created_at: string;
 }
 
@@ -331,7 +350,7 @@ export interface NotificationsTable {
   id: string;
   user_id: string; // who it is for
   actor_id: string; // who did it
-  kind: "comment" | "also_commented" | "reply" | "mention" | "like" | "joined" | "join_request" | "signed_up" | "report" | "event" | "event_reminder" | "birthday" | "ai_request";
+  kind: "comment" | "also_commented" | "reply" | "mention" | "like" | "joined" | "join_request" | "signed_up" | "report" | "event" | "event_reminder" | "birthday" | "ai_request" | "out";
   post_id: string | null;
   text: string;
   read: number;
@@ -391,6 +410,8 @@ export interface Database {
   users: UsersTable;
   sessions: SessionsTable;
   pairing_codes: PairingCodesTable;
+  proxa_codes: ProxaCodesTable;
+  outings: OutingsTable;
   secrets: SecretsTable;
   invitations: InvitationsTable;
   invite_links: InviteLinksTable;

@@ -19,7 +19,7 @@ function target(n: Row) {
     return `/admin?site=${site}#${n.kind === "report" ? "reports" : "join-requests"}`;
   }
   if (n.kind === "event" || n.kind === "event_reminder") return "/events";
-  if (n.kind === "birthday" || n.kind === "joined" || n.kind === "signed_up") return `/person?site=${site}&id=${encodeURIComponent(n.actor.id)}`;
+  if (n.kind === "birthday" || n.kind === "joined" || n.kind === "signed_up" || n.kind === "out") return `/person?site=${site}&id=${encodeURIComponent(n.actor.id)}`;
   return `/?site=${site}`;
 }
 

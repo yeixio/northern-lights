@@ -29,7 +29,7 @@ export const preferencesSchema = z.object({
 export const SECTION_TYPES = [
   "hero", "text", "split", "cards", "image", "gallery", "updates", "cta",
   // Made for the professional page, but usable on either.
-  "profile", "timeline", "skills", "contact",
+  "profile", "timeline", "skills", "contact", "featured", "stats",
 ] as const;
 
 const unsafeLink = /^\s*(javascript|data|vbscript):/i;

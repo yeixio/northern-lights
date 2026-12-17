@@ -5,6 +5,7 @@ import PublicLayout from "./components/PublicLayout";
 import AppLayout from "./components/AppLayout";
 import Home, { SectionPage } from "./pages/public/Home";
 import Gallery from "./pages/public/Gallery";
+import Resume from "./pages/public/Resume";
 import AlbumView from "./pages/public/AlbumView";
 import Login from "./pages/public/Login";
 import SetPassword from "./pages/public/SetPassword";
@@ -43,6 +44,7 @@ export default function App() {
       <BrowserRouter>
         <SiteProvider>
           <Routes>
+            <Route path="professional/resume" element={<Resume />} />
             <Route element={<PublicLayout />}>
               <Route index element={<Home />} />
               <Route path="personal" element={<SectionPage kind="personal" />} />

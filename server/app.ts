@@ -206,6 +206,7 @@ export function createApp(db: DB, storage: Storage, opts: { serveClient?: boolea
       }, await aiSignal(c)));
     };
     app.get("/professional", async (c) => (await professionalPage(c, `${siteUrl(c)}/professional`)) ?? page(c));
+    app.get("/professional/resume", async (c) => (await professionalPage(c, `${siteUrl(c)}/professional`)) ?? page(c));
     app.get("/", async (c) => {
       const landing = parseJson<Professional>((await db.selectFrom("site_settings").select("professional").executeTakeFirst())?.professional);
       if (landing?.enabled && landing.landing === "professional") {

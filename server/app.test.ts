@@ -1654,6 +1654,8 @@ describe("admin", () => {
         { id: "e", type: "timeline", heading: "Experience", items: [{ title: "Analyst", org: "Engine Co.", dates: "1842 – 1843", place: "", body: "Notes." }] },
         { id: "s", type: "skills", heading: "Skills", items: [{ title: "Mathematics" }] },
         { id: "c", type: "contact", heading: "Contact", email: "ada@example.com", phone: "", items: [{ label: "Site", href: "https://example.com" }] },
+        { id: "f", type: "featured", heading: "Featured", intro: "", items: [{ image: null, title: "Engine notes", body: "", href: "https://example.com/notes" }] },
+        { id: "n", type: "stats", heading: "", items: [{ value: "1843", label: "First program" }] },
       ],
     };
     assert.equal((await friend.put("/api/admin/professional", page)).status, 403);
@@ -3343,6 +3345,7 @@ describe("share card", () => {
     const shown = await html("/professional");
     assert.match(shown, /og:title" content="Ada Lovelace · Analyst &#38; writer"/);
     assert.match(shown, /og:type" content="profile"/);
+    assert.match(await html("/professional/resume"), /og:title" content="Ada Lovelace · Analyst &#38; writer"/);
     // The site opens on it, unless the share card is used for the home page.
     const { card } = (await admin.get("/api/admin/share-card")).data;
     await admin.put("/api/admin/professional", { ...page, enabled: true, landing: "professional" });

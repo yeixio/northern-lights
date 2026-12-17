@@ -92,6 +92,10 @@ export interface ProfileSection extends Base {
   photo: string | null;
   cover: string | null;
   buttons: LinkButton[];
+  /** A short line under the place, like "Open to consulting and new roles". */
+  status?: string;
+  /** Show a "Download résumé" button (on the professional page). */
+  resume?: boolean;
 }
 export interface TimelineItem {
   title: string;
@@ -126,9 +130,29 @@ export interface ContactSection extends Base {
   form?: boolean;
 }
 
+export interface FeaturedItem {
+  image: string | null;
+  title: string;
+  body: string;
+  href?: string;
+}
+/** Picture cards for work to show off: projects, sites, talks, articles. */
+export interface FeaturedSection extends Base {
+  type: "featured";
+  heading: string;
+  intro: string;
+  items: FeaturedItem[];
+}
+/** A row of big numbers, like "25+ years" or "30 engineers led". */
+export interface StatsSection extends Base {
+  type: "stats";
+  heading: string;
+  items: { value: string; label: string }[];
+}
+
 export type Section =
   | HeroSection | TextSection | SplitSection | CardsSection | ImageSection | GallerySection | UpdatesSection | CtaSection
-  | ProfileSection | TimelineSection | SkillsSection | ContactSection;
+  | ProfileSection | TimelineSection | SkillsSection | ContactSection | FeaturedSection | StatsSection;
 export type SectionType = Section["type"];
 
 export interface HomePage {
@@ -158,6 +182,8 @@ export const SECTION_INFO: Record<SectionType, { name: string; blurb: string }> 
   timeline: { name: t("Experience"), blurb: t("Jobs, schools or awards, in order") },
   skills: { name: t("Skills"), blurb: t("What you're good at, as tags") },
   contact: { name: t("Contact details"), blurb: t("Email, phone and links") },
+  featured: { name: t("Featured"), blurb: t("Picture cards for projects, sites and talks") },
+  stats: { name: t("In numbers"), blurb: t("A few big numbers that stand out") },
 };
 
 export const newId = () => Math.random().toString(36).slice(2, 10);
@@ -188,15 +214,27 @@ export function newSection(type: SectionType): Section {
     case "cta":
       return { id, type, heading: t("Come say hello"), body: "", bg: "bold", buttons: [{ label: t("Get in touch"), href: "/login", style: "primary" }] };
     case "profile":
-      return { id, type, name: t("Your name"), headline: t("What you do"), location: "", photo: null, cover: null, buttons: [] };
+      return { id, type, name: t("Your name"), headline: t("What you do"), location: "", photo: null, cover: null, buttons: [], resume: true };
     case "timeline":
       return { id, type, heading: t("Experience"), kind: "work", width: "narrow", items: [newTimelineItem()] };
     case "skills":
       return { id, type, heading: t("Skills"), intro: "", width: "narrow", items: [{ title: t("A skill") }] };
     case "contact":
       return { id, type, heading: t("Get in touch"), body: "", email: "", phone: "", items: [], form: true, width: "narrow" };
+    case "featured":
+      return { id, type, heading: t("Featured"), intro: "", items: [newFeaturedItem(), newFeaturedItem()] };
+    case "stats":
+      return {
+        id, type, heading: "", bg: "muted", items: [
+          { value: "10+", label: t("Years of experience") },
+          { value: "25", label: t("Projects shipped") },
+          { value: "5", label: t("Teams led") },
+        ],
+      };
   }
 }
+
+export const newFeaturedItem = (): FeaturedItem => ({ image: null, title: t("Project name"), body: t("What it is and what you did."), href: "" });
 
 export const newTimelineItem = (): TimelineItem => ({ title: t("Role or degree"), org: t("Company or school"), place: "", dates: "", body: "" });
 
@@ -205,7 +243,7 @@ export function starterProfessional(s: SiteSettings | null, name?: string | null
   return [
     {
       id: "profile", type: "profile", name: name || s?.site_name || t("Your name"), headline: t("Your role, and what you're known for"),
-      location: "", photo: null, cover: null, buttons: [{ label: t("Get in touch"), href: "#contact", style: "primary" }],
+      location: "", photo: null, cover: null, buttons: [{ label: t("Get in touch"), href: "#contact", style: "primary" }], resume: true,
     },
     { id: "about", type: "text", heading: t("About"), body: t("A few sentences about your work, what you care about, and what you're looking for."), width: "narrow" },
     {

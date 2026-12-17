@@ -52,7 +52,9 @@ made up, and the photos are painted in code. Run it yourself with
   profile: profile card, about, experience, education, skills and contact
   details. Visitors switch between Personal and Professional at the top of the
   site, and the admin picks which one the site opens on. It can be filled from
-  LinkedIn's data export, read in the browser.
+  LinkedIn's data export, read in the browser. Featured picture cards, a row of
+  big numbers, an "Open to…" line, and a "Download résumé" button that turns
+  the page into a clean, printable résumé (save it as a PDF).
 - Languages: English, German and Spanish. An admin picks the site's language,
   each member can pick their own, and the phone app has its own setting. See
   [Languages](#languages) for adding one.

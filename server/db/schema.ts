@@ -152,6 +152,8 @@ export interface SiteSettingsTable {
   mail: string | null; // JSON, see mailSettingsSchema in server/mail.ts
   /** Who can join from the public page, see SIGNUP_MODES in server/routes/auth.ts. */
   signup_mode: Generated<"invite" | "request" | "open">;
+  /** 1 lets members who aren't admins send invitations. Off by default. */
+  members_can_invite: Generated<number>;
   /** JSON watermark and "no AI training" settings, see server/protection.ts. */
   image_protection: string | null;
   /** 1 when admins may connect AI assistants, see server/assistants.ts. */

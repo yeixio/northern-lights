@@ -685,6 +685,14 @@ export const migrations: Record<string, Migration> = {
       await db.updateTable("site_settings").set({ show_get_your_own: 1 }).execute();
     },
   },
+
+  "2026_12_18_029_members_can_invite": {
+    async up(db: Kysely<any>) {
+      // Off by default: only admins send invitations unless an admin lets members invite too.
+      await db.schema.alterTable("site_settings")
+        .addColumn("members_can_invite", "integer", (c) => c.notNull().defaultTo(0)).execute();
+    },
+  },
 };
 
 export const migrationProvider: MigrationProvider = {

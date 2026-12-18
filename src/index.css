@@ -176,6 +176,19 @@ body {
   @apply rounded-xl border border-ink-200 bg-surface shadow-sm;
 }
 
+/*
+ * On phones, iOS zooms the page in on any form field whose text is under 16px
+ * and leaves it zoomed, so the page sits off center and slides past its edges.
+ * Fields there use 16px text. Unlayered, so it wins over text-sm and text-xs.
+ */
+@media (pointer: coarse) {
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]),
+  textarea,
+  select {
+    font-size: 16px;
+  }
+}
+
 /* Inline editing on the home page */
 [contenteditable][data-placeholder]:empty::before {
   content: attr(data-placeholder);

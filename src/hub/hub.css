@@ -1,3 +1,9 @@
 /* The site's styles. The app is built from hub/, so Tailwind is told where its classes live. */
 @import "../index.css";
 @source "..";
+
+/* Nothing in the app may make it wider than the screen: on iOS that lets the whole view slide sideways. */
+html,
+body {
+  overflow-x: clip;
+}

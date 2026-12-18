@@ -1,7 +1,7 @@
 import { Fragment, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { Mention } from "../lib/types";
-import { URL_RE, linkedMedia } from "../lib/mediaLinks";
+import { URL_RE, linkedMedia, withoutShownLinks } from "../lib/mediaLinks";
 import LinkedMedia from "./LinkedMedia";
 import LinkCard from "./LinkCard";
 import type { Request } from "./ContentMenu";
@@ -29,7 +29,7 @@ export default function RichText({ text, mentions = [], personLink, className = 
   const urls = [...text.matchAll(URL_RE)].map((m) => m[0]);
   const card = previews && !shown.length ? urls.find((u) => /^https:\/\//i.test(u)) : undefined;
   // Words that are only the links shown below aren't repeated as text.
-  const rest = urls.length ? text.replace(URL_RE, (u) => (u === card || shown.some((m) => m.url === u) ? "" : u)).trim() : text;
+  const rest = urls.length ? withoutShownLinks(text, shown, card) : text;
   const onlyLinks = (shown.length > 0 || card !== undefined) && rest === "";
   const words = onlyLinks ? null : <Words text={text} mentions={mentions} personLink={personLink} className={className} />;
   if (!shown.length && !card) return words;

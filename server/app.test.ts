@@ -1694,10 +1694,10 @@ describe("admin", () => {
     assert.equal(site.logo_url, logo);
     assert.equal(site.footer_text, "Made up north");
     assert.equal(site.show_credit, false);
-    // "Get your own Northern Lights" on the join page is off until an admin turns it on.
-    assert.equal(site.show_get_your_own, false);
-    assert.equal((await admin.put("/api/admin/site", { show_get_your_own: true })).status, 200);
-    assert.equal((await anon.get("/api/public/site")).data.show_get_your_own, true);
+    // "Get your own Northern Lights" on the join page is on until an admin turns it off.
+    assert.equal(site.show_get_your_own, true);
+    assert.equal((await admin.put("/api/admin/site", { show_get_your_own: false })).status, 200);
+    assert.equal((await anon.get("/api/public/site")).data.show_get_your_own, false);
     // Fields that weren't sent stay as they were.
     assert.equal(site.site_name, "The Smiths");
     assert.equal(site.tagline, "Hi");

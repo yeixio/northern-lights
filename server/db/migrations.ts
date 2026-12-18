@@ -652,9 +652,9 @@ export const migrations: Record<string, Migration> = {
     async up(db: Kysely<any>) {
       // A short "What is Northern Lights?" panel on the join page and its thanks
       // screen, linking to yeix.io for people who want a site of their own. Off
-      // unless the site is hosted (NL_GET_YOUR_OWN=1) or an admin turns it on.
+      // by default since 028; an admin can turn it off in Site settings.
       await db.schema.alterTable("site_settings")
-        .addColumn("show_get_your_own", "integer", (c) => c.notNull().defaultTo(process.env.NL_GET_YOUR_OWN === "1" ? 1 : 0)).execute();
+        .addColumn("show_get_your_own", "integer", (c) => c.notNull().defaultTo(1)).execute();
     },
   },
   "2026_12_17_027_proxa": {
@@ -678,8 +678,15 @@ export const migrations: Record<string, Migration> = {
         .execute();
     },
   },
+  "2026_12_17_028_get_your_own_on": {
+    async up(db: Kysely<any>) {
+      // "Get your own Northern Lights" is on by default (Mike, 2026-12-17). Sites
+      // that ran 026 started with it off, before anyone could have chosen that.
+      await db.updateTable("site_settings").set({ show_get_your_own: 1 }).execute();
+    },
+  },
 
-  "2026_12_17_028_members_can_invite": {
+  "2026_12_18_029_members_can_invite": {
     async up(db: Kysely<any>) {
       // Off by default: only admins send invitations unless an admin lets members invite too.
       await db.schema.alterTable("site_settings")

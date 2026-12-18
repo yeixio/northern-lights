@@ -110,3 +110,17 @@ export function mediaThumb(m: MediaLink): string | null {
   }
   return null;
 }
+
+/**
+ * The words without the links that are shown in place: every link to one of
+ * the shown media (also a repeat of the same video), with a "#!" Facebook
+ * left after some of them.
+ */
+export function withoutShownLinks(text: string, shown: MediaLink[], alsoRemove?: string): string {
+  const srcs = new Set(shown.map((m) => m.src));
+  const re = new RegExp(`(?:${URL_RE.source})!*`, "g");
+  return text.replace(re, (piece) => {
+    const u = piece.replace(/!+$/, "");
+    return u === alsoRemove || srcs.has(mediaLink(u)?.src ?? "") ? "" : piece;
+  }).trim();
+}

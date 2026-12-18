@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { linkedMedia, mediaLink } from "./mediaLinks";
+import { linkedMedia, mediaLink, withoutShownLinks } from "./mediaLinks";
 
 test("gif and picture links from Facebook imports show as pictures", () => {
   const giphy = "https://media3.giphy.com/media/v1.Y2lkPTEyMGMw/9WXyFIDv2PyBq/100.gif";
@@ -37,4 +37,12 @@ test("ordinary links and http links stay links", () => {
 test("a post's media links: each once, at most four, trailing punctuation left off", () => {
   const text = "Look! https://e.com/1.gif, https://e.com/1.gif https://e.com/2.png https://e.com/3.png https://e.com/4.png https://e.com/5.png";
   assert.deepEqual(linkedMedia(text).map((m) => m.src), ["https://e.com/1.gif", "https://e.com/2.png", "https://e.com/3.png", "https://e.com/4.png"]);
+});
+
+test("words that only repeat one video, as Facebook kept them, have nothing left", () => {
+  const text = "http://www.youtube.com/watch?v=k0PduP7PXx0&feature=player_embedded#!\n\nhttp://www.youtube.com/watch?v=k0PduP7PXx0";
+  const shown = linkedMedia(text);
+  assert.equal(shown.length, 1);
+  assert.equal(withoutShownLinks(text, shown), "");
+  assert.equal(withoutShownLinks("Look https://e.com/1.gif and https://yeix.io/", linkedMedia("https://e.com/1.gif")), "Look  and https://yeix.io/");
 });

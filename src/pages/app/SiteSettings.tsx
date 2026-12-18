@@ -21,7 +21,7 @@ const pick = (s: Settings): Details => ({
   contact_email: s.contact_email,
   footer_text: s.footer_text,
   show_credit: s.show_credit,
-  show_get_your_own: s.show_get_your_own ?? false,
+  show_get_your_own: s.show_get_your_own ?? true,
   language: s.language ?? null,
   signup_mode: s.signup_mode ?? "invite",
   members_can_invite: s.members_can_invite ?? false,
@@ -169,7 +169,7 @@ export default function SiteSettings() {
               <Toggle
                 label={t("Show \"Get your own Northern Lights\" on the join page")}
                 hint={t("A short note under the join form, and after someone asks to join, on what Northern Lights is and how to get a site like this.")}
-                checked={form.show_get_your_own ?? false}
+                checked={form.show_get_your_own ?? true}
                 onChange={(show_get_your_own) => set({ show_get_your_own })}
               />
             </section>

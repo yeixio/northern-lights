@@ -333,6 +333,8 @@ const de: Dictionary = {
   "No sites yet.": "Noch keine Seiten.",
   "Push notifications are for the Northern Lights app": "Push-Mitteilungen gibt es nur in der Northern Lights App",
   "This site doesn't send push notifications": "Diese Seite verschickt keine Push-Mitteilungen",
+  "Notifications on this phone": "Mitteilungen auf diesem Handy",
+  "Notifications are off for this app in your phone's settings.": "Mitteilungen sind für diese App in den Einstellungen deines Handys ausgeschaltet.",
   "Signed out. <0>Sign in again</0>": "Abgemeldet. <0>Wieder anmelden</0>",
   "Delete my account on this site": "Mein Konto auf dieser Seite löschen",
   "Run by <0/>": "Betrieben von <0/>",

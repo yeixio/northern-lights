@@ -117,5 +117,6 @@ class AppViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(SecureStorePlugin())
         bridge?.registerPluginInstance(ScreenGuardPlugin())
         bridge?.registerPluginInstance(BackgroundUploadPlugin())
+        bridge?.registerPluginInstance(PushPlugin())
     }
 }

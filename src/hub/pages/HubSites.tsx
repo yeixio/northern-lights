@@ -5,6 +5,7 @@ import { useSummaries } from "../inbox";
 import { SiteLogo } from "../SiteBadge";
 import { call, forgetSite, removeSite, useSites, type Site } from "../sites";
 import { managedSites } from "./HubAdmin";
+import { pushAvailable, pushOn, setSitePush, sitePushes, usePushState } from "../push";
 import DeleteAccount from "../../components/DeleteAccount";
 import { Modal } from "../../components/ui";
 import { displayName } from "../../lib/types";
@@ -18,6 +19,7 @@ export default function HubSites() {
   const { summaries } = useSummaries(sites.filter((s) => !s.signedOut));
   const [deleting, setDeleting] = useState<Site | null>(null);
   const managed = new Set(managedSites(sites).map((s) => s.url));
+  const push = usePushState();
 
 
   async function deleteAccount(site: Site, password: string, keep_posts: boolean) {
@@ -60,6 +62,15 @@ export default function HubSites() {
                   : news && <div className="text-sm text-primary-700">{news}</div>}
                 {managed.has(site.url) && (
                   <Link to={`/admin?site=${encodeURIComponent(site.url)}`} className="flex w-fit items-center gap-1 text-sm font-medium text-primary-700 hover:underline"><Shield size={14} /> {t("Admin")}</Link>
+                )}
+                {!site.signedOut && pushAvailable() && sitePushes(site) && (
+                  <label className="mt-1 flex w-fit items-center gap-2 text-sm text-ink-600">
+                    <input type="checkbox" checked={pushOn(push, site)} onChange={(e) => void setSitePush(site, e.target.checked)} />
+                    {t("Notifications on this phone")}
+                  </label>
+                )}
+                {!site.signedOut && push.denied && pushAvailable() && sitePushes(site) && (
+                  <div className="text-xs text-ink-500">{t("Notifications are off for this app in your phone's settings.")}</div>
                 )}
                 {!site.signedOut && (
                   <button className="text-xs text-ink-500 underline hover:text-rose-600" onClick={() => setDeleting(site)}>{t("Delete my account on this site")}</button>

@@ -75,3 +75,50 @@ The relay's API:
 
 yeix.io runs it beside app.yeix.io (yeixio/yeix.io,
 `k8s/overlays/prod/northern-lights-push.yaml`).
+
+## In the apps
+
+The app asks to show notifications once a site that sends them is added,
+then turns them on for each such site (`src/hub/push.ts`). Each site can be
+turned off on the Sites tab. Tapping a notification opens its post or
+conversation.
+
+- **iPhone:** `mobile/ios/App/App/PushPlugin.swift` gets the APNs token and
+  keeps each site's key in a Keychain group shared with the notification
+  service extension (`mobile/ios/App/NotificationService`), which opens each
+  push before iOS shows it. Store builds turn on Push Notifications for the
+  App ID and make a profile for the extension
+  (`com.yeix.northernlights.notifications`) through the App Store Connect API.
+- **Android:** `PushService.java` receives Firebase's data-only messages,
+  opens them with the key from `PushKeys.java` (kept encrypted with an
+  Android Keystore key) and shows them. Store builds need the Firebase app
+  config, `google-services.json`, in the repository variable
+  `FIREBASE_GOOGLE_SERVICES_JSON`; without it the app builds and works, with
+  no pushes.
+
+## Setting it up for the store apps
+
+1. **Apple push key.** In the Apple Developer account, Certificates, IDs &
+   Profiles → Keys → +, name it "Northern Lights push", tick Apple Push
+   Notifications service (APNs), choose Sandbox & Production, and download
+   the `.p8` (it can only be downloaded once). Note its Key ID and the Team
+   ID (top right).
+2. **Firebase.** In the Firebase console, add a project (Analytics not
+   needed), then add an Android app with package name
+   `com.yeix.northernlights` and download `google-services.json`. Then
+   Project settings → Service accounts → Generate new private key, which
+   downloads the service account JSON the relay uses.
+3. **The relay's secret**, from a terminal with access to the cluster:
+   ```
+   kubectl -n yeix-io-prod create secret generic northern-lights-push \
+     --from-literal=relay-secret="$(openssl rand -base64 32)" \
+     --from-literal=apns-key-id=<Key ID> \
+     --from-literal=apns-team-id=<Team ID> \
+     --from-file=apns-key=AuthKey_<Key ID>.p8 \
+     --from-file=fcm-service-account=<service account>.json
+   ```
+4. **The Android app config:** GitHub → yeixio/northern-lights → Settings →
+   Secrets and variables → Actions → Variables → New repository variable
+   `FIREBASE_GOOGLE_SERVICES_JSON`, with the whole of `google-services.json`.
+5. Merge the relay's deployment (yeixio/yeix.io), check
+   `https://app.yeix.io/push/v1` lists both platforms, and release the app.

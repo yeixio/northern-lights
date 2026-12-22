@@ -331,6 +331,8 @@ const es: Dictionary = {
   "Nothing found for “{0}”.": "No se encontró nada para «{0}».",
   "Posts": "Publicaciones",
   "No sites yet.": "Aún no hay sitios.",
+  "Push notifications are for the Northern Lights app": "Las notificaciones push son para la app Northern Lights",
+  "This site doesn't send push notifications": "Este sitio no envía notificaciones push",
   "Signed out. <0>Sign in again</0>": "Sesión cerrada. <0>Volver a iniciar sesión</0>",
   "Delete my account on this site": "Eliminar mi cuenta en este sitio",
   "Run by <0/>": "Lo lleva <0/>",

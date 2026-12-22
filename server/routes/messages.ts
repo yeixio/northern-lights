@@ -5,6 +5,7 @@ import { z } from "zod";
 import { requireUser, type AppEnv } from "../auth.js";
 import { newId, now } from "../db/index.js";
 import { publish } from "../events.js";
+import { pushTitle, pushTo } from "../push.js";
 import { bool } from "../serialize.js";
 import { fileUrlSchema as fileUrl } from "../signing.js";
 import type { MessagesTable } from "../db/schema.js";
@@ -92,6 +93,10 @@ export const messageRoutes = new Hono<AppEnv>()
     publish({ type: "messages", userIds: [user.id, recipient.id] });
     const from = user.display_name || `${user.first_name} ${user.last_name}`.trim();
     void emailActivity(db, recipient.id, siteUrl(c), `${from} sent you a message`, `/app/messages/${user.id}`);
+    void pushTo(db, siteUrl(c), recipient.id, {
+      title: await pushTitle(db, from), body: body.content || (body.media_urls.length > 1 ? "Sent photos" : "Sent a photo"),
+      path: `/app/messages/${user.id}`, tag: `dm:${user.id}`,
+    });
     return c.json({ ok: true }, 201);
   })
 

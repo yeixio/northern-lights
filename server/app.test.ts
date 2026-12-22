@@ -1,6 +1,7 @@
 // End-to-end API tests. Runs against in-memory SQLite by default; set
 // TEST_DATABASE_URL=postgres://... to run the same suite on Postgres.
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -106,7 +107,7 @@ let friendId = "";
 
 before(async () => {
   // Start from an empty database when reusing a Postgres test db.
-  for (const t of ["outings", "proxa_codes", "secret_envelopes", "secret_chats", "e2e_prekeys", "e2e_devices", "circles", "reminders_sent", "events", "invite_links", "chat_groups", "notifications", "reports", "hidden_posts", "blocks", "imports", "media", "albums", "messages", "reactions", "comments", "posts", "files",
+  for (const t of ["push_devices", "outings", "proxa_codes", "secret_envelopes", "secret_chats", "e2e_prekeys", "e2e_devices", "circles", "reminders_sent", "events", "invite_links", "chat_groups", "notifications", "reports", "hidden_posts", "blocks", "imports", "media", "albums", "messages", "reactions", "comments", "posts", "files",
     "password_resets", "invitations", "pairing_codes", "sessions", "users"] as const) {
     await db.deleteFrom(t).execute();
   }
@@ -1212,6 +1213,74 @@ describe("the Northern Lights app", () => {
     assert.equal((await admin.del(`/api/me/devices/${mine.id}`)).status, 404);
     assert.equal((await friend.del(`/api/me/devices/${mine.id}`)).status, 200);
     assert.equal((await tablet.get("/api/posts")).status, 401);
+  });
+
+  test("phones get sealed push notifications through the relay", async () => {
+    const { createRelay } = await import("./relay/relay.js");
+    const { openPush } = await import("./push.js");
+    const sent: { payload: string; collapse?: string }[] = [];
+    const relay = createRelay({ key: crypto.randomBytes(32), senders: { ios: async (p) => { sent.push(p); return "sent"; } } });
+    const server = serve({ fetch: relay.fetch, port: 0, hostname: "127.0.0.1" });
+    await new Promise((r) => server.once("listening", r));
+    const before = config.pushRelayUrl;
+    config.pushRelayUrl = `http://127.0.0.1:${(server.address() as import("node:net").AddressInfo).port}/push`;
+    const settle = () => new Promise((r) => setTimeout(r, 150));
+    try {
+      const info = await (await app.request("/.well-known/northern-lights", { headers: appOrigin })).json() as any;
+      assert.ok(info.features.includes("push"));
+      assert.equal(info.push_relay, config.pushRelayUrl);
+
+      // Paired rather than signed in with a password, which has its own limit.
+      const { code } = (await friend.post("/api/app/pairing")).data;
+      const phone = device((await device("x").post("/api/app/pair", { code, device_name: "Pushy" })).data.token);
+      const reg = await (await fetch(`${config.pushRelayUrl}/v1/register`, {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ platform: "ios", token: "f".repeat(64) }),
+      })).json() as { handle: string };
+      const key = crypto.randomBytes(32);
+      const turnOn = { handle: reg.handle, key_id: "kid-12345678", key: key.toString("base64") };
+      // Only the app turns pushes on, never a browser.
+      assert.equal((await friend.put("/api/app/push", turnOn)).status, 400);
+      assert.equal((await phone.put("/api/app/push", { ...turnOn, key: "c2hvcnQ=" })).status, 400);
+      assert.equal((await phone.put("/api/app/push", turnOn)).status, 200);
+      assert.equal((await phone.get("/api/app/push")).data.on, true);
+
+      const adminId = (await admin.get("/api/auth/session")).data.user.id;
+      await admin.post("/api/messages", { recipient_id: friendId, content: "Dinner on Sunday?" });
+      await settle();
+      assert.equal(sent.length, 1);
+      assert.ok(sent[0].payload.startsWith("kid-12345678."));
+      assert.ok(!sent[0].payload.includes("Dinner"));
+      const opened = openPush(sent[0].payload, key);
+      assert.equal(opened.b, "Dinner on Sunday?");
+      assert.match(String(opened.t), /^Ada/);
+      assert.equal(opened.u, `/app/messages/${adminId}`);
+      assert.ok(sent[0].collapse && !sent[0].collapse.includes(adminId));
+
+      // A comment on their post buzzes too; a like only waits on the Notifications page.
+      const post = await friend.post("/api/posts", { content: "Push test post" });
+      assert.equal((await admin.post(`/api/posts/${post.data.id}/like`)).status, 200);
+      await settle();
+      assert.equal(sent.length, 1);
+      await admin.post(`/api/posts/${post.data.id}/comments`, { content: "Looks great" });
+      await settle();
+      assert.equal(sent.length, 2);
+      const comment = openPush(sent[1].payload, key);
+      assert.match(String(comment.b), /commented on your post: Looks great/);
+      assert.equal(comment.u, `/app/posts/${post.data.id}`);
+
+      // Turned off, or signed out: no more pushes, and nothing kept.
+      assert.equal((await phone.del("/api/app/push")).data.on, false);
+      await admin.post("/api/messages", { recipient_id: friendId, content: "Still there?" });
+      await settle();
+      assert.equal(sent.length, 2);
+      await phone.put("/api/app/push", turnOn);
+      await phone.post("/api/auth/logout");
+      assert.equal((await db.selectFrom("push_devices").selectAll().execute()).length, 0);
+      await friend.del(`/api/posts/${post.data.id}`);
+    } finally {
+      config.pushRelayUrl = before;
+      server.close();
+    }
   });
 
   test("signing out of the app ends only that device", async () => {

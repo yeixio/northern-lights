@@ -39,6 +39,19 @@ export interface SessionsTable {
   last_used_at: string | null;
 }
 
+/** A phone that gets push notifications, tied to the app's sign-in (server/push.ts). */
+export interface PushDevicesTable {
+  session_id: string;
+  user_id: string;
+  /** From the push relay; only the relay can turn it into the phone's push token. */
+  handle: string;
+  /** The phone's id for `key`, sent with each push so it knows which key opens it. */
+  key_id: string;
+  /** AES-256-GCM key, base64, that only this site and the phone have. */
+  key: string;
+  created_at: string;
+}
+
 /** One-time codes shown as a QR on the website so the app can sign in. */
 export interface PairingCodesTable {
   code_hash: string;
@@ -411,6 +424,7 @@ export interface SecretEnvelopesTable {
 export interface Database {
   users: UsersTable;
   sessions: SessionsTable;
+  push_devices: PushDevicesTable;
   pairing_codes: PairingCodesTable;
   proxa_codes: ProxaCodesTable;
   outings: OutingsTable;

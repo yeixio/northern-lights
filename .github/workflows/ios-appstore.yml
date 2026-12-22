@@ -48,7 +48,7 @@ jobs:
     outputs:
       build: ${{ steps.build.outputs.number }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Select the newest Xcode
         run: |
           set -euo pipefail

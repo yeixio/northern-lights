@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { MapPin } from "lucide-react";
+import { MapPin, Radio } from "lucide-react";
 import { api } from "../lib/api";
 import { locale, t } from "../lib/i18n";
 import { useLive } from "../lib/live";
@@ -37,6 +37,7 @@ export default function OutNow() {
   }, [list, load]);
 
   if (!list.length) return null;
+  const others = list.some((o) => !o.mine);
   return (
     <section className="card p-4" aria-label={t("Out now")}>
       <h2 className="mb-2 text-sm font-semibold text-ink-600">{t("Out now")}</h2>
@@ -57,6 +58,18 @@ export default function OutNow() {
           </li>
         ))}
       </ul>
+      {others && (
+        <p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-ink-100 pt-3 text-sm">
+          {/* Opens Proxa on a phone that has it. Going Live there shows people nearby, so you can find them. */}
+          <a href="proxa://" className="inline-flex items-center gap-1 font-medium text-primary-700 hover:underline">
+            <Radio size={14} className="shrink-0" />{t("Open Proxa")}
+          </a>
+          <span className="text-xs text-ink-500">
+            {t("Going there too? Go Live in Proxa to find them.")}{" "}
+            <a href="https://yeix.io/proxa" target="_blank" rel="noopener noreferrer" className="hover:underline">{t("Get Proxa")}</a>
+          </span>
+        </p>
+      )}
     </section>
   );
 }

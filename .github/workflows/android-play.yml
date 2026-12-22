@@ -69,6 +69,9 @@ jobs:
           ANDROID_UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
           ANDROID_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
           PLAY_SERVICE_ACCOUNT_JSON_CONTENT: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          # The Firebase app config for push notifications (docs/push.md). Not a
+          # secret, but kept out of the public repo; without it the app has no pushes.
+          FIREBASE_GOOGLE_SERVICES_JSON: ${{ vars.FIREBASE_GOOGLE_SERVICES_JSON }}
           PLAY_TRACK: ${{ inputs.track || 'internal' }}
           PLAY_RELEASE_STATUS: ${{ vars.PLAY_RELEASE_STATUS || 'completed' }}
         run: |
@@ -89,6 +92,11 @@ jobs:
             exit 1
           fi
 
+          if [ -n "${FIREBASE_GOOGLE_SERVICES_JSON:-}" ]; then
+            printf '%s' "$FIREBASE_GOOGLE_SERVICES_JSON" > mobile/android/app/google-services.json
+          else
+            echo "::warning title=No push notifications::The FIREBASE_GOOGLE_SERVICES_JSON variable isn't set, so this build can't get push notifications (docs/push.md)."
+          fi
           export ANDROID_UPLOAD_KEYSTORE="$RUNNER_TEMP/upload.jks"
           echo "$ANDROID_UPLOAD_KEYSTORE_BASE64" | base64 --decode > "$ANDROID_UPLOAD_KEYSTORE"
           if [ -n "$PLAY_SERVICE_ACCOUNT_JSON_CONTENT" ]; then

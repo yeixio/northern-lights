@@ -20,6 +20,8 @@ export interface SiteInfo {
   contact_email?: string | null;
   logo_url: string | null;
   theme: { preset: string; primary: string | null };
+  /** The push relay the site sends through (docs/push.md); missing on older sites. */
+  push_relay?: string | null;
 }
 
 export interface Site {
@@ -81,6 +83,7 @@ export async function removeSite(site: Site) {
   await call(site, "POST", "/api/auth/logout").catch(() => undefined);
   // Secret chats on this site end with the sign-in.
   await import("./secret").then((m) => m.forgetSecretChats(site)).catch(() => undefined);
+  await import("./push").then((m) => m.forgetSitePush(site)).catch(() => undefined);
   write(sites.filter((s) => s.url !== site.url));
 }
 
@@ -179,7 +182,7 @@ export async function refreshSites() {
       call<{ user: Profile | null }>(site, "GET", "/api/auth/session").catch(() => null),
     ]);
     const change: Partial<Site> = {};
-    if (info && info.features.join() !== site.info.features.join()) change.info = { ...info, url: site.url };
+    if (info && (info.features.join() !== site.info.features.join() || info.push_relay !== site.info.push_relay)) change.info = { ...info, url: site.url };
     const user = session?.user;
     if (user && (user.is_admin !== site.user.is_admin || user.is_active !== site.user.is_active)) {
       change.user = { ...site.user, is_admin: user.is_admin, is_active: user.is_active };

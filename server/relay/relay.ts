@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { Hono } from "hono";
+import { cors } from "hono/cors";
 import { z } from "zod";
 import { openHandle, sealHandle, type Platform } from "./handles.js";
 import type { Sender } from "./senders.js";
@@ -67,6 +68,9 @@ export function createRelay(o: RelayOptions) {
     if (!addressLimit(address((n) => c.req.header(n)))) return c.json({ error: "Too many requests" }, 429);
     await next();
   });
+
+  // The app registers from its web view (another origin); nothing here uses cookies.
+  app.use("/v1/register", cors({ origin: "*", allowMethods: ["POST"], allowHeaders: ["content-type"], maxAge: 86_400 }));
 
   app.get("/healthz", (c) => c.text("ok"));
 

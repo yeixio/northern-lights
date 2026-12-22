@@ -6,4 +6,5 @@
     <string name="custom_url_scheme">com.yeix.northernlights</string>
     <string name="uploads_channel">Uploads</string>
     <string name="uploading">Uploading photos and videos</string>
+    <string name="push_channel">Messages and activity</string>
 </resources>

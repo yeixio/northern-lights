@@ -3,7 +3,9 @@
 the App Store Connect API, so CI needs no per-app profile secret.
 From yeixio/prox scripts/build/fetch-ios-profile.py.
 
-It finds the profile for APPSTORE_BUNDLE_ID (default com.yeix.northernlights) that
+It turns on the App ID capabilities in APPSTORE_CAPABILITIES (comma
+separated, such as PUSH_NOTIFICATIONS), then finds the profile for
+APPSTORE_BUNDLE_ID (default com.yeix.northernlights) that
 includes the distribution certificate in DISTRIBUTION_P12 and writes it to
 the path given as the only argument. With none, it registers the bundle ID
 if needed and creates one. The API key (ASC_API_KEY_ID, ASC_API_ISSUER_ID,
@@ -63,6 +65,28 @@ def bundle_id_resource(token: str, identifier: str) -> str:
     return created["data"]["id"]
 
 
+def ensure_capabilities(token: str, bundle: str, wanted: list[str]) -> bool:
+    """Turns on the App ID capabilities the app needs (such as
+    PUSH_NOTIFICATIONS). Answers True when one was added, since profiles made
+    before then don't carry it."""
+    have = {item["attributes"]["capabilityType"]
+            for item in asc.api(token, "GET", f"/v1/bundleIds/{bundle}/bundleIdCapabilities?limit=200").get("data", [])}
+    added = False
+    for capability in wanted:
+        if capability in have:
+            continue
+        print(f"Turning on {capability} for the App ID")
+        asc.api(token, "POST", "/v1/bundleIdCapabilities", {
+            "data": {
+                "type": "bundleIdCapabilities",
+                "attributes": {"capabilityType": capability},
+                "relationships": {"bundleId": {"data": {"type": "bundleIds", "id": bundle}}},
+            }
+        })
+        added = True
+    return added
+
+
 def certificate_resource(token: str, serial: str) -> str:
     query = urllib.parse.urlencode({"filter[certificateType]": "DISTRIBUTION,IOS_DISTRIBUTION", "limit": 200})
     for item in asc.api(token, "GET", "/v1/certificates?" + query).get("data", []):
@@ -116,7 +140,10 @@ def main() -> None:
     token = asc.jwt()
     bundle = bundle_id_resource(token, identifier)
     certificate = certificate_resource(token, certificate_serial(os.environ["DISTRIBUTION_P12"], os.environ["DISTRIBUTION_P12_PASSWORD"]))
-    content = existing_profile(token, bundle, certificate)
+    # APPSTORE_CAPABILITIES: e.g. PUSH_NOTIFICATIONS for the app itself.
+    wanted = [c.strip() for c in (os.environ.get("APPSTORE_CAPABILITIES") or "").split(",") if c.strip()]
+    added = ensure_capabilities(token, bundle, wanted) if wanted else False
+    content = None if added else existing_profile(token, bundle, certificate)
     if content is None:
         remove_invalid_profiles(token, bundle)
         print(f"Creating an App Store profile for {identifier}")

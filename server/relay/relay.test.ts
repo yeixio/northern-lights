@@ -47,6 +47,9 @@ describe("push relay", () => {
     assert.equal((await post(app, "/push/v1/register", { platform: "android", token: "b".repeat(100) })).status, 503);
     assert.deepEqual(await (await app.request("/push/v1")).json(), { software: "northern-lights-push-relay", platforms: ["ios"] });
     assert.equal(await (await app.request("/push/healthz")).text(), "ok");
+    // The app's web view registers from its own origin.
+    const pre = await app.request("/push/v1/register", { method: "OPTIONS", headers: { origin: "capacitor://localhost", "access-control-request-method": "POST" } });
+    assert.equal(pre.headers.get("access-control-allow-origin"), "*");
   });
 
   test("refuses bad requests, unknown handles, and too many pushes", async () => {

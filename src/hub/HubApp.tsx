@@ -6,6 +6,7 @@ import { applyTheme, DEFAULT_THEME, resolveTheme } from "../lib/theme";
 import { useSummaries } from "./inbox";
 import { linkPath } from "./links";
 import { isNative } from "./native";
+import { onPushOpen, syncPush } from "./push";
 import AddSite from "./pages/AddSite";
 import HubFeed from "./pages/HubFeed";
 import HubMessages from "./pages/HubMessages";
@@ -48,6 +49,14 @@ function useAppLinks() {
   }, [navigate]);
 }
 
+/** Push notifications: turned on for each site that sends them, and a tap opens its page. */
+function usePush(sites: ReturnType<typeof useSites>) {
+  const navigate = useNavigate();
+  useEffect(() => onPushOpen((to) => navigate(to)), [navigate]);
+  const signedIn = sites.filter((s) => !s.signedOut).map((s) => `${s.url} ${s.info.push_relay ?? ""}`).join();
+  useEffect(() => void syncPush(), [signedIn]);
+}
+
 /** A new link remounts the page, so a second QR code is read like the first. */
 function AddRoute() {
   return <AddSite key={useLocation().key} />;
@@ -67,6 +76,7 @@ function Layout() {
   const { unreadMessages, unreadNotifications } = useSummaries(sites.filter((s) => !s.signedOut));
   const { pathname, search } = useLocation();
   useAppLinks();
+  usePush(sites);
   useEffect(() => void refreshSites(), []);
   const nav = [
     { to: "/", label: t("Feed"), icon: Home, end: true },

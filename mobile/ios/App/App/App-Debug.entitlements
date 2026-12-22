@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>aps-environment</key>
+	<string>development</string>
+	<key>keychain-access-groups</key>
+	<array>
+		<!-- The app's own group first, so the Keychain items it already has stay where they are. -->
+		<string>$(AppIdentifierPrefix)com.yeix.northernlights</string>
+		<string>$(AppIdentifierPrefix)com.yeix.northernlights.push</string>
+	</array>
+</dict>
+</plist>

@@ -70,7 +70,7 @@ def ensure_capabilities(token: str, bundle: str, wanted: list[str]) -> bool:
     PUSH_NOTIFICATIONS). Answers True when one was added, since profiles made
     before then don't carry it."""
     have = {item["attributes"]["capabilityType"]
-            for item in asc.api(token, "GET", f"/v1/bundleIds/{bundle}/bundleIdCapabilities?limit=200").get("data", [])}
+            for item in asc.api(token, "GET", f"/v1/bundleIds/{bundle}/bundleIdCapabilities").get("data", [])}
     added = False
     for capability in wanted:
         if capability in have:

@@ -2,6 +2,7 @@ import { newId, now, type DB } from "./db/index.js";
 import type { NotificationsTable } from "./db/schema.js";
 import { publish } from "./events.js";
 import { sendMail, siteMailSettings } from "./mail.js";
+import { pushTitle, pushTo } from "./push.js";
 
 // Notifications: a list each member sees on the site and in the app, plus an
 // optional email for those who turned it on. An email is sent at most once
@@ -30,6 +31,9 @@ const SUMMARY: Record<NotificationsTable["kind"], string> = {
   report: "reported something for admins to review",
   out: "is out and about",
 };
+
+/** Kinds whose text (a comment, an event's title, a place) is worth showing in a push. */
+const QUOTED = new Set<NotificationsTable["kind"]>(["comment", "also_commented", "reply", "mention", "event", "event_reminder", "out"]);
 
 /**
  * Emails a member about new activity when they asked for that and the site
@@ -69,8 +73,16 @@ export async function notify(db: DB, siteUrl: string, n: {
     text: short(n.text ?? ""), read: 0, created_at: now(),
   }).execute();
   publish({ type: "notifications", userIds: [n.userId] });
+  const actor = await db.selectFrom("users").select(["first_name", "last_name", "display_name"]).where("id", "=", n.actorId).executeTakeFirst();
+  if (!actor) return;
+  const line = `${name(actor)} ${SUMMARY[n.kind]}`;
+  const path = n.postId ? `/app/posts/${n.postId}` : n.kind.startsWith("event") ? "/app/events" : "/app/notifications";
+  // Likes are too frequent to buzz a phone for; they wait on the Notifications page.
+  if (n.kind !== "like") {
+    const said = n.text && QUOTED.has(n.kind) ? `: ${n.text}` : "";
+    void pushTo(db, siteUrl, n.userId, { title: await pushTitle(db, name(actor)), body: `${SUMMARY[n.kind]}${said}`, path, tag: n.postId ? `post:${n.postId}` : undefined });
+  }
   // Likes are too frequent for email; reports have their own; "out" ends within hours and shouldn't linger in an inbox.
   if (n.kind === "like" || n.kind === "report" || n.kind === "out") return;
-  const actor = await db.selectFrom("users").select(["first_name", "last_name", "display_name"]).where("id", "=", n.actorId).executeTakeFirst();
-  if (actor) void emailActivity(db, n.userId, siteUrl, `${name(actor)} ${SUMMARY[n.kind]}`, n.postId ? `/app/posts/${n.postId}` : n.kind.startsWith("event") ? "/app/events" : "/app/notifications");
+  void emailActivity(db, n.userId, siteUrl, line, path);
 }

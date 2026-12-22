@@ -693,6 +693,22 @@ export const migrations: Record<string, Migration> = {
         .addColumn("members_can_invite", "integer", (c) => c.notNull().defaultTo(0)).execute();
     },
   },
+
+  "2026_12_22_030_push_devices": {
+    async up(db: Kysely<any>) {
+      // Phones that get push notifications (server/push.ts). Signing the app out ends its pushes too.
+      await db.schema
+        .createTable("push_devices")
+        .addColumn("session_id", "text", (c) => c.primaryKey().references("sessions.id").onDelete("cascade"))
+        .addColumn("user_id", "text", (c) => c.notNull().references("users.id").onDelete("cascade"))
+        .addColumn("handle", "text", (c) => c.notNull())
+        .addColumn("key_id", "text", (c) => c.notNull())
+        .addColumn("key", "text", (c) => c.notNull())
+        .addColumn("created_at", "text", (c) => c.notNull())
+        .execute();
+      await db.schema.createIndex("push_devices_user_idx").on("push_devices").column("user_id").execute();
+    },
+  },
 };
 
 export const migrationProvider: MigrationProvider = {

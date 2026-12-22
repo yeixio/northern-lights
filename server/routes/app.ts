@@ -12,6 +12,7 @@ import { unreadGroupMessages } from "./groups.js";
 import { circlesOf } from "./circles.js";
 import { passTwoStep } from "./twostep.js";
 import { alertSignIn } from "../devices.js";
+import { pushRelay } from "../push.js";
 import { blockedBy } from "./moderation.js";
 import { endOuting } from "./proxa.js";
 import { acceptInvite, acceptSchema, checkLogin, loginSchema } from "./auth.js";
@@ -37,7 +38,9 @@ export async function instanceInfo(c: Context<AppEnv>) {
   return {
     software: "northern-lights",
     api: APP_API_VERSION,
-    features: FEATURES,
+    features: pushRelay() ? [...FEATURES, "push"] : FEATURES,
+    /** The relay this site sends pushes through (docs/push.md); the app only turns push on when it uses the same one. */
+    push_relay: pushRelay(),
     url: origin,
     name: s.site_name,
     tagline: s.tagline,
@@ -61,6 +64,14 @@ async function devices(db: DB, userId: string, current: string | null) {
     .where("user_id", "=", userId).where("kind", "in", ["device", "proxa"]).where("expires_at", ">", now())
     .orderBy("last_used_at", "desc").execute();
   return rows.map((r) => ({ ...r, current: r.id === current }));
+}
+
+/** The app's own sign-in: push is for phones, not for a browser's cookie. */
+function appSession(c: Context<AppEnv>) {
+  requireUser(c);
+  const session = c.get("sessionId");
+  if (!c.get("viaDevice") || !session) throw new HTTPException(400, { message: "Push notifications are for the Northern Lights app" });
+  return session;
 }
 
 export const appRoutes = new Hono<AppEnv>()
@@ -147,6 +158,39 @@ export const appRoutes = new Hono<AppEnv>()
       new_comments_on_my_posts: count(comments),
       new_likes_on_my_posts: count(likes),
     });
+  })
+
+  // ---- push notifications (server/push.ts, docs/push.md) ---------------------
+
+  // Whether this phone gets pushes from this site.
+  .get("/app/push", async (c) => {
+    const session = appSession(c);
+    const row = await c.get("db").selectFrom("push_devices").select("created_at").where("session_id", "=", session).executeTakeFirst();
+    return c.json({ on: Boolean(row), relay: pushRelay() });
+  })
+
+  // Turns pushes on for this phone, or updates its handle and key.
+  .put("/app/push", async (c) => {
+    const session = appSession(c);
+    const user = requireUser(c);
+    if (!pushRelay()) throw new HTTPException(404, { message: "This site doesn't send push notifications" });
+    const body = z.object({
+      handle: z.string().min(10).max(8192),
+      key_id: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/),
+      key: z.string().refine((k) => Buffer.from(k, "base64").length === 32, "key must be 32 bytes, base64"),
+    }).parse(await c.req.json());
+    const db = c.get("db");
+    await db.deleteFrom("push_devices").where("session_id", "=", session).execute();
+    await db.insertInto("push_devices").values({
+      session_id: session, user_id: user.id, handle: body.handle, key_id: body.key_id, key: body.key, created_at: now(),
+    }).execute();
+    return c.json({ on: true });
+  })
+
+  .delete("/app/push", async (c) => {
+    const session = appSession(c);
+    await c.get("db").deleteFrom("push_devices").where("session_id", "=", session).execute();
+    return c.json({ on: false });
   })
 
   // "Your devices": every app signed in to this account, with a way to remove one.

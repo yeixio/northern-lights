@@ -5,6 +5,7 @@ import { rateLimit, requireUser, type AppEnv } from "../auth.js";
 import { newId, now, type DB } from "../db/index.js";
 import { publish } from "../events.js";
 import { emailActivity } from "../notify.js";
+import { pushTitle, pushTo } from "../push.js";
 import { config } from "../config.js";
 import { spoolBody } from "../multipart.js";
 import type { Storage } from "../storage.js";
@@ -143,6 +144,17 @@ async function activeChat(db: DB, chatId: string, deviceId: string) {
   if (!chat.peer_device) throw new HTTPException(409, { message: "Waiting for them to accept" });
   const mine = chat.initiator_device === deviceId;
   return { chat, otherDevice: mine ? chat.peer_device : chat.initiator_device, otherUser: mine ? chat.peer_id : chat.initiator_id };
+}
+
+
+/**
+ * A push about a secret chat goes only to the devices that hold it, and never
+ * says what was written: the site can't read it either.
+ */
+async function pushSecret(db: DB, url: string, userId: string, deviceIds: string[], from: string, what: string, chatId: string) {
+  const sessions = deviceIds.length === 0 ? [] : (await db.selectFrom("e2e_devices").select("session_id")
+    .where("id", "in", deviceIds).where("user_id", "=", userId).execute()).map((d) => d.session_id);
+  await pushTo(db, url, userId, { title: await pushTitle(db, from), body: what, path: `/app/messages/s/${chatId}`, tag: `secret:${chatId}` }, sessions);
 }
 
 export const secretRoutes = (storage: Storage) => new Hono<AppEnv>()
@@ -311,6 +323,7 @@ export const secretRoutes = (storage: Storage) => new Hono<AppEnv>()
     notify([peer.id]);
     const from = user.display_name || `${user.first_name} ${user.last_name}`.trim();
     void emailActivity(db, peer.id, siteUrl(c), `${from} wants to start a secret chat with you`, "/app/messages");
+    void pushSecret(db, siteUrl(c), peer.id, body.offers.map((o) => o.device_id), from, "wants to start a secret chat with you", body.id);
     return c.json({ id: body.id }, 201);
   })
 
@@ -369,6 +382,7 @@ export const secretRoutes = (storage: Storage) => new Hono<AppEnv>()
     notify([otherUser]);
     const from = user.display_name || `${user.first_name} ${user.last_name}`.trim();
     void emailActivity(db, otherUser, siteUrl(c), `New secret message from ${from}`, "/app/messages");
+    void pushSecret(db, siteUrl(c), otherUser, [to], from, "sent you a secret message", chat.id);
     return c.json({ id }, 201);
   })
 

@@ -7,6 +7,7 @@ import { newId, now, type DB } from "../db/index.js";
 import type { ChatGroupMessagesTable, User } from "../db/schema.js";
 import { publish } from "../events.js";
 import { emailActivity } from "../notify.js";
+import { pushTitle, pushTo } from "../push.js";
 import { siteUrl } from "../url.js";
 import { messageBody } from "./messages.js";
 import { blockedBy } from "./moderation.js";
@@ -178,9 +179,14 @@ export const groupRoutes = new Hono<AppEnv>()
     publish({ type: "messages", userIds: members });
     const from = user.display_name || `${user.first_name} ${user.last_name}`.trim();
     const blockers = (await db.selectFrom("blocks").select("user_id").where("blocked_id", "=", user.id).execute()).map((b) => b.user_id);
+    const title = await pushTitle(db, group.title);
     for (const id of members) {
       if (id === user.id || blockers.includes(id)) continue;
       void emailActivity(db, id, siteUrl(c), `${from} wrote in ${group.title}`, `/app/messages/g/${group.id}`);
+      void pushTo(db, siteUrl(c), id, {
+        title, body: `${from}: ${body.content || (body.media_urls.length > 1 ? "sent photos" : "sent a photo")}`,
+        path: `/app/messages/g/${group.id}`, tag: `group:${group.id}`,
+      });
     }
     return c.json({ ok: true }, 201);
   })

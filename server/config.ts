@@ -28,6 +28,12 @@ export const config = {
   deviceDays: Number(env.DEVICE_DAYS ?? 180),
   /** Where "Get the app" QR codes and links point; the instance and a pairing code follow the #. */
   appLinkUrl: (env.APP_LINK_URL ?? "https://app.yeix.io/add").replace(/\/$/, ""),
+  /**
+   * The push relay that wakes the Northern Lights phone apps (docs/push.md).
+   * Pushes are sealed so the relay can't read them. PUSH_RELAY_URL=off turns
+   * push notifications off for this site.
+   */
+  pushRelayUrl: env.PUSH_RELAY_URL === "off" ? null : (env.PUSH_RELAY_URL ?? "https://app.yeix.io/push").replace(/\/$/, ""),
   inviteDays: Number(env.INVITE_DAYS ?? 14),
   /** The largest photo (or other upload that isn't a video). */
   maxUploadBytes: Number(env.MAX_UPLOAD_MB ?? 50) * 1024 * 1024,

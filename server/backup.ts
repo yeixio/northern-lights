@@ -48,6 +48,8 @@ export const BACKUP_SKIPPED = [
   "ai_clients", "ai_connections", "ai_tokens", "ai_codes", "ai_actions",
   // Proxa links again after a restore; an "out now" ends within hours and shouldn't come back.
   "proxa_codes", "outings",
+  // The apps turn notifications on again by themselves; push keys stay off backups.
+  "push_devices",
 ] as const satisfies readonly (keyof Database)[];
 
 interface Manifest {

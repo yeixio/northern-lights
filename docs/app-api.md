@@ -187,6 +187,25 @@ Sites that list `notifications` in `features` keep a list per member:
 
 The events stream sends a `notifications` event when the member's list changes.
 
+## Push notifications
+
+Sites that list `push` in `features` send push notifications through the
+push relay named in `push_relay` (docs/push.md). The app only turns them on
+when that is the relay it uses itself. With a device token:
+
+- `PUT /api/app/push` with `{ "handle", "key_id", "key" }` turns them on for
+  this phone: `handle` comes from the relay's `POST /push/v1/register`, and
+  `key` is 32 random bytes (base64) that the phone keeps. Sending it again
+  replaces both.
+- `GET /api/app/push` answers `{ on, relay }`; `DELETE /api/app/push` turns
+  them off. Signing the app out turns them off too.
+
+Each push is `"<key_id>.<base64>"`: a 12-byte nonce, then AES-256-GCM of
+`{ v: 1, s: site url, t: title, b: body, u: website path }` with its tag.
+`u` is the website page it is about, such as `/app/posts/<id>`,
+`/app/messages/<person>`, `/app/messages/g/<group>` or
+`/app/messages/s/<secret chat>`.
+
 ## Messages
 
 `GET /api/conversations` (sites that list `conversations` in `features`)

@@ -1,0 +1,1 @@
+Notifications: get told right away about new messages, comments, mentions, events and more on every site in the app. They're sealed so only your phone can read them. Turn them off for any site on the Sites tab. Also: the app no longer zooms in and slides off center when you type, the photo viewer's comments stay dark, and repeated video links show only once.

@@ -177,7 +177,8 @@ export const appRoutes = new Hono<AppEnv>()
     const body = z.object({
       handle: z.string().min(10).max(8192),
       key_id: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/),
-      key: z.string().refine((k) => Buffer.from(k, "base64").length === 32, "key must be 32 bytes, base64"),
+      // 32 bytes in base64.
+      key: z.string().regex(/^[A-Za-z0-9+/]{43}=$/),
     }).parse(await c.req.json());
     const db = c.get("db");
     await db.deleteFrom("push_devices").where("session_id", "=", session).execute();

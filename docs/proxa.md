@@ -6,7 +6,9 @@ Live in Proxa they can choose to tell one of their circles that they're out:
 "Mike is out until 11 PM", with the name of a venue if they add one. Members of
 that circle get a notification and see it at the top of the feed under
 **Out now**. It goes away, with the notifications, when the member is back or
-the time runs out.
+the time runs out. When someone else is out, the card has an **Open Proxa**
+link (`proxa://`) and a **Get Proxa** link, so a member heading the same way
+can go Live and find them nearby.
 
 ## What Proxa can and can't do
 
@@ -22,7 +24,7 @@ device token. With it Proxa can only:
 
 Every other request with a Proxa token is anonymous, so Proxa never sees
 posts, people, messages or photos. It sends no location, only a venue name the
-member typed or picked. "Out" notifications are never emailed, and outings and
+member tapped to send (from Proxa 1.5.0: the verified venue beacon in range). "Out" notifications are never emailed, and outings and
 link codes are left out of backups.
 
 ## Linking
